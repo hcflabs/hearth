@@ -21,6 +21,7 @@
 - Uploads are size/MIME limited, stored under `UPLOAD_DIR` with random keys, never served statically, and downloaded only after entity authorization checks.
 - Imports validate every row; `dryRun=true` writes nothing; `dryRun=false` applies in one transaction with a preview token.
 - Exports and logs never contain password hashes, sessions, API tokens, or other secrets.
+- Every card ends with a pushed branch, an open PR against `main`, and a GitHub review issue (label `review`) linking the PR and card. Implementation workers must not merge or submit approve/request-changes reviews; the review ticket owns that decision.
 - UI uses shadcn/ui components only; no custom design system.
 - Tests live under `tests/unit`, `tests/integration` (Postgres via Docker Compose, test database `hearth_test`), and `tests/e2e`.
 
