@@ -1,4 +1,5 @@
 import { auth } from "@/server/auth";
+import { ConflictError, ValidationError } from "@/server/http/errors";
 import type { CreateCredentialUserInput, CredentialUser } from "./types";
 
 const MIN_PASSWORD_LENGTH = 8;
@@ -15,16 +16,18 @@ export async function createCredentialUser(
   const name = input.name.trim();
   const role = input.role ?? "user";
 
-  if (!name) throw new Error("Name is required");
+  if (!name) throw new ValidationError("Tell us their name.", { name: ["A name is required."] });
   if (input.password.length < MIN_PASSWORD_LENGTH) {
-    throw new Error(`Password must be at least ${MIN_PASSWORD_LENGTH} characters`);
+    throw new ValidationError(`Password must be at least ${MIN_PASSWORD_LENGTH} characters.`, {
+      password: [`Use at least ${MIN_PASSWORD_LENGTH} characters.`],
+    });
   }
 
   const ctx = await auth.$context;
 
   const existing = await ctx.internalAdapter.findUserByEmail(email);
   if (existing) {
-    throw new Error("A user with that email already exists");
+    throw new ConflictError("A user with that email already exists.");
   }
 
   const hashedPassword = await ctx.password.hash(input.password);

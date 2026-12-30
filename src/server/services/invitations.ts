@@ -14,6 +14,7 @@ import { auth } from "@/server/auth";
 import { config } from "@/server/config";
 import {
   ConflictError,
+  ForbiddenError,
   NotFoundError,
   ValidationError,
 } from "@/server/http/errors";
@@ -516,3 +517,35 @@ export async function acceptInvitation(
 }
 
 export type { PropertyRole };
+
+export interface AdminInvitationView extends InvitationView {
+  propertyName: string;
+  propertySlug: string;
+}
+
+/**
+ * Lists every invitation across all properties for /admin/invitations.
+ * App admins only; never includes token hashes.
+ */
+export async function listAllInvitations(actor: Actor): Promise<AdminInvitationView[]> {
+  if (!actor.isAdmin) {
+    throw new ForbiddenError("Only app admins can see every invitation.");
+  }
+
+  const rows = await db
+    .select({
+      invitation: invitations,
+      propertyName: properties.name,
+      propertySlug: properties.slug,
+    })
+    .from(invitations)
+    .innerJoin(properties, eq(invitations.propertyId, properties.id))
+    .orderBy(desc(invitations.createdAt));
+
+  const now = new Date();
+  return rows.map((row) => ({
+    ...toInvitationView(row.invitation, now),
+    propertyName: row.propertyName,
+    propertySlug: row.propertySlug,
+  }));
+}
