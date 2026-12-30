@@ -25,6 +25,8 @@ export type AuditEntityType =
   | "item_link"
   | "item_loan"
   | "item_field_definition"
+  | "location"
+  | "item_category"
   | "maintenance_plan"
   | "maintenance_log"
   | "project"
