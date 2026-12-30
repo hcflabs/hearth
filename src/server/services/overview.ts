@@ -1,17 +1,24 @@
-import { and, eq, isNotNull, isNull, lte, sql } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull, lte, ne, sql } from "drizzle-orm";
 import { db } from "@/server/db";
+import { auditEvents, type AuditEntityType } from "@/server/db/schema/audit";
+import { user } from "@/server/db/schema/auth";
 import {
   itemLoans,
   items,
   maintenancePlans,
 } from "@/server/db/schema/inventory";
+import { projects, tasks } from "@/server/db/schema/projects";
+import { properties } from "@/server/db/schema/properties";
 import type { Actor } from "@/server/auth/types";
 import { config } from "@/server/config";
-import { requirePropertyAccess } from "./authorization";
+import { ForbiddenError, NotFoundError } from "@/server/http/errors";
+import { getEffectiveRole, requirePropertyAccess } from "./authorization";
 import { addDaysDateOnly, todayDateOnly } from "./inventory/maintenance";
+import { listAccessibleProperties } from "./properties";
+import type { AlertKind, AlertSeverity } from "@/lib/overview";
 
-export type AlertKind = "maintenance" | "warranty" | "expiry" | "low_stock" | "loan";
-export type AlertSeverity = "overdue" | "warning";
+export type { AlertKind, AlertSeverity } from "@/lib/overview";
+export { buildChartSeries, formatMetricDelta } from "@/lib/metrics";
 
 export interface Alert {
   kind: AlertKind;
@@ -20,6 +27,79 @@ export interface Alert {
   entityId: string;
   title: string;
   dueOn?: string;
+  propertyId?: string;
+  propertySlug?: string;
+  propertyName?: string;
+}
+
+export interface CurrencyOverviewTotals {
+  count: number;
+  currentValueCents: number;
+  purchaseCostCents: number;
+}
+
+export interface OverviewAuditEvent {
+  id: string;
+  action: string;
+  entityType: AuditEntityType;
+  entityId: string;
+  actorName: string | null;
+  createdAt: Date;
+}
+
+export interface Overview {
+  inventoryCount: number;
+  totalsByCurrency: Record<string, CurrencyOverviewTotals>;
+  activeProjects: number;
+  overdueTasks: number;
+  maintenanceDue: number;
+  warrantiesExpiring: number;
+  expiringItems: number;
+  lowStock: number;
+  openLoans: number;
+  alerts: Alert[];
+  recentAudit: OverviewAuditEvent[];
+}
+
+export interface PropertyPortfolioSummary {
+  id: string;
+  slug: string;
+  name: string;
+  kind: string;
+  currency: string;
+  inventoryCount: number;
+  activeProjects: number;
+  openAlertCount: number;
+  totalsByCurrency: Record<string, { currentValueCents: number; count: number }>;
+}
+
+export interface PortfolioTotals {
+  currentValueCents: number;
+  count: number;
+  propertyCount: number;
+}
+
+export interface PortfolioOverview {
+  properties: PropertyPortfolioSummary[];
+  alerts: Alert[];
+  totalsByCurrency: Record<string, PortfolioTotals>;
+}
+
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const SEVERITY_RANK: Record<AlertSeverity, number> = { overdue: 0, warning: 1 };
+
+function sortAlerts(alerts: Alert[]): Alert[] {
+  return alerts.sort((a, b) => {
+    if (SEVERITY_RANK[a.severity] !== SEVERITY_RANK[b.severity]) {
+      return SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity];
+    }
+    if (a.dueOn && b.dueOn && a.dueOn !== b.dueOn) return a.dueOn < b.dueOn ? -1 : 1;
+    if (a.dueOn && !b.dueOn) return -1;
+    if (!a.dueOn && b.dueOn) return 1;
+    return a.title.localeCompare(b.title);
+  });
 }
 
 /**
@@ -27,9 +107,7 @@ export interface Alert {
  * maintenance, warranty and expiry windows, low stock, and overdue loans.
  * Every query is scoped to the property so alerts never leak across homes.
  */
-export async function getAlerts(actor: Actor, propertyId: string): Promise<Alert[]> {
-  await requirePropertyAccess(actor, propertyId, "viewer", "read");
-
+async function collectAlerts(propertyId: string): Promise<Alert[]> {
   const today = todayDateOnly();
   const maintenanceLimit = addDaysDateOnly(today, config.MAINTENANCE_UPCOMING_DAYS);
   const warrantyLimit = addDaysDateOnly(today, config.WARRANTY_ALERT_DAYS);
@@ -179,16 +257,230 @@ export async function getAlerts(actor: Actor, propertyId: string): Promise<Alert
     });
   }
 
-  const severityRank: Record<AlertSeverity, number> = { overdue: 0, warning: 1 };
-  alerts.sort((a, b) => {
-    if (severityRank[a.severity] !== severityRank[b.severity]) {
-      return severityRank[a.severity] - severityRank[b.severity];
-    }
-    if (a.dueOn && b.dueOn && a.dueOn !== b.dueOn) return a.dueOn < b.dueOn ? -1 : 1;
-    if (a.dueOn && !b.dueOn) return -1;
-    if (!a.dueOn && b.dueOn) return 1;
-    return a.title.localeCompare(b.title);
-  });
+  return sortAlerts(alerts);
+}
 
-  return alerts;
+export async function getAlerts(actor: Actor, propertyId: string): Promise<Alert[]> {
+  if (!propertyId || !UUID_PATTERN.test(propertyId)) {
+    throw new NotFoundError("We couldn't find that property.");
+  }
+  await requirePropertyAccess(actor, propertyId, "viewer", "read");
+  return collectAlerts(propertyId);
+}
+
+function parseCount(value: unknown): number {
+  const numeric = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(numeric) ? numeric : 0;
+}
+
+async function inventoryTotals(propertyId: string): Promise<{
+  count: number;
+  currentValueCents: number;
+  purchaseCostCents: number;
+}> {
+  const rows = await db
+    .select({
+      count: sql<string>`count(*)::int`,
+      currentValueCents: sql<string>`coalesce(sum(${items.currentValueCents}), 0)::bigint`,
+      purchaseCostCents: sql<string>`coalesce(sum(${items.purchaseCostCents}), 0)::bigint`,
+    })
+    .from(items)
+    .where(and(eq(items.propertyId, propertyId), isNull(items.archivedAt)));
+  const row = rows[0];
+  return {
+    count: parseCount(row?.count),
+    currentValueCents: parseCount(row?.currentValueCents),
+    purchaseCostCents: parseCount(row?.purchaseCostCents),
+  };
+}
+
+async function activeProjectCount(propertyId: string): Promise<number> {
+  const rows = await db
+    .select({ n: sql<string>`count(*)::int` })
+    .from(projects)
+    .where(
+      and(
+        eq(projects.propertyId, propertyId),
+        eq(projects.status, "active"),
+        isNull(projects.archivedAt),
+      ),
+    );
+  return parseCount(rows[0]?.n);
+}
+
+async function overdueTaskCount(propertyId: string, today: string): Promise<number> {
+  const rows = await db
+    .select({ n: sql<string>`count(*)::int` })
+    .from(tasks)
+    .innerJoin(projects, eq(tasks.projectId, projects.id))
+    .where(
+      and(
+        eq(tasks.propertyId, propertyId),
+        isNull(tasks.archivedAt),
+        isNull(projects.archivedAt),
+        ne(tasks.status, "done"),
+        isNotNull(tasks.dueDate),
+        sql`${tasks.dueDate} < ${today}`,
+      ),
+    );
+  return parseCount(rows[0]?.n);
+}
+
+async function openLoanCount(propertyId: string): Promise<number> {
+  const rows = await db
+    .select({ n: sql<string>`count(*)::int` })
+    .from(itemLoans)
+    .innerJoin(items, eq(itemLoans.itemId, items.id))
+    .where(
+      and(
+        eq(itemLoans.propertyId, propertyId),
+        isNull(itemLoans.returnedOn),
+        isNull(items.archivedAt),
+      ),
+    );
+  return parseCount(rows[0]?.n);
+}
+
+async function recentAuditFor(propertyId: string): Promise<OverviewAuditEvent[]> {
+  const rows = await db
+    .select({
+      id: auditEvents.id,
+      action: auditEvents.action,
+      entityType: auditEvents.entityType,
+      entityId: auditEvents.entityId,
+      actorName: user.name,
+      createdAt: auditEvents.createdAt,
+    })
+    .from(auditEvents)
+    .leftJoin(user, eq(auditEvents.actorId, user.id))
+    .where(eq(auditEvents.propertyId, propertyId))
+    .orderBy(desc(auditEvents.createdAt))
+    .limit(10);
+  return rows.map((row) => ({ ...row, actorName: row.actorName ?? null }));
+}
+
+/**
+ * Aggregates the property overview: inventory counts, money grouped by the
+ * property's currency, projects/tasks, upkeep counts, the alert queue, and
+ * its ten most recent audit events. Every query is property-scoped.
+ */
+export async function getOverview(actor: Actor, propertyId: string): Promise<Overview> {
+  if (!propertyId || !UUID_PATTERN.test(propertyId)) {
+    throw new NotFoundError("We couldn't find that property.");
+  }
+  await requirePropertyAccess(actor, propertyId, "viewer", "read");
+
+  const propertyRows = await db
+    .select({ id: properties.id, currency: properties.currency, archivedAt: properties.archivedAt })
+    .from(properties)
+    .where(eq(properties.id, propertyId))
+    .limit(1);
+  const property = propertyRows[0];
+  if (!property || property.archivedAt) {
+    throw new NotFoundError("We couldn't find that property.");
+  }
+
+  const today = todayDateOnly();
+  const [inventory, activeProjects, overdueTasks, openLoans, alerts, recentAudit] =
+    await Promise.all([
+      inventoryTotals(propertyId),
+      activeProjectCount(propertyId),
+      overdueTaskCount(propertyId, today),
+      openLoanCount(propertyId),
+      collectAlerts(propertyId),
+      recentAuditFor(propertyId),
+    ]);
+
+  const alertsWithProperty = alerts.map((alert) => ({ ...alert, propertyId }));
+
+  return {
+    inventoryCount: inventory.count,
+    totalsByCurrency: {
+      [property.currency]: {
+        count: inventory.count,
+        currentValueCents: inventory.currentValueCents,
+        purchaseCostCents: inventory.purchaseCostCents,
+      },
+    },
+    activeProjects,
+    overdueTasks,
+    maintenanceDue: alertsWithProperty.filter((alert) => alert.kind === "maintenance").length,
+    warrantiesExpiring: alertsWithProperty.filter((alert) => alert.kind === "warranty").length,
+    expiringItems: alertsWithProperty.filter((alert) => alert.kind === "expiry").length,
+    lowStock: alertsWithProperty.filter((alert) => alert.kind === "low_stock").length,
+    openLoans,
+    alerts: alertsWithProperty,
+    recentAudit,
+  };
+}
+
+/**
+ * Cross-property overview for the portfolio dashboard. Only properties the
+ * actor can read are included; money stays grouped per currency and never
+ * summed across different currencies.
+ */
+export async function getPortfolioOverview(actor: Actor): Promise<PortfolioOverview> {
+  if (actor.token && !actor.token.scopes.includes("read") && !actor.token.scopes.includes("write")) {
+    throw new ForbiddenError("This API key can't read this property.");
+  }
+
+  const accessible = await listAccessibleProperties(actor);
+  const allowed = actor.token?.propertyId
+    ? accessible.filter((property) => property.id === actor.token?.propertyId)
+    : accessible;
+
+  const portfolioAlerts: Alert[] = [];
+  const portfolioTotalsByCurrency: Record<string, PortfolioTotals> = {};
+  const summaries: PropertyPortfolioSummary[] = [];
+
+  for (const property of allowed) {
+    const role = await getEffectiveRole(actor, property.id);
+    if (!role) continue;
+
+    const [inventory, activeProjects, rawAlerts] = await Promise.all([
+      inventoryTotals(property.id),
+      activeProjectCount(property.id),
+      collectAlerts(property.id),
+    ]);
+
+    const alerts = rawAlerts.map((alert) => ({
+      ...alert,
+      propertyId: property.id,
+      propertySlug: property.slug,
+      propertyName: property.name,
+    }));
+    portfolioAlerts.push(...alerts);
+
+    const currency = property.currency;
+    const totalsByCurrency = {
+      [currency]: { currentValueCents: inventory.currentValueCents, count: inventory.count },
+    };
+    summaries.push({
+      id: property.id,
+      slug: property.slug,
+      name: property.name,
+      kind: property.kind,
+      currency,
+      inventoryCount: inventory.count,
+      activeProjects,
+      openAlertCount: alerts.length,
+      totalsByCurrency,
+    });
+
+    const portfolioBucket = portfolioTotalsByCurrency[currency] ?? {
+      currentValueCents: 0,
+      count: 0,
+      propertyCount: 0,
+    };
+    portfolioBucket.currentValueCents += inventory.currentValueCents;
+    portfolioBucket.count += inventory.count;
+    portfolioBucket.propertyCount += 1;
+    portfolioTotalsByCurrency[currency] = portfolioBucket;
+  }
+
+  return {
+    properties: summaries,
+    alerts: sortAlerts(portfolioAlerts),
+    totalsByCurrency: portfolioTotalsByCurrency,
+  };
 }

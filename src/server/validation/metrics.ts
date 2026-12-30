@@ -66,6 +66,16 @@ export const createReadingSchema = z.object({
   notes: nullableText(2000),
 });
 
+export const updateReadingSchema = z
+  .object({
+    value: metricValue.optional(),
+    recordedOn: dateOnlySchema.optional(),
+    notes: nullableText(2000),
+  })
+  .refine((value) => Object.keys(value).length > 0, {
+    message: "Nothing to update.",
+  });
+
 export const metricReadingsQuerySchema = z.object({
   from: dateOnlySchema.optional(),
   to: dateOnlySchema.optional(),
