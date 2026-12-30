@@ -27,7 +27,9 @@ import {
 import { getEffectiveRole } from "@/server/services/authorization";
 import { PropertyForm } from "@/components/properties/property-form";
 import { MemberTable } from "@/components/properties/member-table";
+import { InvitationTable, type InvitationRow } from "@/components/properties/invitation-table";
 import { propertyKindLabel, propertyRoleLabel } from "@/lib/properties";
+import { listInvitations } from "@/server/services/invitations";
 
 interface PageProps {
   params: Promise<{ propertyId: string }>;
@@ -116,6 +118,15 @@ async function SettingsContent({ params }: PageProps) {
 
   const members = await listMembers(actor, propertyId);
   const role = await getEffectiveRole(actor, propertyId);
+  const invitationRows: InvitationRow[] = (await listInvitations(actor, propertyId)).map((item) => ({
+    id: item.id,
+    email: item.email,
+    role: item.role,
+    status: item.status,
+    expiresAt: item.expiresAt.toISOString(),
+    acceptedAt: item.acceptedAt ? item.acceptedAt.toISOString() : null,
+    createdAt: item.createdAt.toISOString(),
+  }));
 
   return (
     <div className="mx-auto w-full max-w-[1000px] px-6 py-10 sm:px-8">
@@ -144,6 +155,7 @@ async function SettingsContent({ params }: PageProps) {
         <TabsList variant="line" className="justify-start gap-6 border-b border-border p-0">
           <TabsTrigger value="general">General</TabsTrigger>
           <TabsTrigger value="members">Members</TabsTrigger>
+          <TabsTrigger value="invitations">Invitations</TabsTrigger>
         </TabsList>
 
         <TabsContent value="general">
@@ -170,6 +182,20 @@ async function SettingsContent({ params }: PageProps) {
             </CardHeader>
             <CardContent className="px-6 py-6">
               <MemberTable propertyId={property.id} members={members} canManage />
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="invitations">
+          <Card className="gap-0 py-0">
+            <CardHeader className="border-b border-border/70 px-6 py-5">
+              <CardTitle>Invites for this place</CardTitle>
+              <CardDescription>
+                Pending, accepted, and revoked invites.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="px-6 py-6">
+              <InvitationTable propertyId={property.id} invitations={invitationRows} />
             </CardContent>
           </Card>
         </TabsContent>
