@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
-import { ArrowRight, Flame, Home } from "lucide-react";
+import { ArrowRight, Home } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -18,26 +18,6 @@ import {
 export const metadata = {
   title: `Properties · ${process.env.NEXT_PUBLIC_APP_NAME || "Hearth"}`,
 };
-
-const APP_NAME = process.env.NEXT_PUBLIC_APP_NAME || "Hearth";
-
-function PropertiesHeader() {
-  return (
-    <header className="border-b border-border/70 bg-background/80">
-      <div className="mx-auto flex h-16 w-full max-w-[1200px] items-center justify-between px-6 sm:px-8">
-        <Link href="/properties" className="inline-flex items-center gap-2 text-foreground">
-          <span className="flex size-8 items-center justify-center rounded-full bg-accent text-accent-foreground">
-            <Flame className="size-4" strokeWidth={1.5} aria-hidden />
-          </span>
-          <span className="font-heading text-lg font-semibold tracking-tight">{APP_NAME}</span>
-        </Link>
-        <span aria-current="page" className="text-sm font-medium text-foreground">
-          Properties
-        </span>
-      </div>
-    </header>
-  );
-}
 
 function PropertiesSkeleton() {
   return (
@@ -163,11 +143,8 @@ async function PropertiesContent() {
 
 export default function PropertiesPage() {
   return (
-    <main className="min-h-screen bg-background">
-      <PropertiesHeader />
-      <Suspense fallback={<PropertiesSkeleton />}>
-        <PropertiesContent />
-      </Suspense>
-    </main>
+    <Suspense fallback={<PropertiesSkeleton />}>
+      <PropertiesContent />
+    </Suspense>
   );
 }
