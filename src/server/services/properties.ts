@@ -13,6 +13,7 @@ import {
   ValidationError,
 } from "@/server/http/errors";
 import { writeAudit } from "./audit";
+import { seedDefaultCategories } from "./inventory/categories";
 import {
   getEffectiveRole,
   isPropertyRole,
@@ -292,6 +293,8 @@ export async function createProperty(
     role: "owner",
     createdBy: actor.userId,
   });
+
+  await seedDefaultCategories(property.id);
 
   // Property creation is a global audit event (property_id = null).
   await writeAudit(actor, {
