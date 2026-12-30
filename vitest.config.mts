@@ -1,0 +1,14 @@
+import { defineConfig } from "vitest/config";
+
+export default defineConfig({
+  resolve: { tsconfigPaths: true },
+  test: {
+    environment: "node",
+    include: ["tests/**/*.test.{ts,tsx}"],
+    env: {
+      DATABASE_URL: "postgresql://hearth:hearth@localhost:5432/hearth",
+      BETTER_AUTH_SECRET: "test-secret-test-secret-test-secret-test",
+      BETTER_AUTH_URL: "http://localhost:3000",
+    },
+  },
+});
