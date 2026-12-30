@@ -10,6 +10,9 @@ track of what it owns, what it is working on, and how the home is running:
 inventory, projects, and household metrics/data. It is practical record-keeping,
 not a public SaaS product.
 
+The interface should feel stylish but simple, warm, and inviting — like a
+well-kept home, not a corporate admin console.
+
 The app is multi-user and multi-property. Several people may share one Hearth
 instance with individual accounts (password and/or OAuth, configured by env).
 The household admin can create users in-app, add properties, and grant each
@@ -52,6 +55,9 @@ on the Hermes Kanban board `hearth`, bound to project `hearth`.
   filters, archiving instead of destructive deletes, and an audit trail.
 - **Import and export**: CSV/JSON per module and a property export bundle,
   with validation, dry-run preview, and an import report before commit.
+- **Warm, stylishly simple interface**: a considered, calm design language —
+  warm earthy palette, human typography, generous whitespace, plain household
+  language, and one clear action per screen.
 - **shadcn/ui** component library with Tailwind CSS.
 
 ## Non-goals
@@ -77,6 +83,8 @@ on the Hermes Kanban board `hearth`, bound to project `hearth`.
   other secrets.
 - Routine user/property management must not require editing env vars or
   restarting the app.
+- The interface must never feel cold, cluttered, generic, or like an enterprise
+  admin template.
 
 ## Constraints
 
@@ -431,13 +439,141 @@ of a maintenance plan into a project/task, and binary attachment import.
   Tokened requests pass the same property-role authorization; keys inherit
   the user's permissions and are revoked when the user is banned.
 
+## Design values and visual direction
+
+Hearth is **stylish but simplistic, warm, and inviting**. It should feel like a
+calm, well-kept home: considered typography, a warm earthy palette, generous
+space, and plain human language. Simple does not mean bare or generic — it
+means every element earns its place and nothing shouts.
+
+### Principles
+
+- **Stylish, not ornamental.** One clay/terracotta accent on a warm cream canvas,
+  an editorial serif for headings, a friendly sans for UI. Confidence comes from
+  typography, spacing, and proportion — not gradients, glass, neon, or decorative
+  illustration.
+- **Simplistic, not sparse.** Each screen has one clear primary action; secondary
+  actions live in overflow menus. Default views are calm and scannable; filters,
+  columns, and detail are available on demand. No dense bento dashboards or
+  spreadsheet-like grids as the default landing view.
+- **Warm, not cute.** Soft cream/oat surfaces, espresso text (never pure black),
+  rounded corners, thin warm borders, subtle paper-like shadows. Friendly
+  microcopy in household language; no emoji in chrome, no mascots, no
+  gamification, no guilt-based alerts.
+- **Inviting, not loud.** Alerts, empty states, and onboarding use calm, specific,
+  human sentences and a clear next step. Severity is stated in words and color;
+  critical red is reserved for genuinely overdue or destructive states.
+
+### Theme tokens (required)
+
+`src/app/globals.css` must define these tokens on `:root` and a warm `.dark`
+variant; shadcn components consume them through existing CSS variables. Do not
+ship shadcn's default neutral theme.
+
+| Token | Light | Dark |
+|---|---|---|
+| `--background` | `oklch(0.985 0.012 85)` | `oklch(0.20 0.018 55)` |
+| `--foreground` | `oklch(0.26 0.025 55)` | `oklch(0.93 0.02 85)` |
+| `--card` / `--popover` | `oklch(0.995 0.005 85)` | `oklch(0.24 0.02 55)` |
+| `--card-foreground` / `--popover-foreground` | `oklch(0.26 0.025 55)` | `oklch(0.93 0.02 85)` |
+| `--primary` | `oklch(0.52 0.13 42)` | `oklch(0.72 0.12 55)` |
+| `--primary-foreground` | `oklch(0.985 0.01 85)` | `oklch(0.24 0.02 55)` |
+| `--secondary` / `--muted` | `oklch(0.95 0.015 85)` | `oklch(0.28 0.02 55)` |
+| `--secondary-foreground` | `oklch(0.26 0.025 55)` | `oklch(0.93 0.02 85)` |
+| `--muted-foreground` | `oklch(0.50 0.02 60)` | `oklch(0.75 0.02 65)` |
+| `--accent` | `oklch(0.92 0.06 85)` | `oklch(0.32 0.04 60)` |
+| `--accent-foreground` | `oklch(0.36 0.07 50)` | `oklch(0.93 0.02 85)` |
+| `--destructive` | `oklch(0.52 0.18 28)` | `oklch(0.64 0.16 28)` |
+| `--destructive-foreground` | `oklch(0.985 0.01 85)` | `oklch(0.985 0.01 85)` |
+| `--border` / `--input` | `oklch(0.89 0.02 80)` | `oklch(1 0 0 / 14%)` |
+| `--ring` | `oklch(0.62 0.13 45)` | `oklch(0.72 0.12 55)` |
+| `--sidebar` | `oklch(0.965 0.018 85)` | `oklch(0.18 0.016 55)` |
+| `--sidebar-foreground` | light `--foreground` | dark `--foreground` |
+| `--sidebar-primary` / `--sidebar-primary-foreground` | light `--primary` / `--primary-foreground` | dark `--primary` / `--primary-foreground` |
+| `--sidebar-accent` / `--sidebar-accent-foreground` | light `--accent` / `--accent-foreground` | dark `--accent` / `--accent-foreground` |
+| `--sidebar-border` / `--sidebar-ring` | light `--border` / `--ring` | dark `--border` / `--ring` |
+| `--chart-1..5` | clay/honey/sage/deep teal/dusty rose (below) | lighten each +0.12 L |
+| `--radius` | `0.75rem` | `0.75rem` |
+
+Charts use a warm five-step ramp: clay `oklch(0.58 0.14 42)`, honey
+`oklch(0.60 0.13 72)`, sage `oklch(0.55 0.07 125)`, deep teal
+`oklch(0.55 0.06 200)`, dusty rose `oklch(0.60 0.09 15)` (lighten each by
+about `0.12` L in dark mode). `--primary` on light is clay with a warm cream
+foreground. Every text pair must meet WCAG AA (4.5:1 body, 3:1 large/graphics);
+adjust lightness, not hue, if a pair fails. Borders stay warm and low-contrast;
+never pure `#000` or `#fff`.
+
+### Typography
+
+- Headings, wordmark, page titles, and large numbers: **Fraunces** (soft/warm
+  serif; variable `SOFT`/`WONK` optional), loaded with `next/font`, mapped to
+  `--font-heading` and applied to `h1`–`h3` and the sidebar wordmark.
+- Body, labels, tables, and controls: **DM Sans**, loaded with `next/font`,
+  mapped to `--font-sans` and the default `body`.
+- Page titles 28–32px, section titles 18–20px, body 15–16px/1.6; figures use
+  `font-variant-numeric: tabular-nums`. Headings are sentence case; small
+  uppercase labels only for metadata with letter-spacing. Never more than two
+  families; no decorative or script faces.
+
+### Shape, depth, motion
+
+- Radius: `--radius` 0.75rem; buttons/inputs 0.625rem; cards 1rem; badges pill.
+  Thin warm borders; shadows are subtle and warm-tinted, never heavy black drop
+  shadows.
+- Surfaces are flat and calm; no glassmorphism, neon glows, gradient buttons, or
+  background imagery in authenticated views. A whisper of ember gradient is
+  allowed only on auth pages.
+- Motion 150–200ms ease-out on hover/press/dialogs; respect
+  `prefers-reduced-motion: reduce`. No looping or decorative animation.
+- Icons: Lucide outline at 1.5px stroke, 16–20px. No emoji in chrome. Empty
+  states use one soft accent-tinted icon circle, one sentence, and one action.
+
+### Voice and microcopy
+
+- Calm, plain, specific, second person; household words ("home", "things",
+  "care", "projects") rather than "resources", "entities", or "records".
+  Contractions are fine. No exclamation marks, corporate filler, or blame.
+- Examples: sign-in heading "Welcome home." with "Sign in to pick up where you
+  left off."; overview "Your home at a glance"; empty inventory "Nothing here
+  yet — add your first item and we'll keep track of it."; alerts "3 things need
+  a little attention"; maintenance overdue "The HVAC filter is due"; success
+  toast "Saved"; archive "Archive item? You can restore it later."; error "That
+  didn't save. Try again."
+- Status and severity labels stay literal (Overdue, Due soon, Active); warmth
+  lives in framing and tone, never in hiding facts.
+
+### Layout and components
+
+- Content max-width 1200px with 24–32px gutters; card padding 20–24px; page
+  header title, one-line description, one primary action. Sidebar active item
+  uses a soft honey tint with a clay left indicator, not a solid block.
+- Tables default to comfortable 44–48px rows, warm row hover, thin dividers, no
+  zebra striping; filters and column visibility are on demand. Cards and charts
+  avoid heavy borders.
+- Badges use soft tinted backgrounds with dark warm text; status, condition, and
+  priority text always accompanies color. Charts use the warm `--chart-*` ramp
+  with minimal gridlines and accessible tooltips.
+- shadcn/ui is the only component base; customize through tokens and a small set
+  of wrapper variants in `src/components/ui/`. No second design system.
+- Auth pages: centered warm card on the cream canvas, Fraunces "Welcome home."
+  heading, provider buttons below the email/password form, no marketing imagery.
+
+### Visual anti-goals
+
+- Default shadcn neutral/gray theme, cold blue "enterprise SaaS" palette, pure
+  black/white, dark-mode-only, bento-grid dashboards, glassmorphism, neon, heavy
+  gradients, stock illustrations, emoji-laden chrome, or gamified streaks.
+- Dense spreadsheet defaults, modal chains for routine edits, or alarm-red
+  everywhere.
+
 ## UI navigation and data presentation
 
 ### App shell
 
 - **Auth pages:** `/login`, `/signup` (only when enabled), `/invite/[token]` —
-  centered card on a quiet background, provider buttons only for env-enabled
-  OAuth providers, email/password form, no app navigation.
+  centered warm card on the cream canvas with a Fraunces "Welcome home."
+  heading, provider buttons only for env-enabled OAuth providers,
+  email/password form, no app navigation.
 - **Authenticated shell:** collapsible left sidebar plus a top bar.
   - Sidebar top: Hearth wordmark and the **property switcher** dropdown
     (search properties, current property, "All properties", "Manage
@@ -556,17 +692,19 @@ of a maintenance plan into a project/task, and binary attachment import.
   currency via `Intl.NumberFormat`; dates use locale formatting; relative
   times only for recent activity; quantities are right-aligned. Raw values
   remain visible in detail views.
-- **Badges:** semantic shadcn `Badge` variants — status, condition, priority,
-  project status, maintenance state (overdue red, due soon amber, active
-  neutral/green), warranty/expiry (expired red, approaching amber). Text
-  label always accompanies color.
-- **Tables:** server-side pagination/sort/filter, sticky header, row
-  selection, column visibility, empty state, loading skeleton rows, error
-  state with retry, and a row action menu. No client-side loading of
-  unbounded lists.
+- **Badges:** soft tinted shadcn `Badge` variants per the theme tokens — status,
+  condition, priority, project status, maintenance state (overdue brick red, due
+  soon honey, active sage/neutral), warranty/expiry (expired red, approaching
+  honey). Text label always accompanies color.
+- **Tables:** server-side pagination/sort/filter, sticky warm header, comfortable
+  44–48px rows, row selection, column visibility, empty state, loading skeleton
+  rows, error state with retry, and a row action menu. Warm row hover, no zebra
+  striping, no client-side loading of unbounded lists.
 - **Forms:** dialogs/sheets for create/edit, `react-hook-form` + zod with
   inline field errors, unsaved-changes guard, and destructive confirmation
-  dialogs. Toasts confirm outcomes; archive offers an undo action where safe.
+  dialogs. Warm inputs with terracotta focus rings; calm, specific copy per the
+  Design values. Toasts confirm outcomes; archive offers an undo action where
+  safe.
 - **Attachments:** drag-and-drop upload with per-file progress, thumbnails
   in a responsive grid, image lightbox/PDF preview dialog, kind badges
   (photo/receipt/manual/warranty/invoice/other), caption editing, primary
@@ -575,17 +713,20 @@ of a maintenance plan into a project/task, and binary attachment import.
 - **Charts:** shadcn Chart (Recharts) with accessible tooltips, no data
   smoothing beyond the selected aggregation, and a data-table fallback.
   Empty chart states explain how to add a reading.
-- **Empty/loading/error:** every list has a purposeful empty state with a
-  primary next action; every route has a skeleton; API errors show a toast or
-  inline alert with a retry; unauthorized property routes render a 404-style
-  page rather than leaking existence.
-- **Accessibility:** semantic headings and tables, labelled controls, focus
-  rings, keyboard-operable dialogs/menus, trapped focus in modals, color
-  never the only signal, and live-region announcements for async results.
+- **Empty/loading/error:** every list has a purposeful empty state — one soft
+  accent-tinted icon circle, one human sentence, one primary next action; every
+  route has a skeleton; API errors show a toast or inline alert with a retry;
+  unauthorized property routes render a 404-style page rather than leaking
+  existence.
+- **Accessibility:** semantic headings and tables, labelled controls, visible
+  terracotta focus rings, keyboard-operable dialogs/menus, trapped focus in
+  modals, color never the only signal, AA contrast, reduced-motion support, and
+  live-region announcements for async results.
 - **Component conventions:** shadcn/ui Button, Input, Select, Dialog, Sheet,
   DropdownMenu, Table/DataTable (TanStack Table), Tabs, Card, Badge, Progress,
-  Calendar/DatePicker, Form (react-hook-form + zod), Chart (Recharts), Sonner.
-  No custom design system.
+  Calendar/DatePicker, Form (react-hook-form + zod), Chart (Recharts), Sonner,
+  themed only through the tokens above with Fraunces + DM Sans. No custom design
+  system.
 
 ## API design
 
@@ -767,7 +908,8 @@ depends on all modules.
 
 ## Left to the builder
 
-- Exact package versions, shadcn theme/tokens, UI copy, and form layouts.
+- Exact package versions and form layouts (theme tokens, typography, and voice
+  are fixed above).
 - Whether list data fetching uses TanStack Query, server components, or both,
   as long as the service layer is the single authorization point.
 - Precise CSV alias table and import UI ergonomics.

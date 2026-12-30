@@ -22,7 +22,8 @@
 - Imports validate every row; `dryRun=true` writes nothing; `dryRun=false` applies in one transaction with a preview token.
 - Exports and logs never contain password hashes, sessions, API tokens, or other secrets.
 - Every card ends with a pushed branch, an open PR against `main`, and a GitHub review issue (label `review`) linking the PR and card. Implementation workers must not merge or submit approve/request-changes reviews; the review ticket owns that decision.
-- UI uses shadcn/ui components only; no custom design system.
+- UI follows the spec's Design values and visual direction: warm cream/clay/sage tokens, Fraunces + DM Sans typography, soft radii, calm human microcopy, and one primary action per screen. Never ship shadcn's default neutral theme, a cold enterprise palette, or dense spreadsheet defaults.
+- UI uses shadcn/ui components only, themed through the spec tokens with minimal wrapper variants; no custom design system.
 - Tests live under `tests/unit`, `tests/integration` (Postgres via Docker Compose, test database `hearth_test`), and `tests/e2e`.
 
 ## Review Focus
@@ -32,6 +33,7 @@
 3. **Attachment safety** — disallowed MIME types, oversized files, HTML/SVG payloads, and GPS EXIF must be rejected/sanitized; only authorized users can download. Tests are pinned in Task 10.
 4. **Import atomicity** — malformed rows, duplicate external IDs, and row-limit overflow must leave no partial writes and return actionable errors. Tests are pinned in Task 20.
 5. **Maintenance and currency edge cases** — month-end interval arithmetic clamps (Jan 31 + 1 month = Feb 28), timezone dates resolve consistently, and currency readings round to 2 decimals before totals/target comparison. Tests are pinned in Task 11 and Task 16.
+6. **Design consistency** — every UI task must apply the spec's warm, stylishly simple design direction (tokens, typography, copy, layout). Reviewers reject default neutral/gray themes, cold enterprise palettes, dense default grids, and alarmist styling; visual acceptance is part of each UI task's review.
 
 ## File Structure
 
@@ -118,10 +120,12 @@ Implement `src/server/config.ts` with a zod schema matching the keys above; `ALL
 
 Write `tests/unit/health.test.ts` mocking `@/server/db` to resolve and asserting 200 and `{ status: "ok", db: "up" }`.
 
+Replace the generated neutral tokens in `src/app/globals.css` with the Hearth theme tokens from the spec (`:root` and `.dark`) and set `--radius: 0.75rem`. Load `Fraunces` (map to `--font-heading`) and `DM Sans` (map to `--font-sans`) via `next/font/google` in `src/app/layout.tsx`; apply the heading font to `h1`–`h3` and the wordmark, set `metadata.title` from `NEXT_PUBLIC_APP_NAME` (default `Hearth`), and use `baseColor: "stone"` in `components.json` if shadcn regenerates components. Render a simple warm welcome card in `src/app/page.tsx` (wordmark, one friendly line, one action) rather than `Hello world!`.
+
 - [ ] **Step 4: Run tests and typecheck**
 
 Run: `npm test -- tests/unit/config.test.ts tests/unit/health.test.ts && npm run typecheck && npm run build`
-Expected: PASS, no type errors, successful production build.
+Expected: PASS, no type errors, successful production build; `globals.css` contains the warm Hearth tokens and the layout loads Fraunces + DM Sans.
 
 - [ ] **Step 5: Commit**
 
@@ -234,7 +238,7 @@ Expected: FAIL because modules are missing.
 
 Implement `auth.ts` with `betterAuth({ database: drizzleAdapter(db, { provider: "pg", schema }), emailAndPassword: { enabled: true, disableSignUp: !config.ALLOW_SIGNUP }, socialProviders: buildSocialProviders(config), plugins: [admin()], secret: config.BETTER_AUTH_SECRET, baseURL: config.BETTER_AUTH_URL })`. Add route handler with `toNextJsHandler(auth)`. Implement `createCredentialUser` using `const ctx = await auth.$context`, `ctx.password.hash(password)`, `ctx.internalAdapter.createUser(...)`, and `ctx.internalAdapter.linkAccount({ userId, providerId: "credential", accountId: userId, password: hash })`. Implement bootstrap and call from `src/instrumentation.ts` (`export async function register() { await ensureInitialAdmin(); }`), guarding `process.env.NEXT_RUNTIME === "nodejs"`.
 
-Build login/signup client forms using `authClient.signIn.email`, `authClient.signUp.email`, and `authClient.signIn.social`; show provider buttons only for providers returned from a server component prop list. Add `/invite/[token]` page in Task 5.
+Build login/signup client forms using `authClient.signIn.email`, `authClient.signUp.email`, and `authClient.signIn.social`; show provider buttons only for providers returned from a server component prop list. Style auth pages per the Design values: centered warm card on cream, Fraunces "Welcome home." heading, DM Sans form, provider buttons below the form, calm copy, no marketing imagery. Add `/invite/[token]` page in Task 5.
 
 - [ ] **Step 4: Run tests**
 
@@ -442,7 +446,7 @@ Expected: FAIL.
 
 - [ ] **Step 3: Implement**
 
-`(app)/layout.tsx` loads session; redirects to `/login` when absent; passes actor/admin flag to `AppShell`. Sidebar order per spec, top bar with breadcrumbs, search button, quick-add, alerts placeholder, user menu. `property-switcher.tsx` loads accessible properties via server prop and provides `All properties` for >1. `command-palette.tsx` with cmdk (shadcn command) navigating routes and executing "New item/project/metric" placeholders (links to create routes). Property layout resolves `getPropertyBySlug` for actor, 404s if not accessible. Placeholder pages render page headers and empty states; later tasks replace them.
+`(app)/layout.tsx` loads session; redirects to `/login` when absent; passes actor/admin flag to `AppShell`. Sidebar order per spec, top bar with breadcrumbs, search button, quick-add, alerts placeholder, user menu. `property-switcher.tsx` loads accessible properties via server prop and provides `All properties` for >1. `command-palette.tsx` with cmdk (shadcn command) navigating routes and executing "New item/project/metric" placeholders (links to create routes). Property layout resolves `getPropertyBySlug` for actor, 404s if not accessible. Placeholder pages render page headers and empty states; later tasks replace them. Style the shell per Design values: warm sidebar, honey active tint with clay indicator, Fraunces wordmark, DM Sans UI, friendly empty states with an accent icon circle and one action; no default neutral theme.
 
 - [ ] **Step 4: Run tests and build**
 
@@ -548,7 +552,7 @@ Expected: FAIL.
 
 - [ ] **Step 3: Implement**
 
-Implement service with Drizzle filters; use `ilike`/`to_tsvector` for `q`, recursive CTE or materialized path for location subtree, joins for attachments; pagination max 200. API routes: GET/POST `/properties/[propertyId]/items`, GET/PATCH/DELETE `/items/[itemId]` (DELETE archives), POST `/properties/[propertyId]/items/bulk`. Build inventory page with tabs (Items/Locations/Categories/Maintenance/Reports), toolbar, table/gallery/by-location views, filter chips, bulk action bar. Item detail header and tabs; Overview tab rendering every metadata group (identity, identifiers, location/containment, money, warranty, stock, custom fields, notes); other tabs show placeholders until Tasks 10–13. Bulk actions call API and invalidate data.
+Implement service with Drizzle filters; use `ilike`/`to_tsvector` for `q`, recursive CTE or materialized path for location subtree, joins for attachments; pagination max 200. API routes: GET/POST `/properties/[propertyId]/items`, GET/PATCH/DELETE `/items/[itemId]` (DELETE archives), POST `/properties/[propertyId]/items/bulk`. Build inventory page with tabs (Items/Locations/Categories/Maintenance/Reports), toolbar, table/gallery/by-location views, filter chips, bulk action bar. Item detail header and tabs; Overview tab rendering every metadata group (identity, identifiers, location/containment, money, warranty, stock, custom fields, notes); other tabs show placeholders until Tasks 10–13. Bulk actions call API and invalidate data. Apply Design values: comfortable 44–48px table rows with warm hover, soft tinted status badges, one primary action (New item), calm empty states with a friendly next step, no spreadsheet-default density.
 
 - [ ] **Step 4: Run tests**
 
@@ -603,7 +607,7 @@ Expected: FAIL.
 
 - [ ] **Step 3: Implement**
 
-Implement `files.ts` with `fs/promises` storage, `crypto.randomUUID()`, path traversal guard; `images.ts` with sharp for thumbnails (max 320px) and EXIF strip. Service checks owning entity via domain-specific lookup (item, maintenance log, loan, project, task, expense, metric, dataset row). Upload route uses `request.formData()`, validates, calls service. Download route returns file with `Content-Type`, `Content-Disposition: inline` for images/PDF and `attachment` otherwise; authorization before stream. Thumbnail route streams thumbnail. UI: drag-and-drop upload progress, gallery grid with kind badges, captions, primary star, preview dialog/lightbox, file list/download/delete.
+Implement `files.ts` with `fs/promises` storage, `crypto.randomUUID()`, path traversal guard; `images.ts` with sharp for thumbnails (max 320px) and EXIF strip. Service checks owning entity via domain-specific lookup (item, maintenance log, loan, project, task, expense, metric, dataset row). Upload route uses `request.formData()`, validates, calls service. Download route returns file with `Content-Type`, `Content-Disposition: inline` for images/PDF and `attachment` otherwise; authorization before stream. Thumbnail route streams thumbnail. UI: drag-and-drop upload progress, gallery grid with kind badges, captions, primary star, preview dialog/lightbox, file list/download/delete; style per Design values (soft tinted kind badges, warm card frames, calm upload errors, empty state with one action).
 
 - [ ] **Step 4: Run tests**
 
@@ -852,7 +856,7 @@ Expected: FAIL.
 
 - [ ] **Step 3: Implement**
 
-Build projects list with table/card toggle, filters, budget bars; project detail with summary cards and tabs Overview/Tasks/Expenses/Files/History; task board/list toggle and create/edit dialogs; expense table with receipt attachments; file tab reuses attachment gallery; history uses audit timeline. Wire actions to API routes and show toasts.
+Build projects list with table/card toggle, filters, budget bars; project detail with summary cards and tabs Overview/Tasks/Expenses/Files/History; task board/list toggle and create/edit dialogs; expense table with receipt attachments; file tab reuses attachment gallery; history uses audit timeline. Wire actions to API routes and show toasts. Apply Design values: warm cards, soft-tinted status/priority badges, budget bars in sage/honey/brick tones, comfortable task cards, calm empty states, no dense default table.
 
 - [ ] **Step 4: Run tests**
 
@@ -954,7 +958,7 @@ Expected: FAIL.
 
 - [ ] **Step 3: Implement**
 
-Add `getOverview` and `getPortfolioOverview` querying counts and alerts with property access; metric pages show cards with latest value/target delta/sparkline, metric detail with range selector, chart (`MetricChart` using shadcn chart/Recharts) with data-table fallback, readings table and inline add/edit. Property overview page renders KPI cards, alert queue grouped by severity with record links, recent audit list, metric chart cards. Replace `/p/[propertySlug]` placeholder and implement `/` as property cards with per-property summaries and currency-grouped totals.
+Add `getOverview` and `getPortfolioOverview` querying counts and alerts with property access; metric pages show cards with latest value/target delta/sparkline, metric detail with range selector, chart (`MetricChart` using shadcn chart/Recharts) with data-table fallback, readings table and inline add/edit. Property overview page renders KPI cards, alert queue grouped by severity with record links, recent audit list, metric chart cards. Replace `/p/[propertySlug]` placeholder and implement `/` as property cards with per-property summaries and currency-grouped totals. Apply Design values: "Your home at a glance" framing, warm chart ramp, calm alert wording ("3 things need a little attention"), soft-tinted severity badges, generous spacing, no bento dashboard.
 
 - [ ] **Step 4: Run tests**
 
@@ -1051,7 +1055,7 @@ Expected: FAIL.
 
 - [ ] **Step 3: Implement**
 
-Build datasets list with row/column counts; dataset page with TanStack Table grid, inline typed editing, add-row row, filter/sort/pagination, row sheet, column editor validating immutable keys, highlighted validation errors, empty state with CSV import link. Wire to API.
+Build datasets list with row/column counts; dataset page with TanStack Table grid, inline typed editing, add-row row, filter/sort/pagination, row sheet, column editor validating immutable keys, highlighted validation errors, empty state with CSV import link. Wire to API. Apply Design values: warm grid chrome, comfortable rows, honey-tinted selection, brick validation text, one primary action, and calm helper copy; keep the grid scannable rather than harsh.
 
 - [ ] **Step 4: Run tests**
 
@@ -1308,7 +1312,7 @@ Expected: FAIL because `.env.example` or `configKeys` is incomplete.
 
 - [ ] **Step 3: Implement**
 
-Export `configKeys` from config schema. Complete `.env.example` with descriptions and safe placeholders. Add production Dockerfile and compose app service; write README covering local dev, env setup, OAuth callback URLs, docker compose, first-admin bootstrap, backups/restore, API docs, test commands. Write backup script; set executable. Write `AGENTS.md` with project conventions and commands. Update CI to run Postgres service, migrations, tests, build.
+Export `configKeys` from config schema. Complete `.env.example` with descriptions and safe placeholders. Add production Dockerfile and compose app service; write README covering local dev, env setup, OAuth callback URLs, docker compose, first-admin bootstrap, backups/restore, API docs, test commands. Write backup script; set executable. Write `AGENTS.md` with project conventions and commands. Update CI to run Postgres service, migrations, tests, build. Run a final visual-consistency pass against the spec's Design values across every primary screen (warm tokens, Fraunces/DM Sans, friendly copy, no default neutral theme) and include screenshots of key screens in the PR.
 
 - [ ] **Step 4: Verify build and compose**
 
