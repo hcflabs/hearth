@@ -1,0 +1,73 @@
+import { z } from "zod";
+
+const booleanString = z.preprocess((value) => {
+  if (typeof value === "boolean") return value;
+  if (typeof value === "string") {
+    if (value === "true") return true;
+    if (value === "false") return false;
+  }
+  return value;
+}, z.boolean());
+
+const optionalString = z.preprocess(
+  (value) => (value === "" ? undefined : value),
+  z.string().min(1).optional(),
+);
+
+const optionalEmail = z.preprocess(
+  (value) => (value === "" ? undefined : value),
+  z.email().optional(),
+);
+
+const envSchema = z.object({
+  DATABASE_URL: z
+    .string()
+    .min(1)
+    .refine(
+      (value) => /^postgres(ql)?:\/\//.test(value),
+      "DATABASE_URL must be a postgres connection string",
+    ),
+  BETTER_AUTH_SECRET: z.string().min(32, "BETTER_AUTH_SECRET must be at least 32 characters"),
+  BETTER_AUTH_URL: z.url(),
+  APP_URL: z.url().default("http://localhost:3000"),
+  NEXT_PUBLIC_APP_NAME: z.string().min(1).default("Hearth"),
+  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+  PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+  ALLOW_SIGNUP: booleanString.default(false),
+  INITIAL_ADMIN_EMAIL: optionalEmail,
+  INITIAL_ADMIN_PASSWORD: optionalString,
+  DEFAULT_CURRENCY: z
+    .string()
+    .regex(/^[A-Z]{3}$/, "DEFAULT_CURRENCY must be a 3-letter uppercase ISO code")
+    .default("USD"),
+  GOOGLE_CLIENT_ID: optionalString,
+  GOOGLE_CLIENT_SECRET: optionalString,
+  GITHUB_CLIENT_ID: optionalString,
+  GITHUB_CLIENT_SECRET: optionalString,
+  MICROSOFT_CLIENT_ID: optionalString,
+  MICROSOFT_CLIENT_SECRET: optionalString,
+  MICROSOFT_TENANT_ID: optionalString,
+  UPLOAD_DIR: z.string().min(1).default("/data/uploads"),
+  MAX_UPLOAD_MB: z.coerce.number().int().positive().default(25),
+  IMPORT_MAX_ROWS: z.coerce.number().int().positive().default(10000),
+  MAINTENANCE_UPCOMING_DAYS: z.coerce.number().int().nonnegative().default(30),
+  WARRANTY_ALERT_DAYS: z.coerce.number().int().nonnegative().default(90),
+  EXPIRY_ALERT_DAYS: z.coerce.number().int().nonnegative().default(30),
+  SMTP_URL: optionalString,
+  MAIL_FROM: optionalEmail,
+});
+
+export type Config = z.infer<typeof envSchema>;
+
+export function loadConfig(env: Record<string, unknown> = process.env): Config {
+  const parsed = envSchema.safeParse(env);
+  if (!parsed.success) {
+    const issues = parsed.error.issues
+      .map((issue) => `${issue.path.join(".") || "(root)"}: ${issue.message}`)
+      .join("; ");
+    throw new Error(`Invalid environment configuration: ${issues}`);
+  }
+  return parsed.data;
+}
+
+export const config: Config = loadConfig();
