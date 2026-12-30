@@ -1,0 +1,247 @@
+import { sql } from "drizzle-orm";
+import {
+  boolean,
+  date,
+  index,
+  integer,
+  jsonb,
+  numeric,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+  type AnyPgColumn,
+} from "drizzle-orm/pg-core";
+import { user } from "./auth";
+import { properties } from "./properties";
+
+export const locations = pgTable(
+  "locations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    propertyId: uuid("property_id")
+      .notNull()
+      .references(() => properties.id, { onDelete: "cascade" }),
+    parentId: uuid("parent_id").references((): AnyPgColumn => locations.id, {
+      onDelete: "set null",
+    }),
+    name: text("name").notNull(),
+    kind: text("kind"),
+    notes: text("notes"),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdBy: text("created_by").references(() => user.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("locations_property_idx").on(table.propertyId)],
+);
+
+export const itemCategories = pgTable(
+  "item_categories",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    propertyId: uuid("property_id")
+      .notNull()
+      .references(() => properties.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    description: text("description"),
+    color: text("color"),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("item_categories_property_name_unique").on(table.propertyId, table.name),
+  ],
+);
+
+export const items = pgTable(
+  "items",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    propertyId: uuid("property_id")
+      .notNull()
+      .references(() => properties.id, { onDelete: "cascade" }),
+    locationId: uuid("location_id").references(() => locations.id, { onDelete: "set null" }),
+    parentItemId: uuid("parent_item_id").references((): AnyPgColumn => items.id, {
+      onDelete: "set null",
+    }),
+    categoryId: uuid("category_id").references(() => itemCategories.id, { onDelete: "set null" }),
+    name: text("name").notNull(),
+    description: text("description"),
+    notes: text("notes"),
+    quantity: numeric("quantity", { precision: 18, scale: 4 }).notNull().default("1"),
+    unit: text("unit"),
+    condition: text("condition").$type<ItemCondition>().notNull().default("unknown"),
+    status: text("status").$type<ItemStatus>().notNull().default("owned"),
+    serialNumber: text("serial_number"),
+    sku: text("sku"),
+    barcode: text("barcode"),
+    assetTag: text("asset_tag"),
+    model: text("model"),
+    modelYear: integer("model_year"),
+    manufacturer: text("manufacturer"),
+    brand: text("brand"),
+    purchaseDate: date("purchase_date"),
+    purchaseCostCents: integer("purchase_cost_cents"),
+    purchaseVendor: text("purchase_vendor"),
+    receiptNumber: text("receipt_number"),
+    currentValueCents: integer("current_value_cents"),
+    valuationDate: date("valuation_date"),
+    replacementCostCents: integer("replacement_cost_cents"),
+    insuredValueCents: integer("insured_value_cents"),
+    warrantyExpiresOn: date("warranty_expires_on"),
+    warrantyProvider: text("warranty_provider"),
+    warrantyNotes: text("warranty_notes"),
+    expiresOn: date("expires_on"),
+    reorderPoint: numeric("reorder_point", { precision: 18, scale: 4 }),
+    tags: text("tags").array().$type<string[]>().notNull().default(sql`'{}'::text[]`),
+    customFields: jsonb("custom_fields").$type<Record<string, unknown>>(),
+    externalId: text("external_id"),
+    createdBy: text("created_by").references(() => user.id),
+    updatedBy: text("updated_by").references(() => user.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+  },
+  (table) => [
+    index("items_property_idx").on(table.propertyId),
+    uniqueIndex("items_property_asset_tag_unique").on(table.propertyId, table.assetTag),
+    uniqueIndex("items_property_external_id_unique")
+      .on(table.propertyId, table.externalId)
+      .where(sql`${table.externalId} is not null`),
+  ],
+);
+
+export const itemFieldDefinitions = pgTable(
+  "item_field_definitions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    propertyId: uuid("property_id")
+      .notNull()
+      .references(() => properties.id, { onDelete: "cascade" }),
+    key: text("key").notNull(),
+    label: text("label").notNull(),
+    type: text("type").$type<ItemFieldType>().notNull(),
+    options: jsonb("options").$type<string[]>(),
+    required: boolean("required").notNull().default(false),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("item_field_definitions_property_key_unique").on(table.propertyId, table.key),
+  ],
+);
+
+export const maintenancePlans = pgTable(
+  "maintenance_plans",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    propertyId: uuid("property_id")
+      .notNull()
+      .references(() => properties.id, { onDelete: "cascade" }),
+    itemId: uuid("item_id")
+      .notNull()
+      .references(() => items.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    instructions: text("instructions"),
+    partsNeeded: text("parts_needed").array().$type<string[]>(),
+    provider: text("provider"),
+    contact: text("contact"),
+    intervalValue: integer("interval_value"),
+    intervalUnit: text("interval_unit").$type<MaintenanceIntervalUnit>(),
+    lastPerformedOn: date("last_performed_on"),
+    nextDueOn: date("next_due_on"),
+    estimatedCostCents: integer("estimated_cost_cents"),
+    isActive: boolean("is_active").notNull().default(true),
+    externalId: text("external_id"),
+    createdBy: text("created_by").references(() => user.id),
+    updatedBy: text("updated_by").references(() => user.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+  },
+  (table) => [
+    index("maintenance_plans_property_idx").on(table.propertyId),
+    index("maintenance_plans_item_idx").on(table.itemId),
+  ],
+);
+
+export const maintenanceLogs = pgTable(
+  "maintenance_logs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    planId: uuid("plan_id").references(() => maintenancePlans.id, { onDelete: "set null" }),
+    propertyId: uuid("property_id")
+      .notNull()
+      .references(() => properties.id, { onDelete: "cascade" }),
+    itemId: uuid("item_id")
+      .notNull()
+      .references(() => items.id, { onDelete: "cascade" }),
+    performedOn: date("performed_on").notNull(),
+    performedBy: text("performed_by").references(() => user.id),
+    costCents: integer("cost_cents"),
+    notes: text("notes"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("maintenance_logs_property_idx").on(table.propertyId),
+    index("maintenance_logs_plan_idx").on(table.planId),
+  ],
+);
+
+export const itemLoans = pgTable(
+  "item_loans",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    propertyId: uuid("property_id")
+      .notNull()
+      .references(() => properties.id, { onDelete: "cascade" }),
+    itemId: uuid("item_id")
+      .notNull()
+      .references(() => items.id, { onDelete: "cascade" }),
+    borrowerName: text("borrower_name").notNull(),
+    borrowerContact: text("borrower_contact"),
+    loanedOn: date("loaned_on").notNull(),
+    dueOn: date("due_on"),
+    returnedOn: date("returned_on"),
+    notes: text("notes"),
+    createdBy: text("created_by").references(() => user.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("item_loans_property_idx").on(table.propertyId)],
+);
+
+export const itemLinks = pgTable(
+  "item_links",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    propertyId: uuid("property_id")
+      .notNull()
+      .references(() => properties.id, { onDelete: "cascade" }),
+    itemId: uuid("item_id")
+      .notNull()
+      .references(() => items.id, { onDelete: "cascade" }),
+    relatedItemId: uuid("related_item_id")
+      .notNull()
+      .references(() => items.id, { onDelete: "cascade" }),
+    relation: text("relation").$type<ItemRelation>().notNull(),
+    notes: text("notes"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("item_links_item_related_relation_unique").on(
+      table.itemId,
+      table.relatedItemId,
+      table.relation,
+    ),
+  ],
+);
+
+export type ItemCondition = "new" | "good" | "fair" | "poor" | "unknown";
+export type ItemStatus = "owned" | "loaned" | "sold" | "disposed" | "lost";
+export type ItemFieldType = "text" | "number" | "date" | "boolean" | "select";
+export type MaintenanceIntervalUnit = "days" | "weeks" | "months" | "years";
+export type ItemRelation = "accessory_of" | "component_of" | "spare_for" | "related";
