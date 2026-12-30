@@ -25,6 +25,9 @@ on the Hermes Kanban board `hearth`, bound to project `hearth`.
   categories, item records with quantity, condition, serial number, SKU,
   model, manufacturer, description/notes, purchase cost, purchase date,
   current value, warranty date, tags, custom fields, and attachments.
+- **Inventory photos, files and reporting**: photo gallery with primary image,
+  receipts/manuals/warranty PDFs, QR asset labels, warranty/expiry/maintenance
+  alerts, loan tracking, and printable valuation/insurance reports.
 - **Maintenance requirements**: per-item maintenance plans (e.g. change the
   HVAC filter every 3 months, grease a bearing every 6 months) with interval,
   last performed, next due, instructions, completion log, and overdue/upcoming
@@ -59,6 +62,8 @@ on the Hermes Kanban board `hearth`, bound to project `hearth`.
 - Real-time multi-user collaboration (live cursors, concurrency locks).
 - IoT integration, device control, or Home Assistant automation.
 - Bank sync, bookkeeping, tax reporting, or financial advisory features.
+- Depreciation accounting, general-ledger bookkeeping, or insurance-claim
+  filing workflows.
 - Scanning or virus verification of uploaded files.
 - Hard guarantees about data retention beyond what the admin configures.
 
@@ -188,20 +193,34 @@ constraints where noted.
   created_at, updated_at)` — unique `(property_id, name)`. Seeded with common
   defaults per property (electronics, furniture, appliances, tools, documents,
   valuables, other) and editable.
-- `items(id, property_id, location_id, category_id, name, description, notes,
-  quantity numeric, unit, condition, serial_number, sku, model, manufacturer,
-  purchase_date, purchase_cost_cents, current_value_cents, warranty_expires_on,
-  tags text[], custom_fields jsonb, external_id, created_by, updated_by,
-  created_at, updated_at, archived_at)`
+- `items(id, property_id, location_id, parent_item_id, category_id, name,
+  description, notes, quantity numeric, unit, condition, status,
+  serial_number, sku, barcode, asset_tag, model, model_year, manufacturer,
+  brand, purchase_date, purchase_cost_cents, purchase_vendor, receipt_number,
+  current_value_cents, valuation_date, replacement_cost_cents,
+  insured_value_cents, warranty_expires_on, warranty_provider, warranty_notes,
+  expires_on, reorder_point numeric, tags text[], custom_fields jsonb,
+  external_id, created_by, updated_by, created_at, updated_at, archived_at)`
   - `condition`: `new | good | fair | poor | unknown`.
+  - `status`: `owned | loaned | sold | disposed | lost`.
+  - `parent_item_id`: optional container/kit parent in the same property;
+    reject cycles. `location_id` remains the primary storage location.
+  - `asset_tag`: unique per property, auto-generated (`H-000001`) when blank;
+    used on printed QR labels. `barcode` stores a UPC/EAN/QR payload text.
+  - Money columns are integer minor units; `valuation_date` records when the
+    current value was assessed.
+  - `expires_on` covers consumables/certifications; `reorder_point` triggers
+    a low-stock badge/alert when `quantity <= reorder_point`.
+  - `custom_fields` is validated against `item_field_definitions`.
   - `external_id` unique per property when present; used for idempotent
     re-import/update.
-  - Search/filter on name, tags, category, location, condition, warranty
-    expiry.
+  - Search/filter on name, notes, tags, category, location, condition, status,
+    serial, SKU, barcode, model, manufacturer, warranty/expiry window,
+    maintenance due, value range, and attachment presence.
   - `maintenance_plans(id, property_id, item_id, name, instructions,
-    interval_value integer, interval_unit, last_performed_on, next_due_on,
-    estimated_cost_cents, is_active, external_id, created_by, updated_by,
-    created_at, updated_at, archived_at)`
+    parts_needed, provider, contact, interval_value integer, interval_unit,
+    last_performed_on, next_due_on, estimated_cost_cents, is_active,
+    external_id, created_by, updated_by, created_at, updated_at, archived_at)`
     - `interval_unit`: `days | weeks | months | years`; `interval_value` > 0.
     - `item_id` must belong to the same property; archiving an item archives
       its plans.
@@ -212,6 +231,20 @@ constraints where noted.
     performed_by, cost_cents, notes, created_at)`
     - Logging completion writes a log row and updates the plan's
       `last_performed_on` and `next_due_on` in one transaction.
+    - Receipts/photos for a completion attach through `attachments` with
+      `entity_type = maintenance_log`.
+- `item_loans(id, property_id, item_id, borrower_name, borrower_contact,
+  loaned_on, due_on, returned_on, notes, created_by, created_at)` — an open
+  loan has `returned_on = null`; item `status` reflects `loaned`; overdue when
+  `due_on < today` and not returned.
+- `item_links(id, property_id, item_id, related_item_id, relation, notes,
+  created_at)` — `relation`: `accessory_of | component_of | spare_for |
+  related`; both items must belong to the same property; unique
+  `(item_id, related_item_id, relation)`.
+- `item_field_definitions(id, property_id, key, label, type, options jsonb,
+  required boolean, sort_order, created_at, updated_at)` — typed custom
+  fields; `type`: `text | number | date | boolean | select`; unique
+  `(property_id, key)`; values live in `items.custom_fields`.
 
 ### Projects
 
@@ -267,10 +300,15 @@ constraints where noted.
 
 ### Attachments and audit
 
-- `attachments(id, property_id, entity_type, entity_id, filename,
-  mime_type, size_bytes, storage_key, uploaded_by, created_at)`
-  - `entity_type`: `item | project | task | project_expense | metric |
-    dataset_row`.
+- `attachments(id, property_id, entity_type, entity_id, kind, filename,
+  caption, mime_type, size_bytes, storage_key, thumbnail_storage_key,
+  is_primary, sort_order, uploaded_by, created_at)`
+  - `entity_type`: `item | maintenance_log | item_loan | project | task |
+    project_expense | metric | dataset_row`.
+  - `kind`: `photo | receipt | manual | warranty | invoice | other`; at most
+    one `is_primary` photo per item.
+  - Images get a generated thumbnail; GPS/location EXIF is stripped by
+    default. Images and PDFs preview in-app.
   - Binary stored under `UPLOAD_DIR/<property_id>/<uuid>`; metadata in DB.
   - Allowed types: images, PDF, plain text, CSV/JSON; max size from
     `MAX_UPLOAD_MB`. Download is authenticated and authorized through the
@@ -278,10 +316,79 @@ constraints where noted.
 - `audit_events(id, property_id, actor_id, action, entity_type, entity_id,
   diff jsonb, created_at)` — who changed what, for creates/updates/deletes/
   imports/exports and admin actions. `property_id` is nullable for global
-  events; `entity_type` includes `item | project | task | project_expense |
-  metric | dataset | dataset_row | property | user | invitation | api_token`;
+  events; `entity_type` includes `item | item_link | item_loan |
+  item_field_definition | maintenance_plan | maintenance_log | project |
+  task | project_expense | metric | dataset | dataset_row | property | user |
+  invitation | api_token`;
   global events (user/role/token management, property creation) have
   `property_id = null` and appear in `/admin`. Read-only in admin UI.
+
+## Inventory capabilities
+
+The inventory module is the deepest part of Hearth because it is the household
+record of what exists, where it is, what it is worth, and what care it needs.
+
+**Records and metadata (v1).** Identity and classification (name, description,
+notes, category, tags, quantity, unit, condition, status); identifiers (serial
+number, SKU, barcode/UPC/EAN, asset tag, model, model year, manufacturer,
+brand); location and containment (`location_id`, optional `parent_item_id`);
+ownership and money (purchase date, purchase cost, vendor, receipt number,
+current value, valuation date, replacement cost, insured value); warranty
+(expiry, provider, notes); stock/expiry (`expires_on`, `reorder_point`); and
+per-property typed custom fields.
+
+**Photos and files (v1).** Every item can have multiple photos plus receipts,
+manuals, warranty documents, and invoices. Gallery with a primary photo,
+captions, reordering, thumbnails, in-app preview for images/PDF, and
+authenticated download through the owning item. Uploads are size- and
+MIME-limited, stored outside the web root with random keys, and have GPS EXIF
+stripped by default. Photos are shown in gallery/card views and in the
+insurance report.
+
+**Organization and discovery (v1).** Hierarchical locations (building/room/
+container) with item counts; editable item categories seeded with common
+defaults; tags; saved table filters; table, gallery, and by-location views;
+full-text search across name, notes, model, manufacturer, serial, SKU,
+barcode, tags; filters for location subtree, category, status, condition,
+tag, warranty window, maintenance due, value range, and has-attachments.
+Bulk select, move location, retag, recategorize, archive, and export.
+
+**Maintenance and lifecycle (v1).** Recurring maintenance plans with interval,
+instructions, parts needed, provider/contact, estimated cost, last performed,
+next due, and active flag; completion logs with cost and notes (receipt
+photos attach to the log); overdue and upcoming alerts on the overview.
+Warranty-expiry, expiry-date, low-stock (`quantity <= reorder_point`), and
+open/overdue loan alerts. Status transitions (`owned → loaned → owned`,
+`owned → sold/disposed/lost`) with timestamps and audit trail; archiving
+instead of hard delete, with admin-only permanent purge.
+
+**Item relationships (v1).** Container/kit hierarchy via `parent_item_id` and
+typed links (`accessory_of`, `component_of`, `spare_for`, `related`); cycles
+rejected; related items shown on item detail. Parts can point at the item
+they support.
+
+**Labels and lookup (v1).** Auto-generated asset tags and printable QR labels
+encoded with the item's deep link; search by typing an asset tag/serial/SKU/
+barcode. Camera-based barcode scanning is a v2 addition (same lookup API).
+
+**Valuation and insurance reporting (v1).** Totals by property, location
+subtree, category, and status; counts and value of items with expiring
+warranties or missing receipts/photos; printable insurance-style inventory
+report (print to PDF via browser print CSS) with photos, identifiers,
+locations, and values; CSV/JSON export of the same filtered set.
+
+**History and accountability (v1).** Per-item timeline of creates/updates,
+maintenance completions, attachment changes, loans, and status changes from
+`audit_events`; actor and timestamp on every entry.
+
+**Import/export (v1).** CSV/JSON for items and maintenance data; attachment
+metadata in exports; property bundle zip can include attachment binaries
+(`?attachments=zip`). Import of attachment binaries from a zip is deferred to
+v2 (metadata round-trips only).
+
+**Deferred to v2.** Camera barcode scanning, saved named views, email/push
+alert delivery, depreciation schedules, item templates, one-click conversion
+of a maintenance plan into a project/task, and binary attachment import.
 
 ## Auth and user management
 
@@ -326,15 +433,17 @@ constraints where noted.
 
 - `/login`, `/signup` (when enabled), `/invite/[token]`.
 - `/` — property-scoped overview: totals, warranty expiring soon, active
-  projects and budget status, overdue tasks, maintenance due/overdue, latest
-  metric readings and charts, recent audit activity. Property switcher in the
-  header; an "All properties" option for users with access to more than one.
-  The all-properties view groups money totals by currency (no FX conversion
-  in v1) and never sums different currencies into one figure.
-- `/inventory` — items DataTable with search, filters, sorting, bulk
-  export/import; item detail with cost/purchase date/SKU/model/manufacturer/
-  notes metadata, maintenance plans and completion log, attachments, custom
-  fields, history. Locations tree management and category management.
+  projects and budget status, overdue tasks, maintenance due/overdue, expiring
+  items, low stock, overdue loans, latest metric readings and charts, recent
+  audit activity. Property switcher in the header; an "All properties" option
+  for users with access to more than one. The all-properties view groups money
+  totals by currency (no FX conversion in v1) and never sums different
+  currencies into one figure.
+- `/inventory` — table, gallery, and by-location views with search, filters,
+  sorting, bulk actions, export/import; item detail with full metadata, photo
+  gallery and file attachments, maintenance plans and completion log, loans,
+  related items, audit timeline, and QR label. Locations, category, and custom
+  field definition management; printable valuation/insurance report.
 - `/projects` — project list and cards; project detail with budget vs actual,
   tasks (list/board), expenses, attachments, audit.
 - `/metrics` — metric definitions, reading entry, charts (shadcn charts),
@@ -363,9 +472,10 @@ No custom design system.
   list filters as documented query params. Cursor pagination may be added
   later without changing the envelope.
 - Core resources: properties, property members/invitations, locations,
-  categories, items, maintenance plans/logs, projects, tasks, expenses,
-  metrics, readings, datasets, dataset rows, attachments, audit events, API
-  token keys (own keys only), export/import.
+  categories, items, item loans, item links, item field definitions,
+  maintenance plans/logs, projects, tasks, expenses, metrics, readings,
+  datasets, dataset rows, attachments, audit events, API token keys (own keys
+  only), export/import.
 - Validation: zod schemas shared by UI and API; consistent 400 errors with
   field details. All mutations write an audit event.
 - API tokens and session cookies both authenticate; authorization is the same
@@ -379,14 +489,16 @@ No custom design system.
 - **Export**
   - `GET /api/v1/export/:propertyId/json` — versioned bundle
     `{ schemaVersion: 1, exportedAt, property, locations, categories, items,
-    maintenancePlans, maintenanceLogs, projects, tasks, expenses, metrics,
-    readings, datasets, datasetRows }`.
+    itemLoans, itemLinks, itemFieldDefinitions, maintenancePlans,
+    maintenanceLogs, projects, tasks, expenses, metrics, readings, datasets,
+    datasetRows, attachments }`.
     Attachments included as metadata plus authenticated download URLs; optional
-    `?attachments=zip` later.
+    `?attachments=zip` includes the binary files.
   - `GET /api/v1/export/:propertyId/:module.csv` — per-module CSV with stable
     header names, UTF-8, RFC 4180 quoting. Module names: items,
-    maintenance_plans, maintenance_logs, projects, tasks, expenses, metrics,
-    readings, dataset_rows (dataset id supplied as query param), audit.
+    item_loans, item_links, item_field_definitions, maintenance_plans,
+    maintenance_logs, projects, tasks, expenses, metrics, readings,
+    dataset_rows (dataset id supplied as query param), audit.
   - Exports are authorized per property and never include secrets, password
     hashes, tokens, or audit diffs containing them.
 - **Import**
@@ -399,8 +511,8 @@ No custom design system.
   - Importing a bundle into an existing property ignores the bundle's
     `property` block by default (name/address/currency are not overwritten);
     `?updateProperty=true` opts in. Attachment metadata is skipped in v1
-    because binaries are not in the bundle; a round-trip preserves attachment
-    rows only when the target already has matching attachments.
+    because binary upload from a zip is deferred to v2; a round-trip preserves
+    attachment rows only when the target already has matching attachments.
   - Conflict policy: rows with `external_id` update matching records when
     `onConflict=update` (default `skip`); no external id inserts. Unknown
     columns are reported, not silently dropped.
@@ -429,6 +541,8 @@ Key variables:
   only when complete)
 - `UPLOAD_DIR` (default `/data/uploads`), `MAX_UPLOAD_MB` (default 25),
   `IMPORT_MAX_ROWS` (default 10000)
+- Alert windows: `MAINTENANCE_UPCOMING_DAYS` (default 30),
+  `WARRANTY_ALERT_DAYS` (default 90), `EXPIRY_ALERT_DAYS` (default 30)
 - Optional SMTP/email: `SMTP_URL`, `MAIL_FROM` (if absent, invite/reset links
   are shown in-app)
 
@@ -448,14 +562,17 @@ Key variables:
 
 - **Unit (Vitest):** zod schemas, permission resolution, token scopes, CSV
   parsing and mapping, import validation/conflict rules, maintenance next-due
-  calculation, dataset column validation, metric aggregation, money handling.
+  calculation, dataset column validation, metric aggregation, money handling,
+  attachment MIME/size rules, custom-field validation, item-link cycle
+  detection, warranty/expiry/loan alert windows.
 - **Integration:** route handlers and service layer against a disposable
   Postgres database; every domain includes cross-property isolation tests
   (user without membership gets 404/403; list queries don't leak).
 - **E2E (Playwright):** bootstrap admin, sign in, create a property, invite a
   second user, CRUD item/project/metric/dataset, create a maintenance plan and
-  log a completion, import dry-run and commit, export round-trip, token-key
-  auth, attachment auth, admin user management.
+  log a completion, upload a photo and a receipt, set a primary photo, generate
+  a QR label, print the insurance report, import dry-run and commit, export
+  round-trip, token-key auth, attachment auth, admin user management.
 - **Quality gates:** `npm run lint`, `npm run typecheck`, `npm test`,
   `npm run test:e2e`; GitHub Actions workflow runs them on push/PR.
 - **Manual acceptance before "done":** all primary flows work in Docker
@@ -472,27 +589,33 @@ Key variables:
    admin, app admin user management, invitations, properties CRUD, property
    memberships and authorization helper, property switcher, API token-key
    creation/revocation in settings (hashed, scoped, shown once); tests.
-3. **Inventory** — locations tree, categories, items CRUD/search/filter with
-   cost/purchase date/SKU/model/manufacturer/notes metadata, item detail,
-   maintenance plans + completion logs + due/overdue alerts, attachments
-   upload/download, soft delete, audit; tests.
-4. **Projects** — projects CRUD and views, tasks, expenses, budget vs actual,
+3. **Inventory core** — locations tree, categories, items with full metadata
+   (cost/purchase date/SKU/model/manufacturer/notes/status/identifiers),
+   photos and file attachments with gallery, thumbnails, authenticated
+   download and EXIF stripping, search/filter/table/gallery/by-location
+   views, bulk actions, custom field definitions, soft delete, audit; tests.
+4. **Inventory maintenance, labels and reporting** — maintenance plans,
+   completion logs and alerts, warranty/expiry/low-stock/loan alerts, item
+   loans, item links/containers, QR asset labels and label lookup, printable
+   insurance/valuation report, bundle attachment zip export; tests.
+5. **Projects** — projects CRUD and views, tasks, expenses, budget vs actual,
    assignees, property scoping; tests.
-5. **Metrics and overview** — metric definitions, readings, charts, overview
+6. **Metrics and overview** — metric definitions, readings, charts, overview
    dashboard with alerts and summaries; tests.
-6. **General datasets** — typed dataset definitions and row grid, validation,
+7. **General datasets** — typed dataset definitions and row grid, validation,
    CSV/JSON import/export for datasets; tests.
-7. **Import/export and API hardening** — full bundle export, per-module CSV
+8. **Import/export and API hardening** — full bundle export, per-module CSV
    import/export with dry-run/preview/report, API v1 token auth, API docs,
    OpenAPI (if time), rate limits, attachment export behavior; end-to-end
    round-trip tests.
-8. **Hardening and delivery** — Playwright E2E suite, security checks
+9. **Hardening and delivery** — Playwright E2E suite, security checks
    (cross-property, uploads, secrets), Docker production build, README,
    backup script, final acceptance pass.
 
-Dependencies: 1 → 2 → {3, 4, 5} → 6 → 7 → 8. Inventory, projects, metrics,
-and datasets can proceed in parallel after 2; import/export depends on all
-modules.
+Dependencies: 1 → 2 → {3, 5, 6, 7}; 3 → 4; {3, 4, 5, 6, 7} → 8 → 9. Inventory
+core, projects, metrics, and datasets can proceed in parallel after 2;
+inventory maintenance/reporting depends on inventory core; import/export
+depends on all modules.
 
 ## Risks and mitigations
 
@@ -507,6 +630,9 @@ modules.
   typed grid, not a no-code app builder.
 - **File upload security** — allowlisted MIME types, randomized storage keys,
   size cap, authenticated downloads; never serve `UPLOAD_DIR` statically.
+- **Attachment storage growth** — thumbnails, per-file cap, optional per-
+  property quota, and backups that include the uploads volume; no public
+  static serving.
 - **Token-key leakage** — plaintext shown once, stored as hash, optional
   property/expiry scoping, revocable, never included in exports or logs.
 - **Backups** — document and script the Postgres dump + uploads archive; a
