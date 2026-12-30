@@ -22,9 +22,13 @@ import { listFieldDefinitions } from "@/server/services/inventory/fieldDefinitio
 import { getItem } from "@/server/services/inventory/items";
 import { listAttachments } from "@/server/services/inventory/attachments";
 import { listPlans, listRecentLogs } from "@/server/services/inventory/maintenance";
+import { listLoans } from "@/server/services/inventory/loans";
+import { listLinks } from "@/server/services/inventory/links";
 import { locationPath } from "@/lib/items";
 import type { AttachmentView } from "@/lib/attachments";
 import type { MaintenanceDueState } from "@/lib/maintenance";
+import type { LoanRow } from "@/components/inventory/loan-section";
+import type { RelatedItemLinkRow, RelatedItemOption } from "@/components/inventory/related-items";
 
 export const metadata = {
   title: `Item · ${process.env.NEXT_PUBLIC_APP_NAME || "Hearth"}`,
@@ -78,6 +82,9 @@ async function Content({ params }: PageProps) {
     events,
     planRows,
     logRows,
+    loanRows,
+    linkRows,
+    childRows,
   ] =
     await Promise.all([
       listLocations(actor, property.id),
@@ -119,16 +126,32 @@ async function Content({ params }: PageProps) {
         .limit(50),
       listPlans(actor, property.id, "all", item.id),
       listRecentLogs(actor, property.id, { itemId: item.id, limit: 25 }),
+      listLoans(actor, item.id),
+      listLinks(actor, item.id),
+      db
+        .select({ id: items.id, name: items.name, assetTag: items.assetTag })
+        .from(items)
+        .where(
+          and(
+            eq(items.propertyId, property.id),
+            eq(items.parentItemId, item.id),
+            isNull(items.archivedAt),
+          ),
+        )
+        .orderBy(asc(items.name))
+        .limit(200),
     ]);
 
   let parentItemName: string | null = null;
+  let parentItemAssetTag: string | null = null;
   if (item.parentItemId) {
     const parentRows = await db
-      .select({ name: items.name })
+      .select({ name: items.name, assetTag: items.assetTag })
       .from(items)
       .where(eq(items.id, item.parentItemId))
       .limit(1);
     parentItemName = parentRows[0]?.name ?? null;
+    parentItemAssetTag = parentRows[0]?.assetTag ?? null;
   }
 
   const actorIds = [...new Set(events.map((event) => event.actorId))];
@@ -193,6 +216,32 @@ async function Content({ params }: PageProps) {
     notes: log.notes,
   }));
 
+  const loanViews: LoanRow[] = loanRows.map((loan) => ({
+    id: loan.id,
+    borrowerName: loan.borrowerName,
+    borrowerContact: loan.borrowerContact,
+    loanedOn: loan.loanedOn,
+    dueOn: loan.dueOn,
+    returnedOn: loan.returnedOn,
+    notes: loan.notes,
+  }));
+
+  const linkViews: RelatedItemLinkRow[] = linkRows.map((link) => ({
+    id: link.id,
+    relation: link.relation,
+    notes: link.notes,
+    direction: link.direction,
+    otherItemId: link.otherItemId,
+    otherItemName: link.otherItemName,
+    otherItemAssetTag: link.otherItemAssetTag,
+  }));
+
+  const childItems: RelatedItemOption[] = childRows.map((child) => ({
+    id: child.id,
+    name: child.name,
+    assetTag: child.assetTag,
+  }));
+
   const detailItem: ItemDetailData = {
     id: item.id,
     name: item.name,
@@ -232,6 +281,7 @@ async function Content({ params }: PageProps) {
     categoryName: categories.find((category) => category.id === item.categoryId)?.name ?? null,
     locationLabel: locationPath(locations, item.locationId),
     parentItemName,
+    parentItemAssetTag,
     attachmentCount: attachmentViews.length,
     createdAt: item.createdAt.toISOString(),
     updatedAt: item.updatedAt.toISOString(),
@@ -259,6 +309,9 @@ async function Content({ params }: PageProps) {
       attachments={attachmentViews}
       maintenancePlans={maintenancePlans}
       maintenanceLogs={maintenanceLogs}
+      loans={loanViews}
+      links={linkViews}
+      childItems={childItems}
     />
   );
 }
