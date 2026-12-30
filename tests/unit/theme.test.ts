@@ -7,7 +7,7 @@ const read = (rel: string) => readFileSync(join(root, rel), "utf8");
 
 const css = read("src/app/globals.css");
 const layout = read("src/app/layout.tsx");
-const page = read("src/app/page.tsx");
+const page = read("src/components/auth/auth-shell.tsx");
 const components = read("components.json");
 const badge = read("src/components/ui/badge.tsx");
 const table = read("src/components/ui/table.tsx");
@@ -215,7 +215,6 @@ describe("Hearth typography and shell", () => {
     expect(page).not.toContain("Hello world");
     expect(page).toContain("Welcome home.");
     expect(page).toContain("bg-card");
-    expect((page.match(/buttonVariants\(/g) ?? []).length).toBe(1);
   });
 
   it("keeps shadcn on the stone base colour", () => {

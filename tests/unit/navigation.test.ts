@@ -1,0 +1,69 @@
+import { expect, it } from "vitest";
+import {
+  extractPropertySlug,
+  isNavActive,
+  navHref,
+  switchPropertyPath,
+  visibleNav,
+} from "@/components/nav";
+
+it("preserves the module when switching properties", () => {
+  expect(switchPropertyPath("/p/oak/inventory/items/123", "lake")).toBe(
+    "/p/lake/inventory/items/123",
+  );
+  expect(switchPropertyPath("/p/oak", "lake")).toBe("/p/lake");
+});
+
+it("falls back to the property overview when not property-scoped", () => {
+  expect(switchPropertyPath("/properties", "lake")).toBe("/p/lake");
+  expect(switchPropertyPath("/settings", "lake")).toBe("/p/lake");
+  expect(switchPropertyPath("/", "lake")).toBe("/p/lake");
+});
+
+it("keeps the target slug when switching to the same property", () => {
+  expect(switchPropertyPath("/p/oak/projects", "oak")).toBe("/p/oak/projects");
+});
+
+it("hides Admin from non-admins", () => {
+  expect(visibleNav(false).some((n) => n.href === "/admin")).toBe(false);
+  expect(visibleNav(true).some((n) => n.href === "/admin")).toBe(true);
+});
+
+it("lists primary navigation in the spec order", () => {
+  const labels = visibleNav(false).map((n) => n.label);
+  expect(labels.slice(0, 7)).toEqual([
+    "Overview",
+    "Inventory",
+    "Projects",
+    "Metrics",
+    "Datasets",
+    "Properties",
+    "Settings",
+  ]);
+});
+
+it("prefixes module links with the active property", () => {
+  expect(navHref("/", "oak")).toBe("/p/oak");
+  expect(navHref("/inventory", "oak")).toBe("/p/oak/inventory");
+  expect(navHref("/properties", "oak")).toBe("/properties");
+  expect(navHref("/settings", "oak")).toBe("/settings");
+  expect(navHref("/admin", "oak")).toBe("/admin");
+  expect(navHref("/", null)).toBe("/");
+  expect(navHref("/inventory", null)).toBe("/inventory");
+});
+
+it("marks only the matching section active", () => {
+  expect(isNavActive("/p/oak/inventory", "/inventory", "oak")).toBe(true);
+  expect(isNavActive("/p/oak/inventory", "/overview", "oak")).toBe(false);
+  expect(isNavActive("/p/oak", "/", "oak")).toBe(true);
+  expect(isNavActive("/p/oak/projects", "/", "oak")).toBe(false);
+  expect(isNavActive("/", "/", null)).toBe(true);
+  expect(isNavActive("/inventory", "/", null)).toBe(false);
+});
+
+it("extracts the active property slug from a path", () => {
+  expect(extractPropertySlug("/p/oak/inventory")).toBe("oak");
+  expect(extractPropertySlug("/p/oak")).toBe("oak");
+  expect(extractPropertySlug("/properties")).toBeNull();
+  expect(extractPropertySlug("/")).toBeNull();
+});
