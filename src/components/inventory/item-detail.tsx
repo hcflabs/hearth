@@ -8,7 +8,6 @@ import {
   Check,
   Copy,
   ImageIcon,
-  Plus,
   Pencil,
   QrCode,
   Repeat,
@@ -32,6 +31,12 @@ import {
   type MaintenanceLogRow,
   type MaintenancePlanRow,
 } from "@/components/maintenance/maintenance-section";
+import { LoanSection, type LoanRow } from "@/components/inventory/loan-section";
+import {
+  RelatedItems,
+  type RelatedItemLinkRow,
+  type RelatedItemOption,
+} from "@/components/inventory/related-items";
 import type { AttachmentView } from "@/lib/attachments";
 import {
   dateToneVariant,
@@ -56,6 +61,7 @@ export interface ItemDetailData extends ItemFormExisting {
   categoryName: string | null;
   locationLabel: string | null;
   parentItemName: string | null;
+  parentItemAssetTag: string | null;
   attachmentCount: number;
   createdAt: string;
   updatedAt: string;
@@ -75,6 +81,9 @@ interface ItemDetailProps {
   attachments: AttachmentView[];
   maintenancePlans: MaintenancePlanRow[];
   maintenanceLogs: MaintenanceLogRow[];
+  loans: LoanRow[];
+  links: RelatedItemLinkRow[];
+  childItems: RelatedItemOption[];
 }
 
 const ACTION_LABELS: Record<string, string> = {
@@ -86,6 +95,10 @@ const ACTION_LABELS: Record<string, string> = {
   "item.bulk_tag": "Tagged in bulk",
   "item.bulk_categorize": "Categorized in bulk",
   "item.bulk_archive": "Archived in bulk",
+  "item_loan.create": "Loan recorded",
+  "item_loan.return": "Item returned",
+  "item_link.create": "Link added",
+  "item_link.delete": "Link removed",
 };
 
 function actionLabel(action: string): string {
@@ -113,6 +126,9 @@ export function ItemDetail({
   attachments,
   maintenancePlans,
   maintenanceLogs,
+  loans,
+  links,
+  childItems,
 }: ItemDetailProps) {
   const router = useRouter();
   const [tab, setTab] = useState("overview");
@@ -122,6 +138,7 @@ export function ItemDetail({
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [copied, setCopied] = useState("");
+  const [lendOpen, setLendOpen] = useState(false);
   const maintenanceItemOptions = useMemo(
     () => [{ id: item.id, name: item.name }],
     [item.id, item.name],
@@ -231,7 +248,11 @@ export function ItemDetail({
             type="button"
             variant="outline"
             className="h-9 gap-1.5 px-3"
-            onClick={() => setNotice("Loans are coming in a later update.")}
+            onClick={() => {
+              setNotice("");
+              setTab("loans");
+              setLendOpen(!loans.some((loan) => !loan.returnedOn));
+            }}
           >
             <Repeat className="size-4" aria-hidden />
             Loan
@@ -441,22 +462,34 @@ export function ItemDetail({
         </TabsContent>
 
         <TabsContent value="loans">
-          <PlaceholderTab
-            title="Loans"
-            description="When this item is out with someone, their name and return date will show up here."
-            icon={<Repeat className="size-5" strokeWidth={1.5} aria-hidden />}
+          <LoanSection
+            itemId={item.id}
+            itemName={item.name}
+            loans={loans}
+            canWrite={canWrite}
+            lendOpen={lendOpen}
+            onLendOpenChange={setLendOpen}
           />
         </TabsContent>
 
         <TabsContent value="related">
-          <PlaceholderTab
-            title="Related items"
-            description={
-              item.parentItemId
-                ? "This item is stored inside another item — see the Overview tab for the container. Typed links to related items are coming in a later update."
-                : "Typed links between related items are coming in a later update. For now, containers are shown on the Overview tab."
+          <RelatedItems
+            propertySlug={propertySlug}
+            itemId={item.id}
+            itemName={item.name}
+            container={
+              item.parentItemId && item.parentItemName
+                ? {
+                    id: item.parentItemId,
+                    name: item.parentItemName,
+                    assetTag: item.parentItemAssetTag,
+                  }
+                : null
             }
-            icon={<Plus className="size-5" strokeWidth={1.5} aria-hidden />}
+            childItems={childItems}
+            links={links}
+            itemOptions={parentOptions}
+            canWrite={canWrite}
           />
         </TabsContent>
 
