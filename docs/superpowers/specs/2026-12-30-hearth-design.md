@@ -22,8 +22,13 @@ on the Hermes Kanban board `hearth`, bound to project `hearth`.
 ## Goals
 
 - Manage household **inventory**: locations (rooms, storage, buildings),
-  categories, item records with quantity, condition, serial/model data,
-  purchase/current values, warranty dates, tags, notes, and attachments.
+  categories, item records with quantity, condition, serial number, SKU,
+  model, manufacturer, description/notes, purchase cost, purchase date,
+  current value, warranty date, tags, custom fields, and attachments.
+- **Maintenance requirements**: per-item maintenance plans (e.g. change the
+  HVAC filter every 3 months, grease a bearing every 6 months) with interval,
+  last performed, next due, instructions, completion log, and overdue/upcoming
+  alerts.
 - Manage household **projects**: projects with status, priority, dates,
   budget, tasks, assignees, and tracked expenses against budget.
 - Manage household **metrics and general data**: user-defined metrics with
@@ -38,6 +43,8 @@ on the Hermes Kanban board `hearth`, bound to project `hearth`.
   belongs to one property, and access is explicitly granted per property.
 - **Configurable by environment variables** with a documented `.env.example`,
   validated at startup, and no secrets committed to the repo.
+- **Token keys**: named API token keys for scripts and integrations — hashed
+  at rest, shown once, scoped, optionally expiring, and revocable.
 - **Organized data**: structured relations, indexes, validation, search and
   filters, archiving instead of destructive deletes, and an audit trail.
 - **Import and export**: CSV/JSON per module and a property export bundle,
@@ -153,9 +160,13 @@ constraints where noted.
 - `invitations(id, email, property_id, role, token_hash, invited_by,
   expires_at, accepted_at, revoked_at, created_at)` — single-use token, hashed
   at rest; default expiry 7 days.
-- `api_tokens(id, user_id, name, token_prefix, token_hash, last_used_at,
-  expires_at, revoked_at, created_at)` — personal access tokens for
-  scripted API use; token shown once at creation.
+- `api_tokens(id, user_id, name, token_prefix, token_hash, scopes text[],
+  property_id, last_used_at, expires_at, revoked_at, created_at)` — API token
+  keys for scripted use; the key is shown once at creation and hashed at
+  rest. `scopes` is a subset of `read`, `write`; `property_id` optionally
+  narrows the key to one property (null = all properties the user can
+  access). Keys cannot exceed the user's own permissions and are revoked when
+  the user is banned.
 
 ### Properties
 
@@ -175,9 +186,9 @@ constraints where noted.
   created_at, updated_at)` — unique `(property_id, name)`. Seeded with common
   defaults per property (electronics, furniture, appliances, tools, documents,
   valuables, other) and editable.
-- `items(id, property_id, location_id, category_id, name, description,
-  quantity numeric, unit, condition, serial_number, model, manufacturer,
-  purchase_date, purchase_price_cents, current_value_cents, warranty_expires_on,
+- `items(id, property_id, location_id, category_id, name, description, notes,
+  quantity numeric, unit, condition, serial_number, sku, model, manufacturer,
+  purchase_date, purchase_cost_cents, current_value_cents, warranty_expires_on,
   tags text[], custom_fields jsonb, external_id, created_by, updated_by,
   created_at, updated_at, archived_at)`
   - `condition`: `new | good | fair | poor | unknown`.
@@ -185,6 +196,20 @@ constraints where noted.
     re-import/update.
   - Search/filter on name, tags, category, location, condition, warranty
     expiry.
+  - `maintenance_plans(id, property_id, item_id, name, instructions,
+    interval_value integer, interval_unit, last_performed_on, next_due_on,
+    estimated_cost_cents, is_active, external_id, created_by, updated_by,
+    created_at, updated_at, archived_at)`
+    - `interval_unit`: `days | weeks | months | years`; `interval_value` > 0.
+    - `item_id` must belong to the same property; archiving an item archives
+      its plans.
+    - `next_due_on` is stored and recomputed when a completion is logged:
+      `last_performed_on + interval`, or creation date + interval when never
+      performed. One-off maintenance work is a project task, not a plan.
+  - `maintenance_logs(id, plan_id, property_id, item_id, performed_on,
+    performed_by, cost_cents, notes, created_at)`
+    - Logging completion writes a log row and updates the plan's
+      `last_performed_on` and `next_due_on` in one transaction.
 
 ### Projects
 
@@ -270,21 +295,24 @@ constraints where noted.
 - **Sessions:** httpOnly secure cookies in production; session list and
   revoke per user in `/settings`. Rate limiting enabled for auth endpoints in
   production.
-- **API tokens:** authenticated users create PATs in `/settings/api-tokens`.
-  Header `Authorization: Bearer <token>`; token hash stored; last-used
-  timestamp updated. Tokens inherit the user's permissions and are revoked
-  when the user is banned.
+- **Token keys:** authenticated users manage API token keys in
+  `/settings/api-tokens` — create with name, scope (`read`/`write`), optional
+  property and expiry; the plaintext key is shown once; hash and prefix are
+  stored. Header `Authorization: Bearer <key>`, last-used timestamp updated.
+  Tokened requests pass the same property-role authorization; keys inherit
+  the user's permissions and are revoked when the user is banned.
 
 ## Application surfaces
 
 - `/login`, `/signup` (when enabled), `/invite/[token]`.
 - `/` — property-scoped overview: totals, warranty expiring soon, active
-  projects and budget status, overdue tasks, latest metric readings and
-  charts, recent audit activity. Property switcher in the header; an
-  "All properties" option for users with access to more than one.
+  projects and budget status, overdue tasks, maintenance due/overdue, latest
+  metric readings and charts, recent audit activity. Property switcher in the
+  header; an "All properties" option for users with access to more than one.
 - `/inventory` — items DataTable with search, filters, sorting, bulk
-  export/import; item detail with attachments, custom fields, history.
-  Locations tree management and category management.
+  export/import; item detail with cost/purchase date/SKU/model/manufacturer/
+  notes metadata, maintenance plans and completion log, attachments, custom
+  fields, history. Locations tree management and category management.
 - `/projects` — project list and cards; project detail with budget vs actual,
   tasks (list/board), expenses, attachments, audit.
 - `/metrics` — metric definitions, reading entry, charts (shadcn charts),
@@ -313,8 +341,9 @@ No custom design system.
   list filters as documented query params. Cursor pagination may be added
   later without changing the envelope.
 - Core resources: properties, property members/invitations, locations,
-  categories, items, projects, tasks, expenses, metrics, readings, datasets,
-  dataset rows, attachments, audit events, export/import.
+  categories, items, maintenance plans/logs, projects, tasks, expenses,
+  metrics, readings, datasets, dataset rows, attachments, audit events, API
+  token keys (own keys only), export/import.
 - Validation: zod schemas shared by UI and API; consistent 400 errors with
   field details. All mutations write an audit event.
 - API tokens and session cookies both authenticate; authorization is the same
@@ -328,13 +357,14 @@ No custom design system.
 - **Export**
   - `GET /api/v1/export/:propertyId/json` — versioned bundle
     `{ schemaVersion: 1, exportedAt, property, locations, categories, items,
-    projects, tasks, expenses, metrics, readings, datasets, datasetRows }`.
+    maintenancePlans, maintenanceLogs, projects, tasks, expenses, metrics,
+    readings, datasets, datasetRows }`.
     Attachments included as metadata plus authenticated download URLs; optional
     `?attachments=zip` later.
   - `GET /api/v1/export/:propertyId/:module.csv` — per-module CSV with stable
-    header names, UTF-8, RFC 4180 quoting. Module names: items, projects,
-    tasks, expenses, metrics, readings, dataset_rows (dataset id supplied as
-    query param), audit.
+    header names, UTF-8, RFC 4180 quoting. Module names: items,
+    maintenance_plans, maintenance_logs, projects, tasks, expenses, metrics,
+    readings, dataset_rows (dataset id supplied as query param), audit.
   - Exports are authorized per property and never include secrets, password
     hashes, tokens, or audit diffs containing them.
 - **Import**
@@ -389,15 +419,16 @@ Key variables:
 
 ## Testing and verification
 
-- **Unit (Vitest):** zod schemas, permission resolution, CSV parsing and
-  mapping, import validation/conflict rules, dataset column validation,
-  metric aggregation, money handling.
+- **Unit (Vitest):** zod schemas, permission resolution, token scopes, CSV
+  parsing and mapping, import validation/conflict rules, maintenance next-due
+  calculation, dataset column validation, metric aggregation, money handling.
 - **Integration:** route handlers and service layer against a disposable
   Postgres database; every domain includes cross-property isolation tests
   (user without membership gets 404/403; list queries don't leak).
 - **E2E (Playwright):** bootstrap admin, sign in, create a property, invite a
-  second user, CRUD item/project/metric/dataset, import dry-run and commit,
-  export round-trip, attachment auth, admin user management.
+  second user, CRUD item/project/metric/dataset, create a maintenance plan and
+  log a completion, import dry-run and commit, export round-trip, token-key
+  auth, attachment auth, admin user management.
 - **Quality gates:** `npm run lint`, `npm run typecheck`, `npm test`,
   `npm run test:e2e`; GitHub Actions workflow runs them on push/PR.
 - **Manual acceptance before "done":** all primary flows work in Docker
@@ -412,9 +443,12 @@ Key variables:
    skeleton, CI.
 2. **Auth, users, properties** — Better Auth config + auth pages, bootstrap
    admin, app admin user management, invitations, properties CRUD, property
-   memberships and authorization helper, property switcher; tests.
-3. **Inventory** — locations tree, categories, items CRUD/search/filter,
-   item detail, attachments upload/download, soft delete, audit; tests.
+   memberships and authorization helper, property switcher, API token-key
+   creation/revocation in settings (hashed, scoped, shown once); tests.
+3. **Inventory** — locations tree, categories, items CRUD/search/filter with
+   cost/purchase date/SKU/model/manufacturer/notes metadata, item detail,
+   maintenance plans + completion logs + due/overdue alerts, attachments
+   upload/download, soft delete, audit; tests.
 4. **Projects** — projects CRUD and views, tasks, expenses, budget vs actual,
    assignees, property scoping; tests.
 5. **Metrics and overview** — metric definitions, readings, charts, overview
@@ -446,6 +480,8 @@ modules.
   typed grid, not a no-code app builder.
 - **File upload security** — allowlisted MIME types, randomized storage keys,
   size cap, authenticated downloads; never serve `UPLOAD_DIR` statically.
+- **Token-key leakage** — plaintext shown once, stored as hash, optional
+  property/expiry scoping, revocable, never included in exports or logs.
 - **Backups** — document and script the Postgres dump + uploads archive; a
   deployment without both is incomplete.
 
