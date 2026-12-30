@@ -4,6 +4,8 @@ export default defineConfig({
   resolve: { tsconfigPaths: true },
   test: {
     environment: "node",
+    // Integration tests share one Postgres database; run files serially.
+    fileParallelism: false,
     include: ["tests/**/*.test.{ts,tsx}"],
     env: {
       DATABASE_URL: "postgresql://hearth:hearth@localhost:5432/hearth_test",
