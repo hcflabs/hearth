@@ -4,6 +4,10 @@ import { connection } from "next/server";
 import { and, asc, desc, eq, inArray, isNull, ne } from "drizzle-orm";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ItemDetail, type ItemDetailAuditEvent, type ItemDetailData } from "@/components/inventory/item-detail";
+import type {
+  MaintenanceLogRow,
+  MaintenancePlanRow,
+} from "@/components/maintenance/maintenance-section";
 import { getSessionActor } from "@/server/auth/actor";
 import { db } from "@/server/db";
 import { auditEvents } from "@/server/db/schema/audit";
@@ -17,8 +21,10 @@ import { listCategories } from "@/server/services/inventory/categories";
 import { listFieldDefinitions } from "@/server/services/inventory/fieldDefinitions";
 import { getItem } from "@/server/services/inventory/items";
 import { listAttachments } from "@/server/services/inventory/attachments";
+import { listPlans, listRecentLogs } from "@/server/services/inventory/maintenance";
 import { locationPath } from "@/lib/items";
 import type { AttachmentView } from "@/lib/attachments";
+import type { MaintenanceDueState } from "@/lib/maintenance";
 
 export const metadata = {
   title: `Item · ${process.env.NEXT_PUBLIC_APP_NAME || "Hearth"}`,
@@ -63,7 +69,16 @@ async function Content({ params }: PageProps) {
   const role = await getEffectiveRole(actor, property.id);
   const canWrite = role === "admin" || role === "editor" || role === "owner";
 
-  const [locations, categories, definitions, parentItems, attachmentRows, events] =
+  const [
+    locations,
+    categories,
+    definitions,
+    parentItems,
+    attachmentRows,
+    events,
+    planRows,
+    logRows,
+  ] =
     await Promise.all([
       listLocations(actor, property.id),
       listCategories(actor, property.id),
@@ -102,6 +117,8 @@ async function Content({ params }: PageProps) {
         )
         .orderBy(desc(auditEvents.createdAt))
         .limit(50),
+      listPlans(actor, property.id, "all", item.id),
+      listRecentLogs(actor, property.id, { itemId: item.id, limit: 25 }),
     ]);
 
   let parentItemName: string | null = null;
@@ -146,6 +163,34 @@ async function Content({ params }: PageProps) {
     sortOrder: attachment.sortOrder,
     uploadedBy: attachment.uploadedBy,
     createdAt: attachment.createdAt.toISOString(),
+  }));
+
+  const maintenancePlans: MaintenancePlanRow[] = planRows.map((plan) => ({
+    id: plan.id,
+    itemId: plan.itemId,
+    itemName: plan.itemName,
+    name: plan.name,
+    instructions: plan.instructions,
+    partsNeeded: plan.partsNeeded ?? null,
+    provider: plan.provider,
+    contact: plan.contact,
+    intervalValue: plan.intervalValue,
+    intervalUnit: plan.intervalUnit,
+    lastPerformedOn: plan.lastPerformedOn,
+    nextDueOn: plan.nextDueOn,
+    estimatedCostCents: plan.estimatedCostCents,
+    isActive: plan.isActive,
+    dueState: plan.dueState as MaintenanceDueState,
+  }));
+  const maintenanceLogs: MaintenanceLogRow[] = logRows.map((log) => ({
+    id: log.id,
+    planId: log.planId,
+    planName: log.planName,
+    itemId: log.itemId,
+    itemName: log.itemName,
+    performedOn: log.performedOn,
+    costCents: log.costCents,
+    notes: log.notes,
   }));
 
   const detailItem: ItemDetailData = {
@@ -212,6 +257,8 @@ async function Content({ params }: PageProps) {
       history={history}
       canWrite={canWrite}
       attachments={attachmentViews}
+      maintenancePlans={maintenancePlans}
+      maintenanceLogs={maintenanceLogs}
     />
   );
 }

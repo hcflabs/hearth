@@ -1,7 +1,9 @@
 import { Suspense } from "react";
+import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 import { Package } from "lucide-react";
+import { and, asc, eq, isNull } from "drizzle-orm";
 import { PageHeader, EmptyState } from "@/components/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -25,15 +27,24 @@ import {
 } from "@/components/inventory/field-definition-manager";
 import { ItemFilters, type InventoryView, type ItemFilterValues } from "@/components/inventory/item-filters";
 import { ItemCollection } from "@/components/inventory/item-collection";
+import {
+  MaintenanceSection,
+  type MaintenanceLogRow,
+  type MaintenancePlanRow,
+} from "@/components/maintenance/maintenance-section";
 import { getSessionActor } from "@/server/auth/actor";
+import { db } from "@/server/db";
+import { items } from "@/server/db/schema/inventory";
 import { getPropertyBySlug } from "@/server/services/properties";
 import { getEffectiveRole } from "@/server/services/authorization";
 import { listLocations } from "@/server/services/inventory/locations";
 import { listCategories } from "@/server/services/inventory/categories";
 import { listFieldDefinitions } from "@/server/services/inventory/fieldDefinitions";
 import { listItems } from "@/server/services/inventory/items";
+import { listPlans, listRecentLogs } from "@/server/services/inventory/maintenance";
 import { itemListQuerySchema } from "@/server/validation/items";
 import type { InventoryItemRow } from "@/lib/items";
+import type { MaintenanceDueState } from "@/lib/maintenance";
 
 export const metadata = {
   title: `Inventory · ${process.env.NEXT_PUBLIC_APP_NAME || "Hearth"}`,
@@ -85,11 +96,20 @@ async function Content({ params, searchParams }: PageProps) {
     rawQuery.view === "gallery" || rawQuery.view === "location" ? rawQuery.view : "table";
   const sort = query.sort ?? "-updatedAt";
 
-  const [locations, categories, definitions, result] = await Promise.all([
+  const [locations, categories, definitions, result, planRows, maintenanceItemRows, logRows] =
+    await Promise.all([
     listLocations(actor, property.id),
     listCategories(actor, property.id),
     listFieldDefinitions(actor, property.id),
     listItems(actor, property.id, query),
+    listPlans(actor, property.id, "all"),
+    db
+      .select({ id: items.id, name: items.name })
+      .from(items)
+      .where(and(eq(items.propertyId, property.id), isNull(items.archivedAt)))
+      .orderBy(asc(items.name))
+      .limit(300),
+    listRecentLogs(actor, property.id, { limit: 25 }),
   ]);
 
   const filterValues: ItemFilterValues = {
@@ -157,6 +177,34 @@ async function Content({ params, searchParams }: PageProps) {
     options: definition.options,
     required: definition.required,
     sortOrder: definition.sortOrder,
+  }));
+
+  const maintenancePlans: MaintenancePlanRow[] = planRows.map((plan) => ({
+    id: plan.id,
+    itemId: plan.itemId,
+    itemName: plan.itemName,
+    name: plan.name,
+    instructions: plan.instructions,
+    partsNeeded: plan.partsNeeded ?? null,
+    provider: plan.provider,
+    contact: plan.contact,
+    intervalValue: plan.intervalValue,
+    intervalUnit: plan.intervalUnit,
+    lastPerformedOn: plan.lastPerformedOn,
+    nextDueOn: plan.nextDueOn,
+    estimatedCostCents: plan.estimatedCostCents,
+    isActive: plan.isActive,
+    dueState: plan.dueState as MaintenanceDueState,
+  }));
+  const maintenanceLogs: MaintenanceLogRow[] = logRows.map((log) => ({
+    id: log.id,
+    planId: log.planId,
+    planName: log.planName,
+    itemId: log.itemId,
+    itemName: log.itemName,
+    performedOn: log.performedOn,
+    costCents: log.costCents,
+    notes: log.notes,
   }));
 
   return (
@@ -277,22 +325,31 @@ async function Content({ params, searchParams }: PageProps) {
 
         <TabsContent value="maintenance">
           <Card className="gap-0 py-0">
-            <CardHeader className="border-b border-border/70 px-6 py-5">
-              <CardTitle>Maintenance</CardTitle>
-              <CardDescription>
-                Plans and upkeep for the things at {property.name}.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="px-6 py-8">
-              <div className="rounded-[1rem] bg-muted/20 px-6 py-8 text-center ring-1 ring-foreground/10">
-                <p className="font-heading text-lg font-semibold text-foreground">
-                  Maintenance plans are on their way
-                </p>
-                <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-muted-foreground">
-                  Soon you&apos;ll be able to set recurring upkeep, see what&apos;s due next,
-                  and log completions right from here.
-                </p>
+            <CardHeader className="flex flex-wrap items-start justify-between gap-3 border-b border-border/70 px-6 py-5">
+              <div>
+                <CardTitle>Maintenance</CardTitle>
+                <CardDescription>
+                  Plans and upkeep for the things at {property.name}.
+                </CardDescription>
               </div>
+              <Link
+                href={`/p/${property.slug}/inventory/maintenance`}
+                className="text-sm text-primary underline underline-offset-4 hover:text-primary/80"
+              >
+                Open maintenance page
+              </Link>
+            </CardHeader>
+            <CardContent className="px-6 py-6">
+              <MaintenanceSection
+                propertyId={property.id}
+                propertySlug={property.slug}
+                currency={property.currency}
+                plans={maintenancePlans}
+                items={maintenanceItemRows}
+                logs={maintenanceLogs}
+                canWrite={canManage}
+                showSummary
+              />
             </CardContent>
           </Card>
         </TabsContent>
