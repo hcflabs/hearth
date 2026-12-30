@@ -1,0 +1,857 @@
+import { and, asc, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
+import { db } from "@/server/db";
+import { attachments } from "@/server/db/schema/attachments";
+import { user } from "@/server/db/schema/auth";
+import {
+  projectExpenses,
+  projects,
+  tasks,
+  type ProjectPriority,
+  type ProjectStatus,
+  type TaskStatus,
+} from "@/server/db/schema/projects";
+import { propertyMembers } from "@/server/db/schema/properties";
+import type { Actor } from "@/server/auth/types";
+import { NotFoundError, ValidationError } from "@/server/http/errors";
+import { writeAudit } from "./audit";
+import { requirePropertyAccess } from "./authorization";
+
+export type Project = typeof projects.$inferSelect;
+export type Task = typeof tasks.$inferSelect;
+export type ProjectExpense = typeof projectExpenses.$inferSelect;
+
+export interface ProjectSummary {
+  budgetCents: number;
+  actualCents: number;
+  remainingCents: number;
+  percentUsed: number;
+  overBudget: boolean;
+}
+
+export type ProjectView = Omit<Project, "budgetCents"> & ProjectSummary;
+
+export interface ListProjectsQuery {
+  status?: ProjectStatus | string | null;
+  priority?: ProjectPriority | string | null;
+  search?: string | null;
+  includeArchived?: boolean;
+}
+
+export interface CreateProjectInput {
+  name: string;
+  description?: string | null;
+  status?: ProjectStatus | string;
+  priority?: ProjectPriority | string;
+  budgetCents?: number | null;
+  startDate?: Date | string | null;
+  targetDate?: Date | string | null;
+  tags?: string[] | null;
+  externalId?: string | null;
+}
+
+export type UpdateProjectInput = Partial<CreateProjectInput>;
+
+export interface CreateTaskInput {
+  title: string;
+  description?: string | null;
+  status?: TaskStatus | string;
+  assigneeId?: string | null;
+  dueDate?: Date | string | null;
+  estimatedCostCents?: number | null;
+  sortOrder?: number;
+}
+
+export type UpdateTaskInput = Partial<CreateTaskInput>;
+
+export interface CreateExpenseInput {
+  description: string;
+  amountCents: number;
+  incurredOn: Date | string;
+  category?: string | null;
+  taskId?: string | null;
+  attachmentId?: string | null;
+}
+
+const PROJECT_STATUSES: readonly ProjectStatus[] = [
+  "planned",
+  "active",
+  "on_hold",
+  "completed",
+  "cancelled",
+];
+const PROJECT_PRIORITIES: readonly ProjectPriority[] = ["low", "medium", "high", "urgent"];
+const TASK_STATUSES: readonly TaskStatus[] = ["todo", "in_progress", "blocked", "done"];
+
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function isUuid(value: string): boolean {
+  return UUID_PATTERN.test(value);
+}
+
+function parseProjectStatus(value: unknown): ProjectStatus {
+  if (typeof value === "string" && (PROJECT_STATUSES as readonly string[]).includes(value)) {
+    return value as ProjectStatus;
+  }
+  throw new ValidationError("Choose a valid project status.", {
+    status: ["Choose planned, active, on hold, completed, or cancelled."],
+  });
+}
+
+function parseProjectPriority(value: unknown): ProjectPriority {
+  if (typeof value === "string" && (PROJECT_PRIORITIES as readonly string[]).includes(value)) {
+    return value as ProjectPriority;
+  }
+  throw new ValidationError("Choose a valid priority.", {
+    priority: ["Choose low, medium, high, or urgent."],
+  });
+}
+
+function parseTaskStatus(value: unknown): TaskStatus {
+  if (typeof value === "string" && (TASK_STATUSES as readonly string[]).includes(value)) {
+    return value as TaskStatus;
+  }
+  throw new ValidationError("Choose a valid task status.", {
+    status: ["Choose todo, in progress, blocked, or done."],
+  });
+}
+
+function normalizeRequiredText(
+  value: unknown,
+  field: string,
+  message: string,
+  max: number,
+): string {
+  const text = typeof value === "string" ? value.trim() : "";
+  if (!text) {
+    throw new ValidationError(message, { [field]: [message] });
+  }
+  if (text.length > max) {
+    throw new ValidationError("That value is a little too long.", {
+      [field]: [`Keep it under ${max} characters.`],
+    });
+  }
+  return text;
+}
+
+function cleanOptional(value: unknown, field: string, max: number): string | null {
+  if (value === undefined || value === null) return null;
+  const trimmed = String(value).trim();
+  if (trimmed.length > max) {
+    throw new ValidationError("That value is a little too long.", {
+      [field]: [`Keep it under ${max} characters.`],
+    });
+  }
+  return trimmed ? trimmed : null;
+}
+
+function parseMoneyCents(value: unknown, field: string): number {
+  const numeric = typeof value === "number" ? value : Number(value);
+  if (!Number.isInteger(numeric) || numeric < 0 || numeric > 1_000_000_000_000) {
+    throw new ValidationError("Enter a valid amount.", {
+      [field]: ["Amounts must be whole cents, zero or more."],
+    });
+  }
+  return numeric;
+}
+
+function parseOptionalMoneyCents(value: unknown, field: string): number | null {
+  if (value === undefined || value === null) return null;
+  return parseMoneyCents(value, field);
+}
+
+function parseDateOnly(value: unknown, field: string): string {
+  if (value instanceof Date) {
+    if (Number.isNaN(value.getTime())) {
+      throw new ValidationError("Enter a date like 2026-01-31.", {
+        [field]: ["That date doesn't look right."],
+      });
+    }
+    return value.toISOString().slice(0, 10);
+  }
+  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    const parsed = new Date(`${value}T00:00:00Z`);
+    if (!Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value) {
+      return value;
+    }
+  }
+  throw new ValidationError("Enter a date like 2026-01-31.", {
+    [field]: ["Use a date in YYYY-MM-DD form."],
+  });
+}
+
+function parseOptionalDateOnly(value: unknown, field: string): string | null {
+  if (value === undefined || value === null) return null;
+  return parseDateOnly(value, field);
+}
+
+function normalizeTags(value: unknown): string[] {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value)) {
+    throw new ValidationError("Tags must be a list.", { tags: ["Tags must be a list."] });
+  }
+  const cleaned: string[] = [];
+  for (const raw of value) {
+    if (typeof raw !== "string") continue;
+    const tag = raw.trim();
+    if (tag && !cleaned.includes(tag)) cleaned.push(tag);
+  }
+  return cleaned;
+}
+
+function parseSortOrder(value: unknown): number {
+  const numeric = typeof value === "number" ? value : Number(value);
+  if (!Number.isInteger(numeric) || numeric < 0 || numeric > 1_000_000) {
+    throw new ValidationError("Sort order must be a whole number.", {
+      sortOrder: ["Use a whole number of zero or more."],
+    });
+  }
+  return numeric;
+}
+
+async function getRawProject(projectId: string): Promise<Project> {
+  if (!projectId || !isUuid(projectId)) {
+    throw new NotFoundError("We couldn't find that project.");
+  }
+  const rows = await db.select().from(projects).where(eq(projects.id, projectId)).limit(1);
+  const project = rows[0];
+  if (!project || project.archivedAt) {
+    throw new NotFoundError("We couldn't find that project.");
+  }
+  return project;
+}
+
+async function getRawTask(taskId: string): Promise<Task> {
+  if (!taskId || !isUuid(taskId)) {
+    throw new NotFoundError("We couldn't find that task.");
+  }
+  const rows = await db.select().from(tasks).where(eq(tasks.id, taskId)).limit(1);
+  const task = rows[0];
+  if (!task || task.archivedAt) {
+    throw new NotFoundError("We couldn't find that task.");
+  }
+  return task;
+}
+
+async function assertAssigneeHasAccess(propertyId: string, assigneeId: string): Promise<void> {
+  const rows = await db
+    .select({ id: user.id, role: user.role, banned: user.banned })
+    .from(user)
+    .where(eq(user.id, assigneeId))
+    .limit(1);
+  const assignee = rows[0];
+  if (!assignee || assignee.banned) {
+    throw new ValidationError("Choose someone with access to this property.", {
+      assigneeId: ["That person doesn't have access to this property."],
+    });
+  }
+  if (assignee.role === "admin") return;
+
+  const membership = await db
+    .select({ id: propertyMembers.id })
+    .from(propertyMembers)
+    .where(
+      and(eq(propertyMembers.propertyId, propertyId), eq(propertyMembers.userId, assigneeId)),
+    )
+    .limit(1);
+  if (!membership[0]) {
+    throw new ValidationError("Choose someone with access to this property.", {
+      assigneeId: ["That person doesn't have access to this property."],
+    });
+  }
+}
+
+async function assertAttachmentInProperty(
+  propertyId: string,
+  attachmentId: string,
+): Promise<void> {
+  if (!isUuid(attachmentId)) {
+    throw new NotFoundError("We couldn't find that attachment at this property.");
+  }
+  const rows = await db
+    .select({ id: attachments.id })
+    .from(attachments)
+    .where(and(eq(attachments.id, attachmentId), eq(attachments.propertyId, propertyId)))
+    .limit(1);
+  if (!rows[0]) {
+    throw new NotFoundError("We couldn't find that attachment at this property.");
+  }
+}
+
+async function assertTaskInProject(project: Project, taskId: string): Promise<void> {
+  if (!isUuid(taskId)) {
+    throw new NotFoundError("We couldn't find that task on this project.");
+  }
+  const rows = await db
+    .select({ id: tasks.id })
+    .from(tasks)
+    .where(
+      and(
+        eq(tasks.id, taskId),
+        eq(tasks.projectId, project.id),
+        eq(tasks.propertyId, project.propertyId),
+        isNull(tasks.archivedAt),
+      ),
+    )
+    .limit(1);
+  if (!rows[0]) {
+    throw new NotFoundError("We couldn't find that task on this project.");
+  }
+}
+
+function buildSummary(budgetCents: number, actualCents: number): ProjectSummary {
+  const remainingCents = budgetCents - actualCents;
+  const percentUsed =
+    budgetCents > 0
+      ? Math.round((actualCents / budgetCents) * 10000) / 100
+      : actualCents > 0
+        ? 100
+        : 0;
+  return {
+    budgetCents,
+    actualCents,
+    remainingCents,
+    percentUsed,
+    overBudget: actualCents > budgetCents,
+  };
+}
+
+async function sumProjectExpenses(projectId: string): Promise<number> {
+  const rows = await db
+    .select({
+      total: sql<string>`coalesce(sum(${projectExpenses.amountCents}), 0)::bigint`,
+    })
+    .from(projectExpenses)
+    .where(eq(projectExpenses.projectId, projectId));
+  const total = Number(rows[0]?.total ?? 0);
+  return Number.isFinite(total) ? total : 0;
+}
+
+export async function listProjects(
+  actor: Actor,
+  propertyId: string,
+  query: ListProjectsQuery = {},
+): Promise<ProjectView[]> {
+  await requirePropertyAccess(actor, propertyId, "viewer", "read");
+
+  const conditions: SQL[] = [eq(projects.propertyId, propertyId)];
+  if (!query.includeArchived) conditions.push(isNull(projects.archivedAt));
+  if (query.status) conditions.push(eq(projects.status, parseProjectStatus(query.status)));
+  if (query.priority) {
+    conditions.push(eq(projects.priority, parseProjectPriority(query.priority)));
+  }
+  const search = query.search?.trim();
+  if (search) {
+    const escaped = search.replace(/[%_]/g, (char) => `\\${char}`);
+    const searchFilter = or(
+      ilike(projects.name, `%${escaped}%`),
+      ilike(projects.description, `%${escaped}%`),
+    );
+    if (searchFilter) conditions.push(searchFilter);
+  }
+
+  const rows = await db
+    .select()
+    .from(projects)
+    .where(and(...conditions))
+    .orderBy(desc(projects.createdAt));
+
+  if (rows.length === 0) return [];
+
+  const totals = await db
+    .select({
+      projectId: projectExpenses.projectId,
+      total: sql<string>`coalesce(sum(${projectExpenses.amountCents}), 0)::bigint`,
+    })
+    .from(projectExpenses)
+    .where(
+      inArray(
+        projectExpenses.projectId,
+        rows.map((row) => row.id),
+      ),
+    )
+    .groupBy(projectExpenses.projectId);
+  const totalsByProject = new Map(totals.map((row) => [row.projectId, Number(row.total) || 0]));
+
+  return rows.map((project) => ({
+    ...project,
+    ...buildSummary(project.budgetCents ?? 0, totalsByProject.get(project.id) ?? 0),
+  }));
+}
+
+export async function getProject(actor: Actor, projectId: string): Promise<ProjectView> {
+  const project = await getRawProject(projectId);
+  await requirePropertyAccess(actor, project.propertyId, "viewer", "read");
+  const actualCents = await sumProjectExpenses(project.id);
+  return { ...project, ...buildSummary(project.budgetCents ?? 0, actualCents) };
+}
+
+export async function createProject(
+  actor: Actor,
+  propertyId: string,
+  input: CreateProjectInput,
+): Promise<Project> {
+  await requirePropertyAccess(actor, propertyId, "editor", "write");
+
+  const name = normalizeRequiredText(input.name, "name", "Give this project a name.", 200);
+  const status = input.status === undefined ? "planned" : parseProjectStatus(input.status);
+  const priority = input.priority === undefined ? "medium" : parseProjectPriority(input.priority);
+  const description = cleanOptional(input.description, "description", 5000);
+  const budgetCents = parseOptionalMoneyCents(input.budgetCents, "budgetCents");
+  const startDate = parseOptionalDateOnly(input.startDate, "startDate");
+  const targetDate = parseOptionalDateOnly(input.targetDate, "targetDate");
+  if (startDate && targetDate && startDate > targetDate) {
+    throw new ValidationError("Target date must be on or after the start date.", {
+      targetDate: ["Pick a target date on or after the start date."],
+    });
+  }
+  const tags = normalizeTags(input.tags);
+  const externalId = cleanOptional(input.externalId, "externalId", 200);
+
+  const now = new Date();
+  const inserted = await db
+    .insert(projects)
+    .values({
+      propertyId,
+      name,
+      description,
+      status,
+      priority,
+      budgetCents,
+      startDate,
+      targetDate,
+      tags,
+      externalId,
+      completedAt: status === "completed" ? now : null,
+      createdBy: actor.userId,
+      updatedBy: actor.userId,
+    })
+    .returning();
+  const project = inserted[0];
+  if (!project) throw new Error("Project insert returned no row");
+
+  await writeAudit(actor, {
+    propertyId,
+    action: "project.create",
+    entityType: "project",
+    entityId: project.id,
+    diff: { name: project.name, status: project.status, priority: project.priority, budgetCents },
+  });
+
+  return project;
+}
+
+export async function updateProject(
+  actor: Actor,
+  projectId: string,
+  input: UpdateProjectInput,
+): Promise<Project> {
+  const existing = await getRawProject(projectId);
+  await requirePropertyAccess(actor, existing.propertyId, "editor", "write");
+
+  const updates: Partial<typeof projects.$inferInsert> = {};
+  const diff: Record<string, { from: unknown; to: unknown }> = {};
+
+  if (input.name !== undefined) {
+    const name = normalizeRequiredText(input.name, "name", "Give this project a name.", 200);
+    if (name !== existing.name) {
+      updates.name = name;
+      diff.name = { from: existing.name, to: name };
+    }
+  }
+  if (input.description !== undefined) {
+    const description = cleanOptional(input.description, "description", 5000);
+    if (description !== existing.description) {
+      updates.description = description;
+      diff.description = { from: existing.description, to: description };
+    }
+  }
+  if (input.status !== undefined) {
+    const status = parseProjectStatus(input.status);
+    if (status !== existing.status) {
+      updates.status = status;
+      diff.status = { from: existing.status, to: status };
+      if (status === "completed") {
+        if (!existing.completedAt) {
+          const completedAt = new Date();
+          updates.completedAt = completedAt;
+          diff.completedAt = { from: existing.completedAt, to: completedAt };
+        }
+      } else if (existing.completedAt) {
+        updates.completedAt = null;
+        diff.completedAt = { from: existing.completedAt, to: null };
+      }
+    }
+  }
+  if (input.priority !== undefined) {
+    const priority = parseProjectPriority(input.priority);
+    if (priority !== existing.priority) {
+      updates.priority = priority;
+      diff.priority = { from: existing.priority, to: priority };
+    }
+  }
+  if (input.budgetCents !== undefined) {
+    const budgetCents = parseOptionalMoneyCents(input.budgetCents, "budgetCents");
+    if (budgetCents !== existing.budgetCents) {
+      updates.budgetCents = budgetCents;
+      diff.budgetCents = { from: existing.budgetCents, to: budgetCents };
+    }
+  }
+  if (input.startDate !== undefined) {
+    const startDate = parseOptionalDateOnly(input.startDate, "startDate");
+    if (startDate !== existing.startDate) {
+      updates.startDate = startDate;
+      diff.startDate = { from: existing.startDate, to: startDate };
+    }
+  }
+  if (input.targetDate !== undefined) {
+    const targetDate = parseOptionalDateOnly(input.targetDate, "targetDate");
+    if (targetDate !== existing.targetDate) {
+      updates.targetDate = targetDate;
+      diff.targetDate = { from: existing.targetDate, to: targetDate };
+    }
+  }
+  const startDate =
+    updates.startDate !== undefined ? (updates.startDate ?? null) : existing.startDate;
+  const targetDate =
+    updates.targetDate !== undefined ? (updates.targetDate ?? null) : existing.targetDate;
+  if (startDate && targetDate && startDate > targetDate) {
+    throw new ValidationError("Target date must be on or after the start date.", {
+      targetDate: ["Pick a target date on or after the start date."],
+    });
+  }
+  if (input.tags !== undefined) {
+    const tags = normalizeTags(input.tags);
+    if (JSON.stringify(tags) !== JSON.stringify(existing.tags)) {
+      updates.tags = tags;
+      diff.tags = { from: existing.tags, to: tags };
+    }
+  }
+  if (input.externalId !== undefined) {
+    const externalId = cleanOptional(input.externalId, "externalId", 200);
+    if (externalId !== existing.externalId) {
+      updates.externalId = externalId;
+      diff.externalId = { from: existing.externalId, to: externalId };
+    }
+  }
+
+  if (Object.keys(updates).length === 0) return existing;
+
+  updates.updatedAt = new Date();
+  updates.updatedBy = actor.userId;
+
+  const updatedRows = await db
+    .update(projects)
+    .set(updates)
+    .where(eq(projects.id, projectId))
+    .returning();
+  const updated = updatedRows[0];
+  if (!updated) throw new NotFoundError("We couldn't find that project.");
+
+  await writeAudit(actor, {
+    propertyId: existing.propertyId,
+    action: "project.update",
+    entityType: "project",
+    entityId: projectId,
+    diff,
+  });
+
+  return updated;
+}
+
+export async function archiveProject(actor: Actor, projectId: string): Promise<Project> {
+  const existing = await getRawProject(projectId);
+  await requirePropertyAccess(actor, existing.propertyId, "editor", "write");
+
+  const now = new Date();
+  const updatedRows = await db
+    .update(projects)
+    .set({ archivedAt: now, updatedAt: now, updatedBy: actor.userId })
+    .where(eq(projects.id, projectId))
+    .returning();
+  const updated = updatedRows[0];
+  if (!updated) throw new NotFoundError("We couldn't find that project.");
+
+  await writeAudit(actor, {
+    propertyId: existing.propertyId,
+    action: "project.archive",
+    entityType: "project",
+    entityId: projectId,
+    diff: { name: existing.name, archived: true },
+  });
+
+  return updated;
+}
+
+export async function getProjectSummary(
+  actor: Actor,
+  projectId: string,
+): Promise<ProjectSummary> {
+  const project = await getRawProject(projectId);
+  await requirePropertyAccess(actor, project.propertyId, "viewer", "read");
+  const actualCents = await sumProjectExpenses(project.id);
+  return buildSummary(project.budgetCents ?? 0, actualCents);
+}
+
+export async function listTasks(actor: Actor, projectId: string): Promise<Task[]> {
+  const project = await getRawProject(projectId);
+  await requirePropertyAccess(actor, project.propertyId, "viewer", "read");
+
+  return db
+    .select()
+    .from(tasks)
+    .where(and(eq(tasks.projectId, projectId), isNull(tasks.archivedAt)))
+    .orderBy(asc(tasks.sortOrder), asc(tasks.createdAt));
+}
+
+export async function getTask(actor: Actor, taskId: string): Promise<Task> {
+  const task = await getRawTask(taskId);
+  await requirePropertyAccess(actor, task.propertyId, "viewer", "read");
+  return task;
+}
+
+export async function createTask(
+  actor: Actor,
+  projectId: string,
+  input: CreateTaskInput,
+): Promise<Task> {
+  const project = await getRawProject(projectId);
+  await requirePropertyAccess(actor, project.propertyId, "editor", "write");
+
+  const title = normalizeRequiredText(input.title, "title", "Give this task a name.", 200);
+  const status = input.status === undefined ? "todo" : parseTaskStatus(input.status);
+  const description = cleanOptional(input.description, "description", 5000);
+  const assigneeId = cleanOptional(input.assigneeId, "assigneeId", 200);
+  if (assigneeId) await assertAssigneeHasAccess(project.propertyId, assigneeId);
+  const dueDate = parseOptionalDateOnly(input.dueDate, "dueDate");
+  const estimatedCostCents = parseOptionalMoneyCents(
+    input.estimatedCostCents,
+    "estimatedCostCents",
+  );
+  const sortOrder = input.sortOrder === undefined ? 0 : parseSortOrder(input.sortOrder);
+
+  const inserted = await db
+    .insert(tasks)
+    .values({
+      projectId: project.id,
+      propertyId: project.propertyId,
+      title,
+      description,
+      status,
+      assigneeId,
+      dueDate,
+      estimatedCostCents,
+      sortOrder,
+      completedAt: status === "done" ? new Date() : null,
+      createdBy: actor.userId,
+      updatedBy: actor.userId,
+    })
+    .returning();
+  const task = inserted[0];
+  if (!task) throw new Error("Task insert returned no row");
+
+  await writeAudit(actor, {
+    propertyId: project.propertyId,
+    action: "task.create",
+    entityType: "task",
+    entityId: task.id,
+    diff: { projectId: task.projectId, title: task.title, status: task.status },
+  });
+
+  return task;
+}
+
+export async function updateTask(
+  actor: Actor,
+  taskId: string,
+  input: UpdateTaskInput,
+): Promise<Task> {
+  const existing = await getRawTask(taskId);
+  await requirePropertyAccess(actor, existing.propertyId, "editor", "write");
+
+  const updates: Partial<typeof tasks.$inferInsert> = {};
+  const diff: Record<string, { from: unknown; to: unknown }> = {};
+
+  if (input.title !== undefined) {
+    const title = normalizeRequiredText(input.title, "title", "Give this task a name.", 200);
+    if (title !== existing.title) {
+      updates.title = title;
+      diff.title = { from: existing.title, to: title };
+    }
+  }
+  if (input.description !== undefined) {
+    const description = cleanOptional(input.description, "description", 5000);
+    if (description !== existing.description) {
+      updates.description = description;
+      diff.description = { from: existing.description, to: description };
+    }
+  }
+  if (input.status !== undefined) {
+    const status = parseTaskStatus(input.status);
+    if (status !== existing.status) {
+      updates.status = status;
+      diff.status = { from: existing.status, to: status };
+      if (status === "done") {
+        if (!existing.completedAt) {
+          const completedAt = new Date();
+          updates.completedAt = completedAt;
+          diff.completedAt = { from: existing.completedAt, to: completedAt };
+        }
+      } else if (existing.completedAt) {
+        updates.completedAt = null;
+        diff.completedAt = { from: existing.completedAt, to: null };
+      }
+    }
+  }
+  if (input.assigneeId !== undefined) {
+    const assigneeId = cleanOptional(input.assigneeId, "assigneeId", 200);
+    if (assigneeId) await assertAssigneeHasAccess(existing.propertyId, assigneeId);
+    if (assigneeId !== existing.assigneeId) {
+      updates.assigneeId = assigneeId;
+      diff.assigneeId = { from: existing.assigneeId, to: assigneeId };
+    }
+  }
+  if (input.dueDate !== undefined) {
+    const dueDate = parseOptionalDateOnly(input.dueDate, "dueDate");
+    if (dueDate !== existing.dueDate) {
+      updates.dueDate = dueDate;
+      diff.dueDate = { from: existing.dueDate, to: dueDate };
+    }
+  }
+  if (input.estimatedCostCents !== undefined) {
+    const estimatedCostCents = parseOptionalMoneyCents(
+      input.estimatedCostCents,
+      "estimatedCostCents",
+    );
+    if (estimatedCostCents !== existing.estimatedCostCents) {
+      updates.estimatedCostCents = estimatedCostCents;
+      diff.estimatedCostCents = {
+        from: existing.estimatedCostCents,
+        to: estimatedCostCents,
+      };
+    }
+  }
+  if (input.sortOrder !== undefined) {
+    const sortOrder = parseSortOrder(input.sortOrder);
+    if (sortOrder !== existing.sortOrder) {
+      updates.sortOrder = sortOrder;
+      diff.sortOrder = { from: existing.sortOrder, to: sortOrder };
+    }
+  }
+
+  if (Object.keys(updates).length === 0) return existing;
+
+  updates.updatedAt = new Date();
+  updates.updatedBy = actor.userId;
+
+  const updatedRows = await db
+    .update(tasks)
+    .set(updates)
+    .where(eq(tasks.id, taskId))
+    .returning();
+  const updated = updatedRows[0];
+  if (!updated) throw new NotFoundError("We couldn't find that task.");
+
+  await writeAudit(actor, {
+    propertyId: existing.propertyId,
+    action: "task.update",
+    entityType: "task",
+    entityId: taskId,
+    diff,
+  });
+
+  return updated;
+}
+
+export async function archiveTask(actor: Actor, taskId: string): Promise<Task> {
+  const existing = await getRawTask(taskId);
+  await requirePropertyAccess(actor, existing.propertyId, "editor", "write");
+
+  const now = new Date();
+  const updatedRows = await db
+    .update(tasks)
+    .set({ archivedAt: now, updatedAt: now, updatedBy: actor.userId })
+    .where(eq(tasks.id, taskId))
+    .returning();
+  const updated = updatedRows[0];
+  if (!updated) throw new NotFoundError("We couldn't find that task.");
+
+  await writeAudit(actor, {
+    propertyId: existing.propertyId,
+    action: "task.archive",
+    entityType: "task",
+    entityId: taskId,
+    diff: { title: existing.title, archived: true },
+  });
+
+  return updated;
+}
+
+export async function createExpense(
+  actor: Actor,
+  projectId: string,
+  input: CreateExpenseInput,
+): Promise<ProjectExpense> {
+  const project = await getRawProject(projectId);
+  await requirePropertyAccess(actor, project.propertyId, "editor", "write");
+
+  const description = normalizeRequiredText(
+    input.description,
+    "description",
+    "Describe this expense.",
+    1000,
+  );
+  const amountCents = parseMoneyCents(input.amountCents, "amountCents");
+  const incurredOn = parseDateOnly(input.incurredOn, "incurredOn");
+  const category = cleanOptional(input.category, "category", 120);
+  const taskId = cleanOptional(input.taskId, "taskId", 100);
+  if (taskId) await assertTaskInProject(project, taskId);
+  const attachmentId = cleanOptional(input.attachmentId, "attachmentId", 100);
+  if (attachmentId) await assertAttachmentInProperty(project.propertyId, attachmentId);
+
+  const inserted = await db
+    .insert(projectExpenses)
+    .values({
+      projectId: project.id,
+      propertyId: project.propertyId,
+      taskId,
+      description,
+      amountCents,
+      incurredOn,
+      category,
+      attachmentId,
+      createdBy: actor.userId,
+    })
+    .returning();
+  const expense = inserted[0];
+  if (!expense) throw new Error("Expense insert returned no row");
+
+  await writeAudit(actor, {
+    propertyId: project.propertyId,
+    action: "project_expense.create",
+    entityType: "project_expense",
+    entityId: expense.id,
+    diff: {
+      projectId: expense.projectId,
+      description: expense.description,
+      amountCents: expense.amountCents,
+      incurredOn: expense.incurredOn,
+    },
+  });
+
+  return expense;
+}
+
+export async function listExpenses(
+  actor: Actor,
+  projectId: string,
+): Promise<ProjectExpense[]> {
+  const project = await getRawProject(projectId);
+  await requirePropertyAccess(actor, project.propertyId, "viewer", "read");
+
+  return db
+    .select()
+    .from(projectExpenses)
+    .where(eq(projectExpenses.projectId, projectId))
+    .orderBy(desc(projectExpenses.incurredOn), desc(projectExpenses.createdAt));
+}
