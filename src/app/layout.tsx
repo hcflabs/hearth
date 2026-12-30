@@ -1,20 +1,34 @@
 import type { Metadata } from "next";
-import { Geist } from "next/font/google";
+import { DM_Sans, Fraunces } from "next/font/google";
 import { cn } from "@/lib/utils";
 import "./globals.css";
 
-const geist = Geist({ subsets: ["latin"], variable: "--font-sans" });
+const fraunces = Fraunces({
+  subsets: ["latin"],
+  variable: "--font-display",
+  display: "swap",
+});
+
+const dmSans = DM_Sans({
+  subsets: ["latin"],
+  variable: "--font-body",
+  display: "swap",
+});
 
 const appName = process.env.NEXT_PUBLIC_APP_NAME || "Hearth";
 
 export const metadata: Metadata = {
   title: appName,
-  description: "Self-hosted household operations",
+  description:
+    "A warm, simple home for everything your household owns, cares for, and works on.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={cn("font-sans", geist.variable)}>
+    <html
+      lang="en"
+      className={cn("font-sans", dmSans.variable, fraunces.variable)}
+    >
       <body>{children}</body>
     </html>
   );
