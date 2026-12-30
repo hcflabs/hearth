@@ -2,7 +2,8 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
-import { Package } from "lucide-react";
+import { Package, ShieldCheck } from "lucide-react";
+import { buttonVariants } from "@/components/ui/button";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { PageHeader, EmptyState } from "@/components/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -363,14 +364,24 @@ async function Content({ params, searchParams }: PageProps) {
               </CardDescription>
             </CardHeader>
             <CardContent className="px-6 py-8">
-              <div className="rounded-[1rem] bg-muted/20 px-6 py-8 text-center ring-1 ring-foreground/10">
-                <p className="font-heading text-lg font-semibold text-foreground">
-                  Reports are on their way
+              <div className="flex flex-col items-center rounded-[1rem] bg-muted/20 px-6 py-8 text-center ring-1 ring-foreground/10">
+                <div className="flex size-12 items-center justify-center rounded-full bg-accent text-accent-foreground">
+                  <ShieldCheck className="size-5" strokeWidth={1.5} aria-hidden />
+                </div>
+                <p className="mt-4 font-heading text-lg font-semibold text-foreground">
+                  Valuation &amp; insurance
                 </p>
                 <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-muted-foreground">
-                  Soon you&apos;ll be able to build a location or category report and export a
-                  clean print-ready copy.
+                  A calm schedule of what things are worth, what&apos;s insured, and where
+                  paperwork is missing — ready to print or export.
                 </p>
+                <Link
+                  href={`/p/${property.slug}/inventory/reports`}
+                  className={buttonVariants({ className: "mt-5 h-9 gap-1.5 px-4" })}
+                >
+                  <ShieldCheck className="size-4" aria-hidden />
+                  Open report
+                </Link>
               </div>
             </CardContent>
           </Card>
