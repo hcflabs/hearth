@@ -1,0 +1,580 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  Archive,
+  Check,
+  Copy,
+  ImageIcon,
+  Plus,
+  Pencil,
+  QrCode,
+  Repeat,
+  Wrench,
+} from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ItemForm, type ItemFormDefinition, type ItemFormExisting, type ItemFormOption } from "./item-form";
+import {
+  dateToneVariant,
+  formatDate,
+  formatMoney,
+  formatQuantity,
+  itemConditionBadgeVariant,
+  itemConditionLabel,
+  itemStatusBadgeVariant,
+  itemStatusLabel,
+  warrantyState,
+} from "@/lib/items";
+
+export interface ItemDetailAuditEvent {
+  id: string;
+  action: string;
+  actorName: string | null;
+  createdAt: string;
+}
+
+export interface ItemDetailData extends ItemFormExisting {
+  categoryName: string | null;
+  locationLabel: string | null;
+  parentItemName: string | null;
+  attachmentCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+interface ItemDetailProps {
+  propertyId: string;
+  propertySlug: string;
+  currency: string;
+  item: ItemDetailData;
+  locations: ItemFormOption[];
+  categories: ItemFormOption[];
+  definitions: ItemFormDefinition[];
+  parentOptions: ItemFormOption[];
+  history: ItemDetailAuditEvent[];
+  canWrite: boolean;
+}
+
+const ACTION_LABELS: Record<string, string> = {
+  "item.create": "Item added",
+  "item.update": "Item updated",
+  "item.archive": "Item archived",
+  "item.purge": "Item permanently deleted",
+  "item.bulk_move": "Moved in bulk",
+  "item.bulk_tag": "Tagged in bulk",
+  "item.bulk_categorize": "Categorized in bulk",
+  "item.bulk_archive": "Archived in bulk",
+};
+
+function actionLabel(action: string): string {
+  return ACTION_LABELS[action] ?? action.replace(/[._]/g, " ");
+}
+
+function customValueLabel(value: unknown): string {
+  if (value === null || value === undefined) return "—";
+  if (typeof value === "boolean") return value ? "Yes" : "No";
+  if (typeof value === "string") return value || "—";
+  return String(value);
+}
+
+export function ItemDetail({
+  propertyId,
+  propertySlug,
+  currency,
+  item,
+  locations,
+  categories,
+  definitions,
+  parentOptions,
+  history,
+  canWrite,
+}: ItemDetailProps) {
+  const router = useRouter();
+  const [editOpen, setEditOpen] = useState(false);
+  const [archiveOpen, setArchiveOpen] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [copied, setCopied] = useState("");
+
+  const warranty = warrantyState(item.warrantyExpiresOn);
+  const expiry = warrantyState(item.expiresOn);
+
+  async function copy(label: string, value: string) {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(label);
+      setNotice(`${label} copied`);
+      window.setTimeout(() => setCopied(""), 2000);
+    } catch {
+      setNotice(`We couldn't copy the ${label.toLowerCase()} automatically. Select it and copy it by hand.`);
+    }
+  }
+
+  async function confirmArchive() {
+    setPending(true);
+    setError("");
+    try {
+      const response = await fetch(`/api/v1/items/${item.id}`, { method: "DELETE" });
+      if (!response.ok) {
+        const body = (await response.json().catch(() => ({}))) as {
+          error?: { message?: string };
+        };
+        setError(body.error?.message ?? "That didn't archive. Try again.");
+        return;
+      }
+      setArchiveOpen(false);
+      router.push(`/p/${propertySlug}/inventory`);
+      router.refresh();
+    } catch {
+      setError("That didn't archive. Try again.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <div className="mx-auto w-full max-w-[1200px] px-6 py-10 sm:px-8">
+      <div className="mb-6">
+        <Link
+          href={`/p/${propertySlug}/inventory`}
+          className="text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground"
+        >
+          ← Back to inventory
+        </Link>
+      </div>
+
+      <header className="flex flex-col gap-6 rounded-[1rem] bg-card p-6 ring-1 ring-foreground/10 sm:flex-row sm:items-start sm:justify-between">
+        <div className="flex min-w-0 items-start gap-4">
+          <div className="flex size-20 shrink-0 items-center justify-center rounded-[1rem] bg-gradient-to-br from-accent/70 via-muted/60 to-secondary/60">
+            <ImageIcon className="size-8 text-muted-foreground/60" strokeWidth={1.4} aria-hidden />
+          </div>
+          <div className="min-w-0">
+            <p className="text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground">
+              Item
+            </p>
+            <h1 className="mt-1 font-heading text-3xl font-semibold tracking-tight text-foreground">
+              {item.name}
+            </h1>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <Badge variant={itemStatusBadgeVariant(item.status)}>
+                {itemStatusLabel(item.status)}
+              </Badge>
+              <Badge variant={itemConditionBadgeVariant(item.condition)}>
+                {itemConditionLabel(item.condition)}
+              </Badge>
+              {item.assetTag ? (
+                <button
+                  type="button"
+                  className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground transition-colors hover:text-foreground"
+                  onClick={() => void copy("Asset tag", item.assetTag ?? "")}
+                >
+                  {item.assetTag}
+                  {copied === "Asset tag" ? (
+                    <Check className="size-3" aria-hidden />
+                  ) : (
+                    <Copy className="size-3" aria-hidden />
+                  )}
+                </button>
+              ) : null}
+            </div>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+          {canWrite ? (
+            <Button type="button" className="h-9 gap-1.5 px-3.5" onClick={() => setEditOpen(true)}>
+              <Pencil className="size-4" aria-hidden />
+              Edit
+            </Button>
+          ) : null}
+          <Button
+            type="button"
+            variant="outline"
+            className="h-9 gap-1.5 px-3"
+            onClick={() => setNotice("QR labels are coming in a later update.")}
+          >
+            <QrCode className="size-4" aria-hidden />
+            QR label
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            className="h-9 gap-1.5 px-3"
+            onClick={() => setNotice("Loans are coming in a later update.")}
+          >
+            <Repeat className="size-4" aria-hidden />
+            Loan
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            className="h-9 gap-1.5 px-3"
+            onClick={() => setNotice("Maintenance plans are coming in a later update.")}
+          >
+            <Wrench className="size-4" aria-hidden />
+            Add maintenance
+          </Button>
+          {canWrite ? (
+            <Button
+              type="button"
+              variant="outline"
+              className="h-9 gap-1.5 px-3 text-destructive hover:text-destructive"
+              onClick={() => {
+                setError("");
+                setArchiveOpen(true);
+              }}
+            >
+              <Archive className="size-4" aria-hidden />
+              Archive
+            </Button>
+          ) : null}
+        </div>
+      </header>
+
+      {error ? (
+        <p role="alert" className="mt-4 rounded-[0.625rem] bg-destructive/10 px-3 py-2 text-sm text-destructive">
+          {error}
+        </p>
+      ) : null}
+      {notice ? (
+        <p role="status" className="mt-4 rounded-[0.625rem] bg-success/10 px-3 py-2 text-sm text-success">
+          {notice}
+        </p>
+      ) : null}
+
+      <Tabs defaultValue="overview" className="mt-8 gap-6">
+        <TabsList variant="line" className="justify-start gap-5 overflow-x-auto border-b border-border p-0">
+          <TabsTrigger value="overview">Overview</TabsTrigger>
+          <TabsTrigger value="files">Photos &amp; files</TabsTrigger>
+          <TabsTrigger value="maintenance">Maintenance</TabsTrigger>
+          <TabsTrigger value="loans">Loans</TabsTrigger>
+          <TabsTrigger value="related">Related items</TabsTrigger>
+          <TabsTrigger value="history">History</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="overview" className="space-y-5">
+          <DetailGroup title="Identity">
+            <DetailField label="Name" value={item.name} />
+            <DetailField label="Description" value={item.description ?? "—"} wide />
+            <DetailField label="Category" value={item.categoryName ?? "—"} />
+            <DetailField label="Quantity" value={`${formatQuantity(item.quantity)}${item.unit ? ` ${item.unit}` : ""}`} />
+            <DetailField label="Condition" value={itemConditionLabel(item.condition)} />
+            <DetailField label="Status" value={itemStatusLabel(item.status)} />
+            <DetailField label="Tags" value={item.tags.length > 0 ? item.tags.join(", ") : "—"} wide />
+          </DetailGroup>
+
+          <DetailGroup title="Identifiers">
+            <DetailField
+              label="Asset tag"
+              value={item.assetTag ?? "—"}
+              copyLabel={item.assetTag ? "Asset tag" : undefined}
+              onCopy={copy}
+            />
+            <DetailField
+              label="Serial number"
+              value={item.serialNumber ?? "—"}
+              copyLabel={item.serialNumber ? "Serial number" : undefined}
+              onCopy={copy}
+            />
+            <DetailField
+              label="SKU"
+              value={item.sku ?? "—"}
+              copyLabel={item.sku ? "SKU" : undefined}
+              onCopy={copy}
+            />
+            <DetailField label="Barcode" value={item.barcode ?? "—"} />
+            <DetailField label="Brand" value={item.brand ?? "—"} />
+            <DetailField label="Manufacturer" value={item.manufacturer ?? "—"} />
+            <DetailField label="Model" value={item.model ?? "—"} />
+            <DetailField label="Model year" value={item.modelYear ? String(item.modelYear) : "—"} />
+            <DetailField label="External ID" value={item.externalId ?? "—"} />
+          </DetailGroup>
+
+          <DetailGroup title="Location and containment">
+            <DetailField label="Location" value={item.locationLabel ?? "—"} />
+            <DetailField
+              label="Inside"
+              value={
+                item.parentItemId && item.parentItemName ? (
+                  <Link
+                    href={`/p/${propertySlug}/inventory/items/${item.parentItemId}`}
+                    className="text-primary underline underline-offset-4 hover:text-primary/80"
+                  >
+                    {item.parentItemName}
+                  </Link>
+                ) : (
+                  "—"
+                )
+              }
+            />
+          </DetailGroup>
+
+          <DetailGroup title="Money">
+            <DetailField label="Purchase date" value={formatDate(item.purchaseDate)} />
+            <DetailField label="Purchase cost" value={formatMoney(item.purchaseCostCents, currency)} />
+            <DetailField label="Bought from" value={item.purchaseVendor ?? "—"} />
+            <DetailField label="Receipt number" value={item.receiptNumber ?? "—"} />
+            <DetailField label="Current value" value={formatMoney(item.currentValueCents, currency)} />
+            <DetailField label="Value dated" value={formatDate(item.valuationDate)} />
+            <DetailField label="Replacement cost" value={formatMoney(item.replacementCostCents, currency)} />
+            <DetailField label="Insured value" value={formatMoney(item.insuredValueCents, currency)} />
+          </DetailGroup>
+
+          <DetailGroup title="Warranty and expiry">
+            <DetailField
+              label="Warranty expires"
+              value={
+                item.warrantyExpiresOn ? (
+                  <span className="inline-flex items-center gap-2">
+                    {formatDate(item.warrantyExpiresOn)}
+                    {warranty.tone !== "none" ? (
+                      <Badge variant={dateToneVariant(warranty.tone)}>{warranty.label}</Badge>
+                    ) : null}
+                  </span>
+                ) : (
+                  "—"
+                )
+              }
+            />
+            <DetailField label="Warranty provider" value={item.warrantyProvider ?? "—"} />
+            <DetailField label="Warranty notes" value={item.warrantyNotes ?? "—"} wide />
+            <DetailField
+              label="Expires on"
+              value={
+                item.expiresOn ? (
+                  <span className="inline-flex items-center gap-2">
+                    {formatDate(item.expiresOn)}
+                    {expiry.tone !== "none" ? (
+                      <Badge variant={dateToneVariant(expiry.tone)}>
+                        {expiry.tone === "overdue" ? "Expired" : expiry.label}
+                      </Badge>
+                    ) : null}
+                  </span>
+                ) : (
+                  "—"
+                )
+              }
+            />
+          </DetailGroup>
+
+          <DetailGroup title="Stock">
+            <DetailField
+              label="Reorder point"
+              value={item.reorderPoint !== null ? formatQuantity(item.reorderPoint) : "Not tracked"}
+            />
+          </DetailGroup>
+
+          {definitions.length > 0 ? (
+            <DetailGroup title="Custom fields">
+              {definitions.map((definition) => (
+                <DetailField
+                  key={definition.id}
+                  label={definition.label}
+                  value={customValueLabel(item.customFields?.[definition.key])}
+                />
+              ))}
+            </DetailGroup>
+          ) : null}
+
+          <DetailGroup title="Notes">
+            <DetailField label="Notes" value={item.notes ?? "—"} wide />
+          </DetailGroup>
+        </TabsContent>
+
+        <TabsContent value="files">
+          <PlaceholderTab
+            title="Photos and files"
+            description={
+              item.attachmentCount > 0
+                ? `This item has ${item.attachmentCount} attached file${item.attachmentCount === 1 ? "" : "s"}. The gallery view opens in a later update.`
+                : "Photos, receipts, and manuals will live here once attachments are switched on."
+            }
+            icon={<ImageIcon className="size-5" strokeWidth={1.5} aria-hidden />}
+          />
+        </TabsContent>
+
+        <TabsContent value="maintenance">
+          <PlaceholderTab
+            title="Maintenance"
+            description="Plans, next-due dates, and completion logs will live here. For now, note anything important under Notes."
+            icon={<Wrench className="size-5" strokeWidth={1.5} aria-hidden />}
+          />
+        </TabsContent>
+
+        <TabsContent value="loans">
+          <PlaceholderTab
+            title="Loans"
+            description="When this item is out with someone, their name and return date will show up here."
+            icon={<Repeat className="size-5" strokeWidth={1.5} aria-hidden />}
+          />
+        </TabsContent>
+
+        <TabsContent value="related">
+          <PlaceholderTab
+            title="Related items"
+            description={
+              item.parentItemId
+                ? "This item is stored inside another item — see the Overview tab for the container. Typed links to related items are coming in a later update."
+                : "Typed links between related items are coming in a later update. For now, containers are shown on the Overview tab."
+            }
+            icon={<Plus className="size-5" strokeWidth={1.5} aria-hidden />}
+          />
+        </TabsContent>
+
+        <TabsContent value="history">
+          {history.length === 0 ? (
+            <PlaceholderTab
+              title="No history yet"
+              description="Changes to this item will be recorded here as you make them."
+              icon={<Archive className="size-5" strokeWidth={1.5} aria-hidden />}
+            />
+          ) : (
+            <section className="rounded-[1rem] bg-card p-5 ring-1 ring-foreground/10">
+              <h2 className="font-heading text-lg font-semibold text-foreground">History</h2>
+              <ul className="mt-4 divide-y divide-border/70">
+                {history.map((event) => (
+                  <li key={event.id} className="flex flex-col gap-1 py-3 sm:flex-row sm:items-center sm:justify-between">
+                    <span className="text-sm text-foreground">{actionLabel(event.action)}</span>
+                    <span className="text-xs text-muted-foreground">
+                      {event.actorName ?? "Someone"} · {formatDate(event.createdAt)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </TabsContent>
+      </Tabs>
+
+      <Dialog open={editOpen} onOpenChange={setEditOpen}>
+        <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto sm:max-w-3xl">
+          <DialogHeader>
+            <DialogTitle>Edit {item.name}</DialogTitle>
+            <DialogDescription>
+              Update what you know about this item. Changes are recorded in its history.
+            </DialogDescription>
+          </DialogHeader>
+          <ItemForm
+            mode="edit"
+            propertyId={propertyId}
+            propertySlug={propertySlug}
+            currency={currency}
+            locations={locations}
+            categories={categories}
+            definitions={definitions}
+            parentOptions={parentOptions}
+            item={item}
+            onSaved={() => {
+              setEditOpen(false);
+              setNotice("Changes saved");
+              router.refresh();
+            }}
+            onCancel={() => setEditOpen(false)}
+          />
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={archiveOpen} onOpenChange={setArchiveOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Archive {item.name}?</DialogTitle>
+            <DialogDescription>
+              It leaves your inventory list but stays saved. You can bring it back later if you
+              change your mind.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button type="button" variant="outline" className="h-9 px-3" onClick={() => setArchiveOpen(false)}>
+              Keep item
+            </Button>
+            <Button
+              type="button"
+              className="h-9 px-4"
+              disabled={pending}
+              onClick={() => void confirmArchive()}
+            >
+              {pending ? "Archiving..." : "Archive item"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+function DetailGroup({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="rounded-[1rem] bg-card p-5 ring-1 ring-foreground/10">
+      <h2 className="font-heading text-base font-semibold text-foreground">{title}</h2>
+      <dl className="mt-3 grid gap-x-8 gap-y-4 sm:grid-cols-2">{children}</dl>
+    </section>
+  );
+}
+
+function DetailField({
+  label,
+  value,
+  wide = false,
+  copyLabel,
+  onCopy,
+}: {
+  label: string;
+  value: React.ReactNode;
+  wide?: boolean;
+  copyLabel?: string;
+  onCopy?: (label: string, value: string) => void | Promise<void>;
+}) {
+  return (
+    <div className={wide ? "sm:col-span-2" : undefined}>
+      <dt className="text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground">
+        {label}
+      </dt>
+      <dd className="mt-1 flex items-start gap-2 text-sm leading-6 break-words text-foreground">
+        <span>{value}</span>
+        {copyLabel && onCopy && typeof value === "string" && value !== "—" ? (
+          <button
+            type="button"
+            aria-label={`Copy ${copyLabel}`}
+            className="mt-1 inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            onClick={() => void onCopy(copyLabel, value)}
+          >
+            <Copy className="size-3.5" aria-hidden />
+          </button>
+        ) : null}
+      </dd>
+    </div>
+  );
+}
+
+function PlaceholderTab({
+  title,
+  description,
+  icon,
+}: {
+  title: string;
+  description: string;
+  icon: React.ReactNode;
+}) {
+  return (
+    <section className="rounded-[1rem] bg-card p-8 text-center ring-1 ring-foreground/10">
+      <div className="mx-auto flex size-12 items-center justify-center rounded-full bg-accent text-accent-foreground">
+        {icon}
+      </div>
+      <h2 className="mt-4 font-heading text-lg font-semibold text-foreground">{title}</h2>
+      <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-muted-foreground">{description}</p>
+    </section>
+  );
+}

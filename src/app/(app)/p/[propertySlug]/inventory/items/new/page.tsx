@@ -1,7 +1,20 @@
 import { Suspense } from "react";
-import { Package } from "lucide-react";
+import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
+import { connection } from "next/server";
+import { and, asc, eq, isNull } from "drizzle-orm";
+import { PageHeader } from "@/components/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
-import { PropertyEmptyPage } from "@/components/property-empty-page";
+import { buttonVariants } from "@/components/ui/button";
+import { ItemForm } from "@/components/inventory/item-form";
+import { getSessionActor } from "@/server/auth/actor";
+import { db } from "@/server/db";
+import { items } from "@/server/db/schema/inventory";
+import { getPropertyBySlug } from "@/server/services/properties";
+import { getEffectiveRole } from "@/server/services/authorization";
+import { listLocations } from "@/server/services/inventory/locations";
+import { listCategories } from "@/server/services/inventory/categories";
+import { listFieldDefinitions } from "@/server/services/inventory/fieldDefinitions";
 
 export const metadata = {
   title: `New item · ${process.env.NEXT_PUBLIC_APP_NAME || "Hearth"}`,
@@ -21,16 +34,79 @@ function Loading() {
 }
 
 async function Content({ params }: PageProps) {
+  await connection();
+  const actor = await getSessionActor();
+  if (!actor) redirect("/login");
+
   const { propertySlug } = await params;
+  let property;
+  try {
+    property = await getPropertyBySlug(actor, propertySlug);
+  } catch {
+    notFound();
+  }
+
+  const role = await getEffectiveRole(actor, property.id);
+  const canManage = role === "admin" || role === "editor" || role === "owner";
+
+  const [locations, categories, definitions, parentItems] = await Promise.all([
+    listLocations(actor, property.id),
+    listCategories(actor, property.id),
+    listFieldDefinitions(actor, property.id),
+    db
+      .select({ id: items.id, name: items.name })
+      .from(items)
+      .where(and(eq(items.propertyId, property.id), isNull(items.archivedAt)))
+      .orderBy(asc(items.name))
+      .limit(200),
+  ]);
+
   return (
-    <PropertyEmptyPage
-      propertySlug={propertySlug}
-      title="New item"
-      description="Add something you look after, along with where it lives and how it's doing."
-      icon={<Package className="size-5" strokeWidth={1.5} aria-hidden />}
-      emptyTitle="The item form is on its way"
-      emptyDescription="Soon you'll be able to name the item, pick a location and category, and keep receipts or photos with it."
-    />
+    <div className="mx-auto w-full max-w-[1200px] px-6 py-10 sm:px-8">
+      <PageHeader
+        eyebrow="Inventory"
+        title="New item"
+        description="Add something you look after, along with where it lives and how it's doing."
+      />
+
+      {!canManage ? (
+        <section className="mt-8 rounded-[1rem] bg-card p-8 text-center ring-1 ring-foreground/10">
+          <h2 className="font-heading text-xl font-semibold text-foreground">
+            You can view this property, but not add items
+          </h2>
+          <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-muted-foreground">
+            Ask an owner or editor to add things, or have them change your role for this
+            property.
+          </p>
+          <Link
+            href={`/p/${property.slug}/inventory`}
+            className={buttonVariants({ variant: "outline", className: "mt-6 h-9 px-4" })}
+          >
+            Back to inventory
+          </Link>
+        </section>
+      ) : (
+        <div className="mt-8">
+          <ItemForm
+            mode="create"
+            propertyId={property.id}
+            propertySlug={property.slug}
+            currency={property.currency}
+            locations={locations.map((location) => ({ id: location.id, name: location.name }))}
+            categories={categories.map((category) => ({ id: category.id, name: category.name }))}
+            definitions={definitions.map((definition) => ({
+              id: definition.id,
+              key: definition.key,
+              label: definition.label,
+              type: definition.type,
+              options: definition.options,
+              required: definition.required,
+            }))}
+            parentOptions={parentItems}
+          />
+        </div>
+      )}
+    </div>
   );
 }
 

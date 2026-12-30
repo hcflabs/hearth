@@ -23,12 +23,17 @@ import {
   FieldDefinitionManager,
   type FieldDefinitionRow,
 } from "@/components/inventory/field-definition-manager";
+import { ItemFilters, type InventoryView, type ItemFilterValues } from "@/components/inventory/item-filters";
+import { ItemCollection } from "@/components/inventory/item-collection";
 import { getSessionActor } from "@/server/auth/actor";
 import { getPropertyBySlug } from "@/server/services/properties";
 import { getEffectiveRole } from "@/server/services/authorization";
 import { listLocations } from "@/server/services/inventory/locations";
 import { listCategories } from "@/server/services/inventory/categories";
 import { listFieldDefinitions } from "@/server/services/inventory/fieldDefinitions";
+import { listItems } from "@/server/services/inventory/items";
+import { itemListQuerySchema } from "@/server/validation/items";
+import type { InventoryItemRow } from "@/lib/items";
 
 export const metadata = {
   title: `Inventory · ${process.env.NEXT_PUBLIC_APP_NAME || "Hearth"}`,
@@ -36,6 +41,7 @@ export const metadata = {
 
 interface PageProps {
   params: Promise<{ propertySlug: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
 function Loading() {
@@ -51,7 +57,7 @@ function Loading() {
   );
 }
 
-async function Content({ params }: PageProps) {
+async function Content({ params, searchParams }: PageProps) {
   await connection();
   const actor = await getSessionActor();
   if (!actor) redirect("/login");
@@ -67,11 +73,64 @@ async function Content({ params }: PageProps) {
   const role = await getEffectiveRole(actor, property.id);
   const canManage = role === "admin" || role === "editor" || role === "owner";
 
-  const [locations, categories, definitions] = await Promise.all([
+  const rawParams = await searchParams;
+  const rawQuery: Record<string, string> = {};
+  for (const [key, value] of Object.entries(rawParams)) {
+    const first = Array.isArray(value) ? value[0] : value;
+    if (typeof first === "string" && first.trim() !== "") rawQuery[key] = first;
+  }
+  const parsedQuery = itemListQuerySchema.safeParse(rawQuery);
+  const query = parsedQuery.success ? parsedQuery.data : {};
+  const view: InventoryView =
+    rawQuery.view === "gallery" || rawQuery.view === "location" ? rawQuery.view : "table";
+  const sort = query.sort ?? "-updatedAt";
+
+  const [locations, categories, definitions, result] = await Promise.all([
     listLocations(actor, property.id),
     listCategories(actor, property.id),
     listFieldDefinitions(actor, property.id),
+    listItems(actor, property.id, query),
   ]);
+
+  const filterValues: ItemFilterValues = {
+    q: rawQuery.q,
+    locationId: rawQuery.locationId,
+    categoryId: rawQuery.categoryId,
+    status: rawQuery.status,
+    condition: rawQuery.condition,
+    tag: rawQuery.tag,
+    warrantyBefore: rawQuery.warrantyBefore,
+    maintenanceDue: rawQuery.maintenanceDue,
+    hasAttachments: rawQuery.hasAttachments,
+    minValueCents: rawQuery.minValueCents,
+    maxValueCents: rawQuery.maxValueCents,
+  };
+  const hasActiveFilters = Object.values(filterValues).some((value) => Boolean(value));
+
+  const itemRows = result.rows.map(
+    (row): InventoryItemRow => ({
+      id: row.id,
+      name: row.name,
+      description: row.description,
+      quantity: row.quantity,
+      unit: row.unit,
+      condition: row.condition,
+      status: row.status,
+      assetTag: row.assetTag,
+      currentValueCents: row.currentValueCents,
+      warrantyExpiresOn: row.warrantyExpiresOn,
+      expiresOn: row.expiresOn,
+      categoryId: row.categoryId,
+      categoryName: row.categoryName,
+      locationId: row.locationId,
+      locationName: row.locationName,
+      attachmentCount: row.attachmentCount,
+      nextMaintenanceDue: row.nextMaintenanceDue,
+      tags: row.tags ?? [],
+      model: row.model,
+      manufacturer: row.manufacturer,
+    }),
+  );
 
   const locationRows: LocationRow[] = locations.map((location) => ({
     id: location.id,
@@ -109,21 +168,57 @@ async function Content({ params }: PageProps) {
       />
 
       <Tabs defaultValue="items" className="mt-8 gap-6">
-        <TabsList variant="line" className="justify-start gap-6 border-b border-border p-0">
+        <TabsList variant="line" className="justify-start gap-6 overflow-x-auto border-b border-border p-0">
           <TabsTrigger value="items">Items</TabsTrigger>
           <TabsTrigger value="locations">Locations</TabsTrigger>
           <TabsTrigger value="categories">Categories</TabsTrigger>
           <TabsTrigger value="fields">Custom fields</TabsTrigger>
+          <TabsTrigger value="maintenance">Maintenance</TabsTrigger>
+          <TabsTrigger value="reports">Reports</TabsTrigger>
         </TabsList>
 
         <TabsContent value="items">
-          <EmptyState
-            icon={<Package className="size-5" strokeWidth={1.5} aria-hidden />}
-            title="Nothing here yet"
-            description="Nothing here yet — add your first item and we'll keep track of it."
-            actionLabel="New item"
-            actionHref={`/p/${property.slug}/inventory/items/new`}
-          />
+          {result.total === 0 && !hasActiveFilters ? (
+            <EmptyState
+              icon={<Package className="size-5" strokeWidth={1.5} aria-hidden />}
+              title="Nothing here yet"
+              description="Nothing here yet — add your first item and we'll keep track of it."
+              {...(canManage
+                ? { actionLabel: "New item", actionHref: `/p/${property.slug}/inventory/items/new` }
+                : {})}
+            />
+          ) : (
+            <>
+              <ItemFilters
+                key={JSON.stringify(filterValues)}
+                propertySlug={property.slug}
+                currency={property.currency}
+                filters={filterValues}
+                view={view}
+                sort={sort}
+                total={result.total}
+                locations={locationRows}
+                categories={categoryRows}
+                canWrite={canManage}
+              />
+              <ItemCollection
+                key={JSON.stringify({ filterValues, view, sort, page: result.page })}
+                propertyId={property.id}
+                propertySlug={property.slug}
+                currency={property.currency}
+                view={view}
+                filters={filterValues}
+                sort={sort}
+                page={result.page}
+                limit={result.limit}
+                total={result.total}
+                items={itemRows}
+                locations={locationRows}
+                categories={categoryRows}
+                canWrite={canManage}
+              />
+            </>
+          )}
         </TabsContent>
 
         <TabsContent value="locations">
@@ -179,15 +274,59 @@ async function Content({ params }: PageProps) {
             </CardContent>
           </Card>
         </TabsContent>
+
+        <TabsContent value="maintenance">
+          <Card className="gap-0 py-0">
+            <CardHeader className="border-b border-border/70 px-6 py-5">
+              <CardTitle>Maintenance</CardTitle>
+              <CardDescription>
+                Plans and upkeep for the things at {property.name}.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="px-6 py-8">
+              <div className="rounded-[1rem] bg-muted/20 px-6 py-8 text-center ring-1 ring-foreground/10">
+                <p className="font-heading text-lg font-semibold text-foreground">
+                  Maintenance plans are on their way
+                </p>
+                <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-muted-foreground">
+                  Soon you&apos;ll be able to set recurring upkeep, see what&apos;s due next,
+                  and log completions right from here.
+                </p>
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="reports">
+          <Card className="gap-0 py-0">
+            <CardHeader className="border-b border-border/70 px-6 py-5">
+              <CardTitle>Reports</CardTitle>
+              <CardDescription>
+                Calm summaries of what {property.name} holds.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="px-6 py-8">
+              <div className="rounded-[1rem] bg-muted/20 px-6 py-8 text-center ring-1 ring-foreground/10">
+                <p className="font-heading text-lg font-semibold text-foreground">
+                  Reports are on their way
+                </p>
+                <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-muted-foreground">
+                  Soon you&apos;ll be able to build a location or category report and export a
+                  clean print-ready copy.
+                </p>
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
       </Tabs>
     </div>
   );
 }
 
-export default function InventoryPage({ params }: PageProps) {
+export default function InventoryPage({ params, searchParams }: PageProps) {
   return (
     <Suspense fallback={<Loading />}>
-      <Content params={params} />
+      <Content params={params} searchParams={searchParams} />
     </Suspense>
   );
 }
