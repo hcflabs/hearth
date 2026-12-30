@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -27,6 +27,11 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ItemForm, type ItemFormDefinition, type ItemFormExisting, type ItemFormOption } from "./item-form";
 import { AttachmentGallery } from "@/components/attachments/attachment-gallery";
+import {
+  MaintenanceSection,
+  type MaintenanceLogRow,
+  type MaintenancePlanRow,
+} from "@/components/maintenance/maintenance-section";
 import type { AttachmentView } from "@/lib/attachments";
 import {
   dateToneVariant,
@@ -68,6 +73,8 @@ interface ItemDetailProps {
   history: ItemDetailAuditEvent[];
   canWrite: boolean;
   attachments: AttachmentView[];
+  maintenancePlans: MaintenancePlanRow[];
+  maintenanceLogs: MaintenanceLogRow[];
 }
 
 const ACTION_LABELS: Record<string, string> = {
@@ -104,14 +111,21 @@ export function ItemDetail({
   history,
   canWrite,
   attachments,
+  maintenancePlans,
+  maintenanceLogs,
 }: ItemDetailProps) {
   const router = useRouter();
+  const [tab, setTab] = useState("overview");
   const [editOpen, setEditOpen] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [copied, setCopied] = useState("");
+  const maintenanceItemOptions = useMemo(
+    () => [{ id: item.id, name: item.name }],
+    [item.id, item.name],
+  );
 
   const warranty = warrantyState(item.warrantyExpiresOn);
   const expiry = warrantyState(item.expiresOn);
@@ -226,7 +240,10 @@ export function ItemDetail({
             type="button"
             variant="outline"
             className="h-9 gap-1.5 px-3"
-            onClick={() => setNotice("Maintenance plans are coming in a later update.")}
+            onClick={() => {
+              setNotice("");
+              setTab("maintenance");
+            }}
           >
             <Wrench className="size-4" aria-hidden />
             Add maintenance
@@ -259,7 +276,7 @@ export function ItemDetail({
         </p>
       ) : null}
 
-      <Tabs defaultValue="overview" className="mt-8 gap-6">
+      <Tabs value={tab} onValueChange={setTab} className="mt-8 gap-6">
         <TabsList variant="line" className="justify-start gap-5 overflow-x-auto border-b border-border p-0">
           <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="files">Photos &amp; files</TabsTrigger>
@@ -409,10 +426,17 @@ export function ItemDetail({
         </TabsContent>
 
         <TabsContent value="maintenance">
-          <PlaceholderTab
-            title="Maintenance"
-            description="Plans, next-due dates, and completion logs will live here. For now, note anything important under Notes."
-            icon={<Wrench className="size-5" strokeWidth={1.5} aria-hidden />}
+          <MaintenanceSection
+            propertyId={propertyId}
+            propertySlug={propertySlug}
+            currency={currency}
+            plans={maintenancePlans}
+            items={maintenanceItemOptions}
+            logs={maintenanceLogs}
+            canWrite={canWrite}
+            showSummary={false}
+            fixedItemId={item.id}
+            hideItemColumn
           />
         </TabsContent>
 
