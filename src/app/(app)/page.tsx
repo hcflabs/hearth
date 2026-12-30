@@ -3,16 +3,13 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { Home, Plus } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { EmptyState, PageHeader } from "@/components/empty-state";
+import { AlertQueue } from "@/components/overview/alert-queue";
+import { PortfolioCards } from "@/components/overview/portfolio-cards";
 import { buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { EmptyState, PageHeader } from "@/components/empty-state";
 import { getSessionActor } from "@/server/auth/actor";
-import { listPropertySummaries } from "@/server/services/properties";
-import {
-  formatPropertyAddress,
-  propertyKindLabel,
-} from "@/lib/properties";
+import { getPortfolioOverview } from "@/server/services/overview";
 
 export const metadata = {
   title: `Overview · ${process.env.NEXT_PUBLIC_APP_NAME || "Hearth"}`,
@@ -47,10 +44,7 @@ async function OverviewContent() {
   const actor = await getSessionActor();
   if (!actor) redirect("/login");
 
-  const summaries = await listPropertySummaries(actor);
-  if (summaries.length === 1) {
-    redirect(`/p/${summaries[0].property.slug}`);
-  }
+  const portfolio = await getPortfolioOverview(actor);
 
   return (
     <div className="mx-auto w-full max-w-[1200px] px-6 py-10 sm:px-8">
@@ -71,7 +65,7 @@ async function OverviewContent() {
         }
       />
 
-      {summaries.length === 0 ? (
+      {portfolio.properties.length === 0 ? (
         <EmptyState
           icon={<Home className="size-5" strokeWidth={1.5} aria-hidden />}
           title="No places yet"
@@ -84,42 +78,9 @@ async function OverviewContent() {
           actionHref={actor.isAdmin ? "/properties" : undefined}
         />
       ) : (
-        <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {summaries.map(({ property, role, itemCount }) => {
-            const address = formatPropertyAddress(property);
-            return (
-              <article
-                key={property.id}
-                className="flex flex-col rounded-[1rem] bg-card p-5 ring-1 ring-foreground/10 transition-shadow hover:shadow-[0_18px_44px_-30px_oklch(0.52_0.13_42/0.45)]"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <h2 className="font-heading text-lg font-semibold leading-snug text-foreground">
-                    {property.name}
-                  </h2>
-                  <Badge variant="secondary">{propertyKindLabel(property.kind)}</Badge>
-                </div>
-                <p className="mt-2 min-h-5 text-sm text-muted-foreground">
-                  {address || "No address added"}
-                </p>
-                <div className="mt-4 flex items-center justify-between gap-3">
-                  <span className="text-sm text-muted-foreground">
-                    {itemCount} {itemCount === 1 ? "thing" : "things"} ·{" "}
-                    {role === "admin" ? "Admin" : role}
-                  </span>
-                  <Link
-                    href={`/p/${property.slug}`}
-                    className={buttonVariants({
-                      variant: "outline",
-                      size: "sm",
-                      className: "h-8 gap-1.5 px-3",
-                    })}
-                  >
-                    Open
-                  </Link>
-                </div>
-              </article>
-            );
-          })}
+        <div className="mt-8 space-y-8">
+          <PortfolioCards portfolio={portfolio} />
+          <AlertQueue alerts={portfolio.alerts} />
         </div>
       )}
     </div>

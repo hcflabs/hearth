@@ -79,6 +79,12 @@ export interface ListReadingsQuery {
   to?: Date | string | null;
 }
 
+export interface UpdateReadingInput {
+  value?: number | string;
+  recordedOn?: Date | string;
+  notes?: string | null;
+}
+
 export interface SeriesQuery {
   from: Date | string;
   to: Date | string;
@@ -567,6 +573,115 @@ export async function addReading(
   });
 
   return toReadingView(reading);
+}
+
+export async function updateReading(
+  actor: Actor,
+  metricId: string,
+  readingId: string,
+  input: UpdateReadingInput,
+): Promise<ReadingView> {
+  const metric = await getRawMetric(metricId);
+  await requirePropertyAccess(actor, metric.propertyId, "editor", "write");
+
+  if (!readingId || !isUuid(readingId)) {
+    throw new NotFoundError("We couldn't find that reading.");
+  }
+  const existingRows = await db
+    .select()
+    .from(metricReadings)
+    .where(
+      and(
+        eq(metricReadings.id, readingId),
+        eq(metricReadings.metricId, metric.id),
+        eq(metricReadings.propertyId, metric.propertyId),
+      ),
+    )
+    .limit(1);
+  const existing = existingRows[0];
+  if (!existing) throw new NotFoundError("We couldn't find that reading.");
+
+  const updates: Partial<typeof metricReadings.$inferInsert> = {};
+  const diff: Record<string, { from: unknown; to: unknown }> = {};
+
+  if (input.value !== undefined) {
+    const value = parseMetricValue(input.value, "value", metric.kind);
+    const previous = parseNumeric(existing.value);
+    if (value !== previous) {
+      updates.value = String(value);
+      diff.value = { from: previous, to: value };
+    }
+  }
+  if (input.recordedOn !== undefined) {
+    const recordedOn = parseDateOnly(input.recordedOn, "recordedOn");
+    if (recordedOn !== existing.recordedOn) {
+      updates.recordedOn = recordedOn;
+      diff.recordedOn = { from: existing.recordedOn, to: recordedOn };
+    }
+  }
+  if (input.notes !== undefined) {
+    const notes = cleanOptional(input.notes, "notes", 2000);
+    if (notes !== existing.notes) {
+      updates.notes = notes;
+      diff.notes = { from: existing.notes, to: notes };
+    }
+  }
+
+  if (Object.keys(updates).length === 0) return toReadingView(existing);
+
+  updates.updatedAt = new Date();
+  const updatedRows = await db
+    .update(metricReadings)
+    .set(updates)
+    .where(eq(metricReadings.id, readingId))
+    .returning();
+  const updated = updatedRows[0];
+  if (!updated) throw new NotFoundError("We couldn't find that reading.");
+
+  await writeAudit(actor, {
+    propertyId: metric.propertyId,
+    action: "metric_reading.update",
+    entityType: "metric",
+    entityId: metric.id,
+    diff: { readingId, ...diff },
+  });
+
+  return toReadingView(updated);
+}
+
+export async function deleteReading(
+  actor: Actor,
+  metricId: string,
+  readingId: string,
+): Promise<ReadingView> {
+  const metric = await getRawMetric(metricId);
+  await requirePropertyAccess(actor, metric.propertyId, "editor", "write");
+
+  if (!readingId || !isUuid(readingId)) {
+    throw new NotFoundError("We couldn't find that reading.");
+  }
+  const deletedRows = await db
+    .delete(metricReadings)
+    .where(
+      and(
+        eq(metricReadings.id, readingId),
+        eq(metricReadings.metricId, metric.id),
+        eq(metricReadings.propertyId, metric.propertyId),
+      ),
+    )
+    .returning();
+  const deleted = deletedRows[0];
+  if (!deleted) throw new NotFoundError("We couldn't find that reading.");
+
+  await writeAudit(actor, {
+    propertyId: metric.propertyId,
+    action: "metric_reading.delete",
+    entityType: "metric",
+    entityId: metric.id,
+    diff: { readingId, removed: toReadingView(deleted) },
+  });
+
+  return toReadingView(deleted);
 }
 
 export async function listReadings(
