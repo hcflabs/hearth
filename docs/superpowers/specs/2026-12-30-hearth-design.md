@@ -177,12 +177,14 @@ constraints where noted.
 
 ### Properties
 
-- `properties(id, name, kind, address_line1, address_line2, city, region,
-  postal_code, country, timezone, currency, notes, archived_at, created_by,
-  created_at, updated_at)`
+- `properties(id, slug, name, kind, address_line1, address_line2, city,
+  region, postal_code, country, timezone, currency, notes, archived_at,
+  created_by, created_at, updated_at)`
   - `kind`: `primary_residence | rental | secondary | land | storage |
     vehicle | other`.
   - `currency`: ISO 4217, default from `DEFAULT_CURRENCY`.
+  - `slug`: unique URL-safe identifier generated from the name (editable);
+    used in property-scoped routes.
 
 ### Inventory
 
@@ -429,39 +431,161 @@ of a maintenance plan into a project/task, and binary attachment import.
   Tokened requests pass the same property-role authorization; keys inherit
   the user's permissions and are revoked when the user is banned.
 
-## Application surfaces
+## UI navigation and data presentation
 
-- `/login`, `/signup` (when enabled), `/invite/[token]`.
-- `/` — property-scoped overview: totals, warranty expiring soon, active
-  projects and budget status, overdue tasks, maintenance due/overdue, expiring
-  items, low stock, overdue loans, latest metric readings and charts, recent
-  audit activity. Property switcher in the header; an "All properties" option
-  for users with access to more than one. The all-properties view groups money
-  totals by currency (no FX conversion in v1) and never sums different
-  currencies into one figure.
-- `/inventory` — table, gallery, and by-location views with search, filters,
-  sorting, bulk actions, export/import; item detail with full metadata, photo
-  gallery and file attachments, maintenance plans and completion log, loans,
-  related items, audit timeline, and QR label. Locations, category, and custom
-  field definition management; printable valuation/insurance report.
-- `/projects` — project list and cards; project detail with budget vs actual,
-  tasks (list/board), expenses, attachments, audit.
-- `/metrics` — metric definitions, reading entry, charts (shadcn charts),
-  summary cards; metric detail with history and import/export.
-- `/datasets` — dataset list; dataset table view with inline edit/add row,
-  filter/sort, CSV/JSON import/export; column editor.
-- `/properties` — property list, create/edit, archive; property settings for
-  members, currency, address.
-- `/admin` — users, invitations, all properties, audit log, system config
-  status (read-only view of non-secret env flags).
-- `/settings` — profile, sessions, API tokens, password change.
-- A global command palette (⌘K) for navigation and search is included after
-  core modules exist.
+### App shell
 
-Component conventions: shadcn/ui Button, Input, Select, Dialog, Sheet,
-DropdownMenu, Table/DataTable (TanStack Table), Tabs, Card, Badge, Progress,
-Calendar/DatePicker, Form (react-hook-form + zod), Chart (Recharts), Sonner.
-No custom design system.
+- **Auth pages:** `/login`, `/signup` (only when enabled), `/invite/[token]` —
+  centered card on a quiet background, provider buttons only for env-enabled
+  OAuth providers, email/password form, no app navigation.
+- **Authenticated shell:** collapsible left sidebar plus a top bar.
+  - Sidebar top: Hearth wordmark and the **property switcher** dropdown
+    (search properties, current property, "All properties", "Manage
+    properties"). Switching preserves the current module path when it exists
+    for the target property; "All properties" goes to `/`.
+  - Primary navigation, in order: **Overview**, **Inventory**, **Projects**,
+    **Metrics**, **Datasets**, **Properties**; a separated **Admin** section
+    for app admins; **Settings** pinned at the bottom with the user menu.
+  - Top bar: breadcrumb trail (`Oak Street / Inventory / HVAC Unit`), global
+    search button (`⌘K`), quick-add menu (item, project, metric, dataset),
+    alerts bell with count, and user avatar menu.
+  - Desktop content uses a max-width container with page header: title,
+    description, primary action, overflow menu. Mobile turns the sidebar into
+    a sheet, keeps breadcrumbs compact, and converts tables to stacked rows
+    or horizontal scroll; the primary action stays visible.
+- **Permissions shape navigation:** viewers see the same pages but edit/create
+  controls are hidden or disabled; only owners/admins see member management;
+  Admin is hidden from non-admins. Server-side checks enforce the same rules.
+- **Command palette (`⌘K`):** jump to any page, switch property, run "New
+  item/project/metric", and search items by name/serial/asset tag; grouped
+  results, keyboard-first, no mouse required.
+
+### Route map
+
+| Route | Screen |
+|---|---|
+| `/` | Portfolio overview: property cards and cross-property alerts; single-property users redirect to their property dashboard. Money totals grouped by currency, never mixed. |
+| `/p/[propertySlug]` | Property overview: KPI cards, alert queue, metric charts, recent activity, quick actions. |
+| `/p/[propertySlug]/inventory` | Inventory with tabs **Items / Locations / Categories / Maintenance / Reports**. |
+| `/p/[propertySlug]/inventory/items/[itemId]` | Item detail. |
+| `/p/[propertySlug]/projects` | Project list. |
+| `/p/[propertySlug]/projects/[projectId]` | Project detail. |
+| `/p/[propertySlug]/metrics` | Metric list. |
+| `/p/[propertySlug]/metrics/[metricId]` | Metric detail. |
+| `/p/[propertySlug]/datasets` | Dataset list. |
+| `/p/[propertySlug]/datasets/[datasetId]` | Dataset grid. |
+| `/properties` | Accessible properties; create for app admins. |
+| `/properties/[propertyId]/settings` | Tabs **General / Members / Invitations** (owner or app admin). |
+| `/admin/users` | App-admin user management. |
+| `/admin/invitations` | All invitations and status. |
+| `/admin/audit` | Global and property audit log. |
+| `/admin/system` | Read-only non-secret env/config status. |
+| `/settings` | Tabs **Profile / Sessions / Token keys**. |
+
+### Page presentation
+
+- **Overview:** KPI cards for inventory count and value (per currency), active
+  projects, overdue tasks, maintenance due/overdue, warranties/expiries
+  approaching, low stock, and open loans. Below: alert queue grouped by
+  severity with links to the record; metric sparkline/chart cards; recent
+  audit activity. Empty states nudge "Add your first item/property".
+- **Inventory list:** toolbar with search, view toggle (table/gallery/by
+  location), filters (location subtree, category, status, condition, tag,
+  warranty/expiry window, maintenance due, value range, has attachments),
+  sort, column visibility, saved filters, export/import, and New item. Table
+  columns: thumbnail + item name, category, location breadcrumb, quantity,
+  condition, status, current value, warranty/expiry badge, maintenance next
+  due, attachment icon. Row menu for quick actions; selection reveals a bulk
+  action bar (move, tag, categorize, archive, export). Gallery cards show
+  primary photo, name, location, badges. By-location view pairs a location
+  tree with counts and the filtered item list.
+- **Item detail:** header with primary photo, name, asset tag, status and
+  condition badges, and actions (Edit, QR label, Loan, Add maintenance,
+  Archive). Tabs: **Overview** (grouped definition lists: identity,
+  identifiers, location/containment, money, warranty, stock, custom fields —
+  long notes in a read view), **Photos & files** (gallery + file list,
+  captions, set primary, preview, download, delete), **Maintenance** (plans
+  grouped overdue/upcoming/active with next-due badges, completion log,
+  "Log completion"), **Loans** (open/history), **Related items** (container
+  and typed links), **History** (audit timeline). Copy buttons for serial,
+  SKU, asset tag.
+- **Inventory maintenance tab:** summary cards for overdue, due soon, active
+  plans; table grouped by due state with item, plan, interval, last
+  performed, next due, provider, estimated cost, status; completion dialog
+  updates the plan and writes a log.
+- **Inventory reports tab:** report builder (location, category, status,
+  attachment/receipt completeness) with totals cards, a preview table, and
+  Print/PDF plus CSV/JSON export; print layout is a clean A4-style document
+  with property header, date, item rows, thumbnails, identifiers, and values.
+- **Projects:** list/table and card views with status/priority badges, budget
+  vs actual progress bars, target dates, and filters. Project detail: header
+  with status, priority, and summary cards (budget, actual, remaining,
+  percent used), then tabs **Overview / Tasks / Expenses / Files / History**.
+  Tasks offer board (Todo, In Progress, Blocked, Done) and list views with
+  assignee avatars, due-date badges, and estimated cost; expenses table shows
+  date, description, category, amount, receipt attachment; budget bar changes
+  color when over 80% and over budget.
+- **Metrics:** list of metric cards with latest value, unit, target delta,
+  last reading date, and a small sparkline. Metric detail: latest value and
+  target cards, range selector (30/90/365 days/all), chart using the metric's
+  aggregation, "show data table" alternative, readings table with inline add
+  and edit, and import/export.
+- **Datasets:** list with row/column counts and last updated. Dataset detail:
+  typed data grid (TanStack Table) with inline cell editing, add-row row,
+  sort, filter, pagination, row detail/edit sheet, column editor (label,
+  type, required, options), validation error cells highlighted, empty state
+  with "Add row" and CSV import.
+- **Properties:** accessible property cards/table with kind, address,
+  currency, member count, item count, and key alerts; app admin can create a
+  property. Property settings tabs: General (name, slug, kind, address,
+  timezone, currency, notes), Members (role table, invite by email + role,
+  pending invitations, remove/change role), Invitations (status, expiry,
+  revoke, copy link). Archive is in a danger zone with confirmation.
+- **Admin:** users table (name, email, role, status, last seen, actions:
+  create, edit role, ban, reset password, revoke sessions); invitations
+  table; audit table with filters (actor, entity, action, date) and a diff
+  drawer; system page lists configured providers and non-secret flags.
+- **Settings:** profile form, password change, sessions table with device,
+  last active, revoke; token keys table with name, prefix, scopes, property,
+  last used, expiry, status, and a create dialog that displays the plaintext
+  key once with copy and a warning; revoke action.
+
+### Presentation rules
+
+- **Formatting:** money is right-aligned and formatted with the property
+  currency via `Intl.NumberFormat`; dates use locale formatting; relative
+  times only for recent activity; quantities are right-aligned. Raw values
+  remain visible in detail views.
+- **Badges:** semantic shadcn `Badge` variants — status, condition, priority,
+  project status, maintenance state (overdue red, due soon amber, active
+  neutral/green), warranty/expiry (expired red, approaching amber). Text
+  label always accompanies color.
+- **Tables:** server-side pagination/sort/filter, sticky header, row
+  selection, column visibility, empty state, loading skeleton rows, error
+  state with retry, and a row action menu. No client-side loading of
+  unbounded lists.
+- **Forms:** dialogs/sheets for create/edit, `react-hook-form` + zod with
+  inline field errors, unsaved-changes guard, and destructive confirmation
+  dialogs. Toasts confirm outcomes; archive offers an undo action where safe.
+- **Attachments:** drag-and-drop upload with per-file progress, thumbnails
+  in a responsive grid, image lightbox/PDF preview dialog, kind badges
+  (photo/receipt/manual/warranty/invoice/other), caption editing, primary
+  star, and authenticated download. Oversized or disallowed files show a
+  clear inline error.
+- **Charts:** shadcn Chart (Recharts) with accessible tooltips, no data
+  smoothing beyond the selected aggregation, and a data-table fallback.
+  Empty chart states explain how to add a reading.
+- **Empty/loading/error:** every list has a purposeful empty state with a
+  primary next action; every route has a skeleton; API errors show a toast or
+  inline alert with a retry; unauthorized property routes render a 404-style
+  page rather than leaking existence.
+- **Accessibility:** semantic headings and tables, labelled controls, focus
+  rings, keyboard-operable dialogs/menus, trapped focus in modals, color
+  never the only signal, and live-region announcements for async results.
+- **Component conventions:** shadcn/ui Button, Input, Select, Dialog, Sheet,
+  DropdownMenu, Table/DataTable (TanStack Table), Tabs, Card, Badge, Progress,
+  Calendar/DatePicker, Form (react-hook-form + zod), Chart (Recharts), Sonner.
+  No custom design system.
 
 ## API design
 
@@ -569,10 +693,12 @@ Key variables:
   Postgres database; every domain includes cross-property isolation tests
   (user without membership gets 404/403; list queries don't leak).
 - **E2E (Playwright):** bootstrap admin, sign in, create a property, invite a
-  second user, CRUD item/project/metric/dataset, create a maintenance plan and
-  log a completion, upload a photo and a receipt, set a primary photo, generate
-  a QR label, print the insurance report, import dry-run and commit, export
-  round-trip, token-key auth, attachment auth, admin user management.
+  second user, navigate every primary route, verify the property switcher
+  preserves the module and role-based controls hide/show correctly, CRUD
+  item/project/metric/dataset, create a maintenance plan and log a completion,
+  upload a photo and a receipt, set a primary photo, generate a QR label,
+  print the insurance report, import dry-run and commit, export round-trip,
+  token-key auth, attachment auth, admin user management.
 - **Quality gates:** `npm run lint`, `npm run typecheck`, `npm test`,
   `npm run test:e2e`; GitHub Actions workflow runs them on push/PR.
 - **Manual acceptance before "done":** all primary flows work in Docker
@@ -587,7 +713,8 @@ Key variables:
    skeleton, CI.
 2. **Auth, users, properties** — Better Auth config + auth pages, bootstrap
    admin, app admin user management, invitations, properties CRUD, property
-   memberships and authorization helper, property switcher, API token-key
+   memberships and authorization helper, app shell (sidebar, top bar,
+   breadcrumbs, command palette, property switcher), API token-key
    creation/revocation in settings (hashed, scoped, shown once); tests.
 3. **Inventory core** — locations tree, categories, items with full metadata
    (cost/purchase date/SKU/model/manufacturer/notes/status/identifiers),
