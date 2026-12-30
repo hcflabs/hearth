@@ -32,6 +32,7 @@ import {
   type MaintenancePlanRow,
 } from "@/components/maintenance/maintenance-section";
 import { LoanSection, type LoanRow } from "@/components/inventory/loan-section";
+import { QrLabelDialog } from "@/components/inventory/qr-label-dialog";
 import {
   RelatedItems,
   type RelatedItemLinkRow,
@@ -99,6 +100,7 @@ const ACTION_LABELS: Record<string, string> = {
   "item_loan.return": "Item returned",
   "item_link.create": "Link added",
   "item_link.delete": "Link removed",
+  "item.label.generate": "QR label generated",
 };
 
 function actionLabel(action: string): string {
@@ -139,6 +141,7 @@ export function ItemDetail({
   const [notice, setNotice] = useState("");
   const [copied, setCopied] = useState("");
   const [lendOpen, setLendOpen] = useState(false);
+  const [labelOpen, setLabelOpen] = useState(false);
   const maintenanceItemOptions = useMemo(
     () => [{ id: item.id, name: item.name }],
     [item.id, item.name],
@@ -239,7 +242,10 @@ export function ItemDetail({
             type="button"
             variant="outline"
             className="h-9 gap-1.5 px-3"
-            onClick={() => setNotice("QR labels are coming in a later update.")}
+            onClick={() => {
+              setNotice("");
+              setLabelOpen(true);
+            }}
           >
             <QrCode className="size-4" aria-hidden />
             QR label
@@ -570,6 +576,13 @@ export function ItemDetail({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <QrLabelDialog
+        itemId={item.id}
+        itemName={item.name}
+        open={labelOpen}
+        onOpenChange={setLabelOpen}
+      />
     </div>
   );
 }

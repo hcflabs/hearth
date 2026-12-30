@@ -167,3 +167,28 @@
     scroll-behavior: auto !important;
     }
 }
+
+/* Print only the marked label or report area; hide app chrome. */
+@media print {
+  body * {
+    visibility: hidden !important;
+    }
+  [data-print-label],
+  [data-print-label] *,
+  [data-print-root],
+  [data-print-root] * {
+    visibility: visible !important;
+    }
+  [data-print-label] {
+    position: fixed;
+    top: 1in;
+    left: 1in;
+    width: 3in;
+    }
+  [data-print-root] {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 100%;
+    padding: 0.5in;
+    }
+}
