@@ -1,13 +1,12 @@
 import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
-import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, ne } from "drizzle-orm";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ItemDetail, type ItemDetailAuditEvent, type ItemDetailData } from "@/components/inventory/item-detail";
 import { getSessionActor } from "@/server/auth/actor";
 import { db } from "@/server/db";
 import { auditEvents } from "@/server/db/schema/audit";
-import { attachments } from "@/server/db/schema/attachments";
 import { user } from "@/server/db/schema/auth";
 import { items } from "@/server/db/schema/inventory";
 import { ForbiddenError, NotFoundError } from "@/server/http/errors";
@@ -17,7 +16,9 @@ import { listLocations } from "@/server/services/inventory/locations";
 import { listCategories } from "@/server/services/inventory/categories";
 import { listFieldDefinitions } from "@/server/services/inventory/fieldDefinitions";
 import { getItem } from "@/server/services/inventory/items";
+import { listAttachments } from "@/server/services/inventory/attachments";
 import { locationPath } from "@/lib/items";
+import type { AttachmentView } from "@/lib/attachments";
 
 export const metadata = {
   title: `Item · ${process.env.NEXT_PUBLIC_APP_NAME || "Hearth"}`,
@@ -62,7 +63,7 @@ async function Content({ params }: PageProps) {
   const role = await getEffectiveRole(actor, property.id);
   const canWrite = role === "admin" || role === "editor" || role === "owner";
 
-  const [locations, categories, definitions, parentItems, attachmentCountRows, events] =
+  const [locations, categories, definitions, parentItems, attachmentRows, events] =
     await Promise.all([
       listLocations(actor, property.id),
       listCategories(actor, property.id),
@@ -79,16 +80,11 @@ async function Content({ params }: PageProps) {
         )
         .orderBy(asc(items.name))
         .limit(200),
-      db
-        .select({ n: sql<number>`count(*)::int` })
-        .from(attachments)
-        .where(
-          and(
-            eq(attachments.propertyId, property.id),
-            eq(attachments.entityType, "item"),
-            eq(attachments.entityId, item.id),
-          ),
-        ),
+      listAttachments(actor, {
+        propertyId: property.id,
+        entityType: "item",
+        entityId: item.id,
+      }),
       db
         .select({
           id: auditEvents.id,
@@ -134,6 +130,24 @@ async function Content({ params }: PageProps) {
     createdAt: event.createdAt.toISOString(),
   }));
 
+  const attachmentViews: AttachmentView[] = attachmentRows.map((attachment) => ({
+    id: attachment.id,
+    propertyId: attachment.propertyId,
+    entityType: attachment.entityType,
+    entityId: attachment.entityId,
+    kind: attachment.kind,
+    filename: attachment.filename,
+    caption: attachment.caption,
+    mimeType: attachment.mimeType,
+    sizeBytes: attachment.sizeBytes,
+    thumbnailStorageKey: attachment.thumbnailStorageKey,
+    hasThumbnail: Boolean(attachment.thumbnailStorageKey),
+    isPrimary: attachment.isPrimary,
+    sortOrder: attachment.sortOrder,
+    uploadedBy: attachment.uploadedBy,
+    createdAt: attachment.createdAt.toISOString(),
+  }));
+
   const detailItem: ItemDetailData = {
     id: item.id,
     name: item.name,
@@ -173,7 +187,7 @@ async function Content({ params }: PageProps) {
     categoryName: categories.find((category) => category.id === item.categoryId)?.name ?? null,
     locationLabel: locationPath(locations, item.locationId),
     parentItemName,
-    attachmentCount: attachmentCountRows[0]?.n ?? 0,
+    attachmentCount: attachmentViews.length,
     createdAt: item.createdAt.toISOString(),
     updatedAt: item.updatedAt.toISOString(),
   };
@@ -197,6 +211,7 @@ async function Content({ params }: PageProps) {
       parentOptions={parentItems}
       history={history}
       canWrite={canWrite}
+      attachments={attachmentViews}
     />
   );
 }

@@ -26,6 +26,8 @@ import {
 } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ItemForm, type ItemFormDefinition, type ItemFormExisting, type ItemFormOption } from "./item-form";
+import { AttachmentGallery } from "@/components/attachments/attachment-gallery";
+import type { AttachmentView } from "@/lib/attachments";
 import {
   dateToneVariant,
   formatDate,
@@ -65,6 +67,7 @@ interface ItemDetailProps {
   parentOptions: ItemFormOption[];
   history: ItemDetailAuditEvent[];
   canWrite: boolean;
+  attachments: AttachmentView[];
 }
 
 const ACTION_LABELS: Record<string, string> = {
@@ -100,6 +103,7 @@ export function ItemDetail({
   parentOptions,
   history,
   canWrite,
+  attachments,
 }: ItemDetailProps) {
   const router = useRouter();
   const [editOpen, setEditOpen] = useState(false);
@@ -395,14 +399,12 @@ export function ItemDetail({
         </TabsContent>
 
         <TabsContent value="files">
-          <PlaceholderTab
-            title="Photos and files"
-            description={
-              item.attachmentCount > 0
-                ? `This item has ${item.attachmentCount} attached file${item.attachmentCount === 1 ? "" : "s"}. The gallery view opens in a later update.`
-                : "Photos, receipts, and manuals will live here once attachments are switched on."
-            }
-            icon={<ImageIcon className="size-5" strokeWidth={1.5} aria-hidden />}
+          <AttachmentGallery
+            propertyId={propertyId}
+            entityType="item"
+            entityId={item.id}
+            initialAttachments={attachments}
+            canWrite={canWrite}
           />
         </TabsContent>
 
