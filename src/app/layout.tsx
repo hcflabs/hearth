@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import type { ReactNode } from "react";
 import { DM_Sans, Fraunces } from "next/font/google";
 import { cn } from "@/lib/utils";
 import "./globals.css";
@@ -23,7 +24,7 @@ export const metadata: Metadata = {
     "A warm, simple home for everything your household owns, cares for, and works on.",
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html
       lang="en"
