@@ -1,7 +1,7 @@
 # Hearth — Design
 
 Date: 2026-12-30
-Status: Draft for review
+Status: Reviewed by builder-check; awaiting human sign-off
 
 ## Intent
 
@@ -136,10 +136,12 @@ and server components call the same functions so the API and UI cannot drift.
 
 `requirePropertyAccess(userId, propertyId, minRole)` resolves the caller's
 effective role: app admin > property owner > property editor > property
-viewer. No membership means not found or forbidden (never leak existence of
-another user's property). Every list query filters by accessible property IDs
-unless the caller is app admin. Attachments are served only after the same
-check on the owning entity's property.
+viewer. An app admin has implicit **read/write** access to every property;
+audit events record the admin as actor with effective role `admin`. No
+membership means not found or forbidden (never leak existence of another
+user's property). Every list query filters by accessible property IDs unless
+the caller is app admin. Attachments are served only after the same check on
+the owning entity's property.
 
 ## Data model (Postgres)
 
@@ -231,15 +233,23 @@ constraints where noted.
 ### Metrics
 
 - `metrics(id, property_id, name, description, kind, unit, category,
-  target_value numeric, is_active, created_by, updated_by, created_at,
-  updated_at, archived_at)`
+  aggregation, target_value numeric, is_active, created_by, updated_by,
+  created_at, updated_at, archived_at)`
   - `kind`: `measurement | currency | count | ratio`.
   - `unit`: free text (`kWh`, `gal`, `therm`, `USD`, `%`, `count`).
+  - `aggregation`: `sum | avg | last | max | min` — how readings collapse into
+    a chart bucket (day/week/month). Chosen per metric; defaults to `avg` for
+    measurement/count/ratio and `sum` for currency. Required in forms so a
+    cumulative meter (use `last`) is never silently summed.
   - `target_value` optional target/budget baseline for comparison.
 - `metric_readings(id, metric_id, property_id, value numeric(18,4),
   recorded_on date, notes, created_by, created_at, updated_at)`
   - Multiple readings per day allowed; list ordered by `recorded_on desc`.
   - Charts aggregate by day/week/month; no materialized aggregates in v1.
+  - For `kind = 'currency'`, `value` is stored in major units (e.g. 123.45),
+    rounded to 2 decimals on write; totals and target comparisons use the
+    same numeric value and are formatted with `Intl.NumberFormat`. Project
+    budgets/expenses remain integer `*_cents`.
 
 ### General data (datasets)
 
@@ -267,7 +277,11 @@ constraints where noted.
     owning entity.
 - `audit_events(id, property_id, actor_id, action, entity_type, entity_id,
   diff jsonb, created_at)` — who changed what, for creates/updates/deletes/
-  imports/exports and admin actions. Read-only in admin UI.
+  imports/exports and admin actions. `property_id` is nullable for global
+  events; `entity_type` includes `item | project | task | project_expense |
+  metric | dataset | dataset_row | property | user | invitation | api_token`;
+  global events (user/role/token management, property creation) have
+  `property_id = null` and appear in `/admin`. Read-only in admin UI.
 
 ## Auth and user management
 
@@ -292,6 +306,12 @@ constraints where noted.
   with name/email/password, edit role, ban/disable, trigger password reset,
   revoke sessions. Property owners invite by email + property role; if SMTP
   is not configured the UI shows the single-use invite link to copy.
+- **Invitations:** `/invite/[token]` validates the hashed single-use token. If
+  no account exists for the invited email, accepting creates the account
+  (password and/or OAuth link) regardless of `ALLOW_SIGNUP`; this is the only
+  signup path an invitee needs. Acceptance adds the `property_members` row,
+  marks the invitation accepted, and signs the user in. Expired, revoked, or
+  already-used tokens are rejected.
 - **Sessions:** httpOnly secure cookies in production; session list and
   revoke per user in `/settings`. Rate limiting enabled for auth endpoints in
   production.
@@ -309,6 +329,8 @@ constraints where noted.
   projects and budget status, overdue tasks, maintenance due/overdue, latest
   metric readings and charts, recent audit activity. Property switcher in the
   header; an "All properties" option for users with access to more than one.
+  The all-properties view groups money totals by currency (no FX conversion
+  in v1) and never sums different currencies into one figure.
 - `/inventory` — items DataTable with search, filters, sorting, bulk
   export/import; item detail with cost/purchase date/SKU/model/manufacturer/
   notes metadata, maintenance plans and completion log, attachments, custom
@@ -374,6 +396,11 @@ No custom design system.
     normalized rows; no writes. `dryRun=false` requires the same payload plus
     a preview token/hash from the dry-run and applies changes in one
     transaction.
+  - Importing a bundle into an existing property ignores the bundle's
+    `property` block by default (name/address/currency are not overwritten);
+    `?updateProperty=true` opts in. Attachment metadata is skipped in v1
+    because binaries are not in the bundle; a round-trip preserves attachment
+    rows only when the target already has matching attachments.
   - Conflict policy: rows with `external_id` update matching records when
     `onConflict=update` (default `skip`); no external id inserts. Unknown
     columns are reported, not silently dropped.
