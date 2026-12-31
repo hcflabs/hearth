@@ -1,5 +1,6 @@
 import { getActor } from "@/server/auth/actor";
-import { jsonError, jsonOk, requireActor } from "@/server/http/response";
+import { jsonOk, requireActor } from "@/server/http/response";
+import { apiHandler } from "@/server/http/api";
 import {
   archiveFieldDefinition,
   updateFieldDefinition,
@@ -11,27 +12,19 @@ interface RouteContext {
   params: Promise<{ definitionId: string }>;
 }
 
-export async function PATCH(request: Request, context: RouteContext) {
-  try {
-    const actor = await getActor(request);
-    requireActor(actor);
-    const { definitionId } = await context.params;
-    const input = parseBody(updateFieldDefinitionSchema, await readJson(request));
-    const fieldDefinition = await updateFieldDefinition(actor, definitionId, input);
-    return jsonOk({ fieldDefinition });
-  } catch (error) {
-    return jsonError(error);
-  }
-}
+export const PATCH = apiHandler(async (request: Request, context: RouteContext) => {
+  const actor = await getActor(request);
+  requireActor(actor);
+  const { definitionId } = await context.params;
+  const input = parseBody(updateFieldDefinitionSchema, await readJson(request));
+  const fieldDefinition = await updateFieldDefinition(actor, definitionId, input);
+  return jsonOk({ fieldDefinition });
+});
 
-export async function DELETE(request: Request, context: RouteContext) {
-  try {
-    const actor = await getActor(request);
-    requireActor(actor);
-    const { definitionId } = await context.params;
-    await archiveFieldDefinition(actor, definitionId);
-    return jsonOk({ ok: true });
-  } catch (error) {
-    return jsonError(error);
-  }
-}
+export const DELETE = apiHandler(async (request: Request, context: RouteContext) => {
+  const actor = await getActor(request);
+  requireActor(actor);
+  const { definitionId } = await context.params;
+  await archiveFieldDefinition(actor, definitionId);
+  return jsonOk({ ok: true });
+});

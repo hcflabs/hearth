@@ -4,6 +4,7 @@ export type AppErrorCode =
   | "FORBIDDEN"
   | "NOT_FOUND"
   | "CONFLICT"
+  | "RATE_LIMITED"
   | "INTERNAL";
 
 export class AppError extends Error {
@@ -56,3 +57,15 @@ export class ValidationError extends BadRequestError {
     this.issues = issues;
   }
 }
+
+export class RateLimitError extends AppError {
+  readonly retryAfterSeconds?: number;
+
+  constructor(message = "Too many requests. Take a breath and try again shortly.", retryAfterSeconds?: number) {
+    super(429, "RATE_LIMITED", message);
+    this.retryAfterSeconds = retryAfterSeconds;
+  }
+}
+
+/** Alias used by the HTTP layer and docs. */
+export { UnauthenticatedError as UnauthorizedError };

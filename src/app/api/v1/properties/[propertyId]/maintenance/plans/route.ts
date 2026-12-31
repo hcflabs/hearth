@@ -1,5 +1,6 @@
 import { getActor } from "@/server/auth/actor";
-import { jsonError, jsonOk, requireActor } from "@/server/http/response";
+import { jsonOk, requireActor } from "@/server/http/response";
+import { apiHandler } from "@/server/http/api";
 import { createPlan, listPlans, type PlanFilter } from "@/server/services/inventory/maintenance";
 import {
   createMaintenancePlanSchema,
@@ -17,30 +18,22 @@ function parseFilter(value: string | null): PlanFilter {
   return parsed.success ? parsed.data : "all";
 }
 
-export async function GET(request: Request, context: RouteContext) {
-  try {
-    const actor = await getActor(request);
-    requireActor(actor);
-    const { propertyId } = await context.params;
-    const url = new URL(request.url);
-    const filter = parseFilter(url.searchParams.get("filter"));
-    const itemId = url.searchParams.get("itemId") ?? undefined;
-    const plans = await listPlans(actor, propertyId, filter, itemId);
-    return jsonOk({ plans });
-  } catch (error) {
-    return jsonError(error);
-  }
-}
+export const GET = apiHandler(async (request: Request, context: RouteContext) => {
+  const actor = await getActor(request);
+  requireActor(actor);
+  const { propertyId } = await context.params;
+  const url = new URL(request.url);
+  const filter = parseFilter(url.searchParams.get("filter"));
+  const itemId = url.searchParams.get("itemId") ?? undefined;
+  const plans = await listPlans(actor, propertyId, filter, itemId);
+  return jsonOk({ plans });
+});
 
-export async function POST(request: Request, context: RouteContext) {
-  try {
-    const actor = await getActor(request);
-    requireActor(actor);
-    const { propertyId } = await context.params;
-    const input = parseBody(createMaintenancePlanSchema, await readJson(request));
-    const plan = await createPlan(actor, propertyId, input);
-    return jsonOk({ plan }, 201);
-  } catch (error) {
-    return jsonError(error);
-  }
-}
+export const POST = apiHandler(async (request: Request, context: RouteContext) => {
+  const actor = await getActor(request);
+  requireActor(actor);
+  const { propertyId } = await context.params;
+  const input = parseBody(createMaintenancePlanSchema, await readJson(request));
+  const plan = await createPlan(actor, propertyId, input);
+  return jsonOk({ plan }, 201);
+});

@@ -1,0 +1,83 @@
+import Link from "next/link";
+
+export const metadata = {
+  title: "API — Hearth",
+  description: "How to use the Hearth HTTP API safely.",
+};
+
+const endpoints: Array<{ method: string; path: string; note: string }> = [
+  { method: "GET", path: "/api/health", note: "Liveness and database check." },
+  { method: "GET", path: "/api/v1/properties", note: "List homes you can access." },
+  { method: "POST", path: "/api/v1/properties", note: "Create a home (admin)." },
+  { method: "GET", path: "/api/v1/properties/:id", note: "Read a home." },
+  { method: "GET", path: "/api/v1/properties/:id/items", note: "List inventory items." },
+  { method: "POST", path: "/api/v1/properties/:id/items", note: "Create an item (editor)." },
+  { method: "GET", path: "/api/v1/items/:id", note: "Read an item." },
+  { method: "PATCH", path: "/api/v1/items/:id", note: "Update an item (editor)." },
+  { method: "DELETE", path: "/api/v1/items/:id", note: "Archive or purge an item." },
+  { method: "GET", path: "/api/v1/properties/:id/projects", note: "List projects." },
+  { method: "GET", path: "/api/v1/properties/:id/metrics", note: "List metrics." },
+  { method: "GET", path: "/api/v1/properties/:id/datasets", note: "List datasets." },
+  { method: "GET", path: "/api/v1/export/:propertyId", note: "Download a full JSON bundle." },
+  { method: "GET", path: "/api/v1/export/:propertyId/csv/:module", note: "Download a CSV export." },
+  { method: "POST", path: "/api/v1/import/:propertyId", note: "Dry-run or commit a CSV or bundle import." },
+  { method: "GET", path: "/api/v1/tokens", note: "List your API keys." },
+  { method: "POST", path: "/api/v1/tokens", note: "Create an API key (shown once)." },
+];
+
+export default function ApiDocsPage() {
+  return (
+    <main className="mx-auto max-w-3xl px-6 py-12 font-sans">
+      <p className="text-sm uppercase tracking-[0.18em] text-muted-foreground">Hearth</p>
+      <h1 className="mt-2 font-display text-4xl text-foreground">API guide</h1>
+      <p className="mt-3 text-muted-foreground">
+        Everything in Hearth is available over a small JSON API. Send either your
+        session cookie or an API key as a bearer token.
+      </p>
+
+      <section className="mt-8 rounded-xl border border-border bg-card p-5">
+        <h2 className="font-display text-xl">Authentication</h2>
+        <pre className="mt-3 overflow-x-auto rounded-lg bg-muted p-3 text-xs">
+{`curl -H "Authorization: Bearer hsk_…" \\\n  http://localhost:3000/api/v1/properties`}
+        </pre>
+        <p className="mt-3 text-sm text-muted-foreground">
+          API keys are created in Settings → API keys. A <code>read</code> key can
+          only call GET routes; a <code>write</code> key can also change data. A key
+          scoped to one home cannot touch another.
+        </p>
+      </section>
+
+      <section className="mt-6 rounded-xl border border-border bg-card p-5">
+        <h2 className="font-display text-xl">Responses</h2>
+        <p className="mt-2 text-sm text-muted-foreground">
+          Errors always look like this, with a matching HTTP status:
+        </p>
+        <pre className="mt-3 overflow-x-auto rounded-lg bg-muted p-3 text-xs">
+{`{ "error": { "code": "forbidden", "message": "You don't have access to this property." } }`}
+        </pre>
+        <p className="mt-3 text-sm text-muted-foreground">
+          Every response carries an <code>x-request-id</code> header for support.
+        </p>
+      </section>
+
+      <section className="mt-6 rounded-xl border border-border bg-card p-5">
+        <h2 className="font-display text-xl">Endpoints</h2>
+        <ul className="mt-4 space-y-2">
+          {endpoints.map((endpoint) => (
+            <li key={`${endpoint.method} ${endpoint.path}`} className="flex flex-col gap-1 border-b border-border pb-2 last:border-0 sm:flex-row sm:items-baseline sm:gap-3">
+              <span className="w-16 shrink-0 rounded bg-accent px-2 py-0.5 text-center text-xs font-semibold text-accent-foreground">
+                {endpoint.method}
+              </span>
+              <code className="text-sm text-foreground">{endpoint.path}</code>
+              <span className="text-sm text-muted-foreground">{endpoint.note}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <p className="mt-8 text-sm text-muted-foreground">
+        Looking for the app? <Link className="underline" href="/">Go home</Link>.
+      </p>
+    </main>
+  );
+}

@@ -1,29 +1,43 @@
-import { AppError, UnauthenticatedError } from "./errors";
+import { AppError, RateLimitError, UnauthenticatedError, ValidationError } from "./errors";
 import { logger } from "@/server/logger";
 
 export function jsonOk(data: unknown, status = 200): Response {
   return Response.json(data, { status });
 }
 
+const CODE_MAP: Record<string, string> = {
+  UNAUTHENTICATED: "unauthorized",
+  FORBIDDEN: "forbidden",
+  NOT_FOUND: "not_found",
+  BAD_REQUEST: "bad_request",
+  CONFLICT: "conflict",
+  RATE_LIMITED: "rate_limited",
+  INTERNAL: "internal",
+};
+
 export function jsonError(error: unknown): Response {
   if (error instanceof AppError) {
-    return Response.json(
-      {
-        error: {
-          code: error.code,
-          message: error.message,
-          ...(typeof error === "object" && error !== null && "issues" in error
-            ? { issues: (error as { issues?: Record<string, string[]> }).issues }
-            : {}),
-        },
-      },
-      { status: error.status },
-    );
+    const code = error instanceof ValidationError
+      ? "validation_error"
+      : (CODE_MAP[error.code] ?? error.code.toLowerCase());
+    const body: Record<string, unknown> = { code, message: error.message };
+    if (error instanceof ValidationError && error.issues) {
+      body.issues = error.issues;
+      body.details = error.issues;
+    }
+    if (error instanceof RateLimitError && error.retryAfterSeconds !== undefined) {
+      body.retryAfterSeconds = error.retryAfterSeconds;
+    }
+    const response = Response.json({ error: body }, { status: error.status });
+    if (error instanceof RateLimitError && error.retryAfterSeconds !== undefined) {
+      response.headers.set("retry-after", String(error.retryAfterSeconds));
+    }
+    return response;
   }
 
   logger.error({ err: error }, "Unhandled API error");
   return Response.json(
-    { error: { code: "INTERNAL", message: "Something went wrong on our side. Try again." } },
+    { error: { code: "internal", message: "Something went wrong on our side. Try again." } },
     { status: 500 },
   );
 }

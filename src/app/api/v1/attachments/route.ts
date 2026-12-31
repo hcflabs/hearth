@@ -1,6 +1,7 @@
 import { getActor } from "@/server/auth/actor";
 import { ValidationError } from "@/server/http/errors";
-import { jsonError, jsonOk, requireActor } from "@/server/http/response";
+import { jsonOk, requireActor } from "@/server/http/response";
+import { apiHandler } from "@/server/http/api";
 import { listAttachments, saveUpload } from "@/server/services/inventory/attachments";
 import type { AttachmentEntityType, AttachmentKind } from "@/server/db/schema/attachments";
 
@@ -24,50 +25,42 @@ function formString(form: FormData, key: string): string | undefined {
   return typeof value === "string" ? value : undefined;
 }
 
-export async function GET(request: Request) {
+export const GET = apiHandler(async (request: Request) => {
+  const actor = await getActor(request);
+  requireActor(actor);
+  const url = new URL(request.url);
+  const propertyId = url.searchParams.get("propertyId") ?? "";
+  const entityType = (url.searchParams.get("entityType") ?? "") as AttachmentEntityType;
+  const entityId = url.searchParams.get("entityId") ?? "";
+  const attachments = await listAttachments(actor, { propertyId, entityType, entityId });
+  return jsonOk({ attachments });
+});
+
+export const POST = apiHandler(async (request: Request) => {
+  const actor = await getActor(request);
+  requireActor(actor);
+
+  let form: FormData;
   try {
-    const actor = await getActor(request);
-    requireActor(actor);
-    const url = new URL(request.url);
-    const propertyId = url.searchParams.get("propertyId") ?? "";
-    const entityType = (url.searchParams.get("entityType") ?? "") as AttachmentEntityType;
-    const entityId = url.searchParams.get("entityId") ?? "";
-    const attachments = await listAttachments(actor, { propertyId, entityType, entityId });
-    return jsonOk({ attachments });
-  } catch (error) {
-    return jsonError(error);
+    form = await request.formData();
+  } catch {
+    throw new ValidationError("Upload a file using the upload form.");
   }
-}
 
-export async function POST(request: Request) {
-  try {
-    const actor = await getActor(request);
-    requireActor(actor);
+  const file = requireFormFile(form.get("file"));
+  const propertyId = formString(form, "propertyId") ?? "";
+  const entityType = (formString(form, "entityType") ?? "") as AttachmentEntityType;
+  const entityId = formString(form, "entityId") ?? "";
+  const kind = (formString(form, "kind") ?? "") as AttachmentKind;
+  const caption = formString(form, "caption") ?? null;
 
-    let form: FormData;
-    try {
-      form = await request.formData();
-    } catch {
-      throw new ValidationError("Upload a file using the upload form.");
-    }
-
-    const file = requireFormFile(form.get("file"));
-    const propertyId = formString(form, "propertyId") ?? "";
-    const entityType = (formString(form, "entityType") ?? "") as AttachmentEntityType;
-    const entityId = formString(form, "entityId") ?? "";
-    const kind = (formString(form, "kind") ?? "") as AttachmentKind;
-    const caption = formString(form, "caption") ?? null;
-
-    const attachment = await saveUpload(actor, {
-      propertyId,
-      entityType,
-      entityId,
-      kind,
-      file,
-      caption,
-    });
-    return jsonOk({ attachment }, 201);
-  } catch (error) {
-    return jsonError(error);
-  }
-}
+  const attachment = await saveUpload(actor, {
+    propertyId,
+    entityType,
+    entityId,
+    kind,
+    file,
+    caption,
+  });
+  return jsonOk({ attachment }, 201);
+});
