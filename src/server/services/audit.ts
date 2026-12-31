@@ -5,6 +5,7 @@ import { properties } from "@/server/db/schema/properties";
 import { user } from "@/server/db/schema/auth";
 import type { Actor } from "@/server/auth/types";
 import { ForbiddenError } from "@/server/http/errors";
+import { requirePropertyAccess } from "./authorization";
 
 export interface AuditActor {
   userId: string;
@@ -66,18 +67,7 @@ function parseDate(value: Date | string | undefined): Date | null {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
-/**
- * Filters the audit trail for /admin/audit. App admins only. Returns the newest
- * events first with a total count for pagination.
- */
-export async function listAuditEvents(
-  actor: Actor,
-  query: AdminAuditQuery = {},
-): Promise<AdminAuditPage> {
-  if (!actor.isAdmin) {
-    throw new ForbiddenError("Only app admins can read the audit log.");
-  }
-
+async function queryAuditEvents(query: AdminAuditQuery): Promise<AdminAuditPage> {
   const conditions: SQL[] = [];
   if (query.actorId?.trim()) conditions.push(eq(auditEvents.actorId, query.actorId.trim()));
   if (query.entityType?.trim()) {
@@ -134,4 +124,32 @@ export async function listAuditEvents(
     limit,
     offset,
   };
+}
+
+/**
+ * Filters the audit trail for /admin/audit. App admins only. Returns the newest
+ * events first with a total count for pagination.
+ */
+export async function listAuditEvents(
+  actor: Actor,
+  query: AdminAuditQuery = {},
+): Promise<AdminAuditPage> {
+  if (!actor.isAdmin) {
+    throw new ForbiddenError("Only app admins can read the audit log.");
+  }
+  return queryAuditEvents(query);
+}
+
+/**
+ * Reads a single property's audit trail. Unlike listAuditEvents this does not
+ * require an app admin: callers with read access to the property may see its
+ * events, and token property binding is enforced by requirePropertyAccess.
+ */
+export async function listPropertyAuditEvents(
+  actor: Actor,
+  propertyId: string,
+  query: AdminAuditQuery = {},
+): Promise<AdminAuditPage> {
+  await requirePropertyAccess(actor, propertyId, "viewer", "read");
+  return queryAuditEvents({ ...query, propertyId });
 }
