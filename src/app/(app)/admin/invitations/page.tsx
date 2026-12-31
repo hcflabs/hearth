@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { connection } from "@/server/connection";
-import { format } from "date-fns";
+import { formatUtcDate } from "@/lib/date-format";
 import { MailPlus } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -40,11 +40,7 @@ const STATUS_VARIANTS: Record<InvitationStatus, "secondary" | "success" | "outli
 };
 
 function friendlyDate(value: Date): string {
-  try {
-    return format(value, "MMM d, y");
-  } catch {
-    return value.toISOString();
-  }
+  return formatUtcDate(value, value.toISOString());
 }
 
 function Loading() {

@@ -18,6 +18,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { AttachmentView } from "@/lib/attachments";
 import { formatDate } from "@/lib/items";
+import { formatUtcDateTime } from "@/lib/date-format";
 import {
   projectPriorityBadgeVariant,
   projectPriorityLabel,
@@ -85,16 +86,7 @@ function actionLabel(action: string): string {
 }
 
 function formatTimestamp(value: string | null | undefined): string {
-  if (!value) return "—";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "—";
-  return new Intl.DateTimeFormat(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  }).format(date);
+  return formatUtcDateTime(value);
 }
 
 export function ProjectDetail({

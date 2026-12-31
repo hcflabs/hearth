@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { format } from "date-fns";
+import { formatUtcDate } from "@/lib/date-format";
 import { MoreHorizontal, UserPlus } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -81,11 +81,7 @@ const CREATE_ROLE_ITEMS = [
 
 function friendlyDate(value: string | null): string {
   if (!value) return "Never";
-  try {
-    return format(new Date(value), "MMM d, y");
-  } catch {
-    return value;
-  }
+  return formatUtcDate(value, value);
 }
 
 export function UserTable({ users, search }: UserTableProps) {
