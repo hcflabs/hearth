@@ -1,0 +1,180 @@
+name: Hearth Image
+
+# Builds the production container image from the repository Dockerfile and
+# publishes it to GitHub Container Registry (GHCR).
+#
+# * Pull requests: build the image and run the vulnerability scan (no push).
+# * Push to the default branch (main): build, scan, and push an immutable
+#   `sha-<full git sha>` tag.
+# * Version tags (`vX.Y.Z`, `chart-hearth-vX.Y.Z`): build, scan, and push the
+#   immutable `sha-<full git sha>` tag plus the semver tag (`X.Y.Z`) and moving
+#   `X.Y` / `X` tags for stable releases. Prerelease tags only get their exact
+#   version tag.
+# * Manual dispatch: same as a branch/tag push (push can be disabled with
+#   `push_image=false` for a dry-run build).
+#
+# Token model (least privilege): `contents: read` everywhere; `packages: write`
+# is only granted to the job token so it can log in to GHCR and push. No
+# credentials are stored in the repository — login uses the ephemeral
+# `GITHUB_TOKEN` (`${{ secrets.GITHUB_TOKEN }}`).
+
+on:
+  push:
+    branches: [main]
+    tags:
+      - "v*.*.*"
+      - "chart-hearth-v*.*.*"
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      push_image:
+        description: "Push the built image to GHCR (false = build/scan only)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  IMAGE: ghcr.io/${{ github.repository_owner }}/hearth
+
+jobs:
+  build-scan-push:
+    name: build, scan and publish hearth image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Decide whether to push
+        id: publish
+        run: |
+          set -euo pipefail
+          should_push=false
+          case "${{ github.event_name }}" in
+            pull_request)
+              # Never push images from pull_request events.
+              should_push=false
+              ;;
+            workflow_dispatch)
+              should_push="${{ inputs.push_image }}"
+              ;;
+            *)
+              should_push=true
+              ;;
+          esac
+          echo "push=${should_push}" >> "$GITHUB_OUTPUT"
+
+      - name: Derive image tags
+        id: tags
+        env:
+          REF: ${{ github.ref }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          tags="${IMAGE}:sha-${SHA}"
+          has_version=false
+          stable=false
+          version=""
+
+          if [[ "${REF}" == refs/tags/* ]]; then
+            tag="${REF#refs/tags/}"
+            # Accept both plain semver tags (vX.Y.Z) and chart release tags
+            # (chart-hearth-vX.Y.Z).
+            tag="${tag#chart-hearth-}"
+            tag="${tag#v}"
+            if [[ "${tag}" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$ ]]; then
+              version="${tag}"
+              has_version=true
+              if [[ "${tag}" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+                stable=true
+                major="${BASH_REMATCH[1]}"
+                minor="${BASH_REMATCH[2]}"
+                tags+=$'\n'"${IMAGE}:${tag}"
+                tags+=$'\n'"${IMAGE}:${major}.${minor}"
+                tags+=$'\n'"${IMAGE}:${major}"
+              else
+                tags+=$'\n'"${IMAGE}:${tag}"
+              fi
+            fi
+          fi
+
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "has_version=${has_version}" >> "$GITHUB_OUTPUT"
+          echo "stable=${stable}" >> "$GITHUB_OUTPUT"
+          {
+            echo "tags<<EOF"
+            echo "${tags}"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+          echo "Tags:"
+          echo "${tags}"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to GHCR
+        if: steps.publish.outputs.push == 'true'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push image
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: Dockerfile
+          platforms: linux/amd64
+          push: ${{ steps.publish.outputs.push == 'true' }}
+          load: true
+          tags: ${{ steps.tags.outputs.tags }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ steps.tags.outputs.version || github.sha }}
+            org.opencontainers.image.ref.name=${{ github.ref_name }}
+          provenance: false
+          sbom: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Scan image with Trivy (fail on HIGH/CRITICAL)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ env.IMAGE }}:sha-${{ github.sha }}
+          format: table
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+          ignore-unfixed: false
+          version: v0.77.0
+          cache: "true"
+
+      - name: Publish summary
+        if: steps.publish.outputs.push == 'true'
+        env:
+          TAGS: ${{ steps.tags.outputs.tags }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          {
+            echo "### Published hearth image"
+            echo
+            echo '```'
+            echo "${TAGS}"
+            echo '```'
+            echo
+            echo "Digest: \`${DIGEST}\`"
+            echo
+            echo "Pull: \`docker pull ${IMAGE}@${DIGEST}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
