@@ -1,0 +1,193 @@
+# Production values overlay for Hearth.
+#
+# Usage:
+#   helm upgrade --install hearth charts/hearth -f charts/hearth/values-prod.yaml --namespace hearth
+#
+# No plaintext secrets belong in this file. Runtime secrets (DATABASE_URL,
+# BETTER_AUTH_SECRET, INITIAL_ADMIN_*, OAuth/SMTP credentials) are read from
+# the pre-existing Secret referenced via envFrom below.
+
+image:
+  repository: ghcr.io/hcflabs/hearth
+  # Immutable semver tag. Never use "latest" in production; replace with a
+  # digest (image.digest: sha256:...) for content-addressed pinning.
+  tag: "0.1.0"
+  pullPolicy: IfNotPresent
+
+# Minimum desired replicas for non-HPA use. With HPA enabled the Deployment
+# omits this field and hpa.minReplicas (>= 2) governs the floor.
+replicaCount: 3
+
+terminationGracePeriodSeconds: 60
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  runAsGroup: 1000
+  fsGroup: 1000
+  fsGroupChangePolicy: OnRootMismatch
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  runAsNonRoot: true
+  runAsUser: 1000
+  runAsGroup: 1000
+  capabilities:
+    drop:
+      - ALL
+
+serviceAccount:
+  create: true
+  automountServiceAccountToken: false
+
+resources:
+  requests:
+    cpu: 250m
+    memory: 512Mi
+  limits:
+    cpu: "1"
+    memory: 1Gi
+
+# Uploads must be writable with readOnlyRootFilesystem enabled; back them with
+# a PersistentVolumeClaim. Set persistence.existingClaim to bind a pre-created
+# claim (e.g. managed by a CSI driver or GitOps).
+persistence:
+  enabled: true
+  name: uploads
+  existingClaim: ""
+  storageClassName: ""
+  accessModes:
+    - ReadWriteOnce
+  size: 20Gi
+  mountPath: /data/uploads
+
+envFrom:
+  - secretRef:
+      name: hearth-secrets
+
+config:
+  NODE_ENV: production
+  NEXT_PUBLIC_APP_NAME: Hearth
+  PORT: "3000"
+  # Replace with the real public hostname for the target environment.
+  APP_URL: https://hearth.example.com
+  BETTER_AUTH_URL: https://hearth.example.com
+  ALLOW_SIGNUP: "false"
+  DEFAULT_CURRENCY: USD
+  UPLOAD_DIR: /data/uploads
+  MAX_UPLOAD_MB: "25"
+  IMPORT_MAX_ROWS: "10000"
+  MAINTENANCE_UPCOMING_DAYS: "30"
+  WARRANTY_ALERT_DAYS: "90"
+  EXPIRY_ALERT_DAYS: "30"
+
+# Spread replicas across nodes. A labelSelector is injected automatically from
+# the chart's selector labels.
+topologySpreadConstraints:
+  - maxSkew: 1
+    topologyKey: kubernetes.io/hostname
+    whenUnsatisfiable: ScheduleAnyway
+
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 2
+  maxUnavailable: null
+
+networkPolicy:
+  enabled: true
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    # Allow ingress controller traffic to the application port only.
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx
+      ports:
+        - protocol: TCP
+          port: 3000
+    # Allow Prometheus metrics scraping if a monitoring namespace exists.
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+      ports:
+        - protocol: TCP
+          port: 3000
+  egress:
+    # DNS resolution.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    # PostgreSQL.
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: postgres
+      ports:
+        - protocol: TCP
+          port: 5432
+    # Outbound HTTPS for OAuth providers and SMTP submission.
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 169.254.169.254/32
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+      ports:
+        - protocol: TCP
+          port: 443
+        - protocol: TCP
+          port: 587
+        - protocol: TCP
+          port: 465
+
+ingress:
+  enabled: true
+  className: nginx
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+  hosts:
+    - host: hearth.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  tls:
+    - secretName: hearth-tls
+      hosts:
+        - hearth.example.com
+
+hpa:
+  enabled: true
+  minReplicas: 3
+  maxReplicas: 10
+  targetCPUUtilizationPercentage: 70
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 60
+      policies:
+        - type: Percent
+          value: 100
+          periodSeconds: 60
+        - type: Pods
+          value: 2
+          periodSeconds: 60
+      selectPolicy: Max
+    scaleDown:
+      stabilizationWindowSeconds: 300
+      policies:
+        - type: Percent
+          value: 25
+          periodSeconds: 120

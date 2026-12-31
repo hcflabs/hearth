@@ -11,14 +11,20 @@ component: web
 
 image:
   repository: ghcr.io/hcflabs/hearth
-  # Defaults to .Chart.AppVersion when empty.
+  # Defaults to .Chart.AppVersion when empty. Must not be "latest".
   tag: ""
+  # Optional immutable digest (sha256:...). When set it overrides tag and
+  # pins the image content. Prefer digests in production.
+  digest: ""
   pullPolicy: IfNotPresent
 
 # Optional registries pull secrets.
 imagePullSecrets: []
 
 replicaCount: 1
+
+# Grace period for pod termination during rollouts and scale-down.
+terminationGracePeriodSeconds: 30
 
 serviceAccount:
   # Create a dedicated ServiceAccount.
@@ -123,9 +129,42 @@ config:
   WARRANTY_ALERT_DAYS: "90"
   EXPIRY_ALERT_DAYS: "30"
 
+# Persistent storage for uploaded attachments. When enabled, a PVC is
+# provisioned (unless existingClaim is set) and mounted at persistence.mountPath.
+persistence:
+  enabled: false
+  name: uploads
+  existingClaim: ""
+  storageClassName: ""
+  accessModes:
+    - ReadWriteOnce
+  size: 10Gi
+  mountPath: /data/uploads
+  annotations: {}
+
+# Extra volumes and volume mounts for the Pod.
+extraVolumes: []
+extraVolumeMounts: []
+
 nodeSelector: {}
 tolerations: []
 affinity: {}
+# Topology spread constraints. Constraints without a labelSelector get the
+# chart's selector labels injected automatically.
+topologySpreadConstraints: []
+
+podDisruptionBudget:
+  enabled: false
+  minAvailable: 1
+  maxUnavailable: null
+
+networkPolicy:
+  enabled: false
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress: []
+  egress: []
 
 ingress:
   enabled: false
