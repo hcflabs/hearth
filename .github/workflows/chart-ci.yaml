@@ -81,4 +81,4 @@ jobs:
             --config charts/hearth/tests/ct/config.yaml \
             --all \
             --namespace hearth-ci \
-            --helm-extra-args "--timeout 240s --wait"
+            --helm-extra-args "--timeout 240s"

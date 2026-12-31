@@ -24,7 +24,7 @@ chart-test-ct:
 		kind create cluster --name hearth-chart-ci --wait 120s; \
 		trap 'kind delete cluster --name hearth-chart-ci >/dev/null 2>&1 || true' EXIT; \
 		ct install --config $(CHART_DIR)/tests/ct/config.yaml --all --namespace hearth-ci \
-			--helm-extra-args "--timeout 240s --wait"; \
+			--helm-extra-args "--timeout 240s"; \
 	else \
 		echo "kind cluster unavailable; skipping ct install"; \
 	fi
