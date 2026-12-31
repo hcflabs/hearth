@@ -19,7 +19,12 @@ import {
   visibleNav,
 } from "@/components/nav";
 import { NAV_ICONS } from "@/components/nav-icons";
-import type { PropertyOption } from "@/components/property-switcher";
+import {
+  GLOBAL_VIEW_PATH,
+  isGlobalViewPath,
+  propertyFilterHref,
+  type PropertyOption,
+} from "@/lib/property-filter";
 
 interface CommandPaletteProps {
   open: boolean;
@@ -75,7 +80,10 @@ export function CommandPalette({
         <CommandSeparator />
 
         <CommandGroup heading="Properties">
-          <CommandItem value="All properties" onSelect={() => run("/")}>
+          <CommandItem
+            value="All properties"
+            onSelect={() => run(GLOBAL_VIEW_PATH)}
+          >
             <Home className="size-4 text-muted-foreground" />
             All properties
           </CommandItem>
@@ -83,7 +91,13 @@ export function CommandPalette({
             <CommandItem
               key={property.id}
               value={`${property.name} ${property.slug}`}
-              onSelect={() => run(switchPropertyPath(pathname, property.slug))}
+              onSelect={() =>
+                run(
+                  isGlobalViewPath(pathname)
+                    ? propertyFilterHref(property.id)
+                    : switchPropertyPath(pathname, property.slug),
+                )
+              }
             >
               <Home className="size-4 text-muted-foreground" />
               {property.name}
