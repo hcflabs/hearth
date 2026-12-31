@@ -80,7 +80,15 @@ jobs:
           SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
-          tags="${IMAGE}:sha-${SHA}"
+          sha_tag="${IMAGE}:sha-${SHA}"
+          release_tags=""
+          add_tag() {
+            if [ -z "${release_tags}" ]; then
+              release_tags="$1"
+            else
+              release_tags+=$'\n'"$1"
+            fi
+          }
           has_version=false
           stable=false
           version=""
@@ -98,11 +106,11 @@ jobs:
                 stable=true
                 major="${BASH_REMATCH[1]}"
                 minor="${BASH_REMATCH[2]}"
-                tags+=$'\n'"${IMAGE}:${tag}"
-                tags+=$'\n'"${IMAGE}:${major}.${minor}"
-                tags+=$'\n'"${IMAGE}:${major}"
+                add_tag "${IMAGE}:${tag}"
+                add_tag "${IMAGE}:${major}.${minor}"
+                add_tag "${IMAGE}:${major}"
               else
-                tags+=$'\n'"${IMAGE}:${tag}"
+                add_tag "${IMAGE}:${tag}"
               fi
             fi
           fi
@@ -110,13 +118,21 @@ jobs:
           echo "version=${version}" >> "$GITHUB_OUTPUT"
           echo "has_version=${has_version}" >> "$GITHUB_OUTPUT"
           echo "stable=${stable}" >> "$GITHUB_OUTPUT"
-          {
-            echo "tags<<EOF"
-            echo "${tags}"
-            echo "EOF"
-          } >> "$GITHUB_OUTPUT"
-          echo "Tags:"
-          echo "${tags}"
+          echo "sha_tag=${sha_tag}" >> "$GITHUB_OUTPUT"
+          if [ -n "${release_tags}" ]; then
+            {
+              echo "release_tags<<EOF"
+              echo "${release_tags}"
+              echo "EOF"
+            } >> "$GITHUB_OUTPUT"
+          else
+            echo "release_tags=" >> "$GITHUB_OUTPUT"
+          fi
+          echo "SHA tag: ${sha_tag}"
+          if [ -n "${release_tags}" ]; then
+            echo "Release tags:"
+            echo "${release_tags}"
+          fi
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -138,7 +154,7 @@ jobs:
           platforms: linux/amd64
           push: ${{ steps.publish.outputs.push == 'true' }}
           load: true
-          tags: ${{ steps.tags.outputs.tags }}
+          tags: ${{ steps.tags.outputs.sha_tag }}
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
@@ -164,10 +180,28 @@ jobs:
           # directly); scan OS packages and the app's own dependency tree.
           skip-dirs: "usr/local/lib/node_modules/npm"
 
+      - name: Tag release versions on GHCR
+        if: steps.publish.outputs.push == 'true' && steps.tags.outputs.release_tags != ''
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+          RELEASE_TAGS: ${{ steps.tags.outputs.release_tags }}
+        run: |
+          set -euo pipefail
+          if [ -z "${DIGEST}" ]; then
+            echo "::error::build did not produce an image digest"
+            exit 1
+          fi
+          while IFS= read -r tag; do
+            [ -n "${tag}" ] || continue
+            echo "Tagging ${IMAGE}@${DIGEST} as ${tag}"
+            docker buildx imagetools create --tag "${tag}" "${IMAGE}@${DIGEST}"
+          done <<< "${RELEASE_TAGS}"
+
       - name: Publish summary
         if: steps.publish.outputs.push == 'true'
         env:
-          TAGS: ${{ steps.tags.outputs.tags }}
+          SHA_TAG: ${{ steps.tags.outputs.sha_tag }}
+          RELEASE_TAGS: ${{ steps.tags.outputs.release_tags }}
           DIGEST: ${{ steps.build.outputs.digest }}
         run: |
           set -euo pipefail
@@ -175,7 +209,10 @@ jobs:
             echo "### Published hearth image"
             echo
             echo '```'
-            echo "${TAGS}"
+            echo "${SHA_TAG}"
+            if [ -n "${RELEASE_TAGS}" ]; then
+              echo "${RELEASE_TAGS}"
+            fi
             echo '```'
             echo
             echo "Digest: \`${DIGEST}\`"
