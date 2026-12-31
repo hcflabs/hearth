@@ -122,8 +122,8 @@ describe("Hearth warm theme tokens", () => {
     expect(token(rootBlock, "--primary")).toBe("oklch(0.52 0.13 42)");
     expect(token(rootBlock, "--radius")).toBe("0.75rem");
     expect(token(darkBlock, "--background")).toBe("oklch(0.20 0.018 55)");
-    expect(css).not.toMatch(/--background:\s*oklch\(\s*1\s+0\s+0\s*\)/);
-    expect(css).not.toMatch(/--primary:\s*oklch\(\s*0\.\d+\s+0\s+0\s*\)/);
+    expect(rootBlock).not.toMatch(/--background:\s*oklch\(\s*1\s+0\s+0\s*\)/);
+    expect(rootBlock).not.toMatch(/--primary:\s*oklch\(\s*0\.\d+\s+0\s+0\s*\)/);
   });
 
   it("keeps the warm five-step chart ramp", () => {

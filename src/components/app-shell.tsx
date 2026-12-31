@@ -8,6 +8,7 @@ import {
   Flame,
   LogOut,
   Menu,
+  Palette,
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
@@ -20,6 +21,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
@@ -239,26 +241,37 @@ function UserMenu({
         side={compact ? "bottom" : "top"}
         className="w-56"
       >
-        <DropdownMenuLabel className="px-2 py-1.5">
-          <span className="block text-sm font-medium text-foreground">{actor.name}</span>
-          <span className="block truncate text-xs font-normal text-muted-foreground">
-            {actor.email}
-          </span>
-        </DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem
-          onClick={() => {
-            onNavigate();
-            router.push("/settings");
-          }}
-        >
-          <UserRound className="size-4" />
-          Profile and settings
-        </DropdownMenuItem>
-        <DropdownMenuItem onClick={signOut} disabled={signingOut}>
-          <LogOut className="size-4" />
-          {signingOut ? "Signing out..." : "Sign out"}
-        </DropdownMenuItem>
+        <DropdownMenuGroup>
+          <DropdownMenuLabel className="px-2 py-1.5">
+            <span className="block text-sm font-medium text-foreground">{actor.name}</span>
+            <span className="block truncate text-xs font-normal text-muted-foreground">
+              {actor.email}
+            </span>
+          </DropdownMenuLabel>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            onClick={() => {
+              onNavigate();
+              router.push("/settings");
+            }}
+          >
+            <UserRound className="size-4" />
+            Profile and settings
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            onClick={() => {
+              onNavigate();
+              router.push("/settings?tab=appearance");
+            }}
+          >
+            <Palette className="size-4" />
+            Appearance
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={signOut} disabled={signingOut}>
+            <LogOut className="size-4" />
+            {signingOut ? "Signing out..." : "Sign out"}
+          </DropdownMenuItem>
+        </DropdownMenuGroup>
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -492,20 +505,22 @@ export function AppShell({ actor, properties, children }: AppShellProps) {
                 <span className="hidden sm:inline">Add</span>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-44">
-                <DropdownMenuLabel className="px-2 py-1.5 text-xs text-muted-foreground">
-                  Add to this property
-                </DropdownMenuLabel>
-                {quickAddItems.map((item) => (
-                  <DropdownMenuItem
-                    key={item.href}
-                    onClick={() => {
-                      router.push(item.href);
-                      router.refresh();
-                    }}
-                  >
-                    {item.label}
-                  </DropdownMenuItem>
-                ))}
+                <DropdownMenuGroup>
+                  <DropdownMenuLabel className="px-2 py-1.5 text-xs text-muted-foreground">
+                    Add to this property
+                  </DropdownMenuLabel>
+                  {quickAddItems.map((item) => (
+                    <DropdownMenuItem
+                      key={item.href}
+                      onClick={() => {
+                        router.push(item.href);
+                        router.refresh();
+                      }}
+                    >
+                      {item.label}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuGroup>
               </DropdownMenuContent>
             </DropdownMenu>
 
