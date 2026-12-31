@@ -10,16 +10,20 @@ We use an in-repository Node script instead of `semantic-release`,
 
 1. When commits reach `main` (a merged PR), the release job computes the next
    semver from Conventional Commits since the last `chart-hearth-vX.Y.Z` tag,
-   rewrites `charts/hearth/Chart.yaml` (`version` and `appVersion`), and
-   commits the bump back to `main` with
-   `chore(release): chart-hearth-vX.Y.Z`. The bump is prepared but
-   **not** tagged yet.
+   rewrites `charts/hearth/Chart.yaml` (`version` and `appVersion`), pushes the
+   bump to the long-lived `chart-release/bump` branch, opens or updates the
+   bump pull request titled `chore(release): chart-hearth-vX.Y.Z`, and enables
+   auto-merge so the PR squash-merges only after the required checks pass. The
+   bump is prepared but **not** tagged yet.
 2. A maintainer approves the production release by dispatching the workflow
    on `main` with `dry_run=false`:
    ```bash
    gh workflow run release.yaml --ref main -f dry_run=false
    ```
-   The release job then creates the annotated tag `chart-hearth-vX.Y.Z` and the
+   If the bump PR is still open, the release job waits for its required checks
+   and auto-merge (up to 30 minutes) and then checks out the merged `main`
+   before tagging. The release job then creates the annotated tag
+   `chart-hearth-vX.Y.Z` and the
    GitHub Release titled `hearth vX.Y.Z (production)`, marked **latest**,
    containing generated release notes grouped into Breaking Changes /
    Features / Bug Fixes / Other Changes. The packaged `hearth-X.Y.Z.tgz` and
@@ -38,24 +42,26 @@ We use an in-repository Node script instead of `semantic-release`,
    the packaged chart assets, and an already-published identical chart version
    is skipped without error.
 
-Why this approach instead of a release PR: Hearth is a private repository on
-the GitHub Team plan, where the GitHub API rejects environment protection
-rules (`required_reviewers`, `wait_timer`) with HTTP 422 ("ensure the billing
-plan supports the required reviewers protection rule"); those rules on private
-repositories require GitHub Enterprise (or a public repository). The GitHub
-organization also disallows Actions from creating pull requests with
-`GITHUB_TOKEN`. The explicit approval dispatch therefore provides the human
-production gate on this plan, while the `production` GitHub Environment is
-still configured and referenced by the release job (main-only deployment
-branch policy) so adding required reviewers later needs no workflow change.
+Branch-protection compatibility: `main` requires the `quality`,
+`chart lint + template + kubeconform` and `chart-ci` checks. A bump commit
+pushed directly to `main` with `GITHUB_TOKEN` has no checks yet and is rejected
+(`GH006: Protected branch update failed ... required status checks are
+expected`), and a PR opened with `GITHUB_TOKEN` does not trigger the check
+workflows. The bump therefore goes to the long-lived `chart-release/bump`
+branch and through a PR created with the `CHART_RELEASE_TOKEN` secret; the PR
+auto-merges only after the required checks pass, so the bump commit is gated by
+the same checks as every other change to `main` and branch protection is not
+weakened. The bump step is idempotent if extra runs occur, so the bump commit
+avoids any skip-CI marker: a skip-CI token quoted in a squash-merged PR body
+would suppress the push-to-main release run for that merge. The script imports
+only Node built-ins and needs no `npm install` in the release job, so there is
+no third-party release action to pin or trust beyond `actions/checkout` and
+`azure/setup-helm`.
 
-Pushes made with `GITHUB_TOKEN` do not create workflow runs, and the bump
-step is idempotent if a run does occur, so the bump commit deliberately avoids
-any skip-CI marker: a skip-CI token quoted in a squash-merged PR body would
-suppress the push-to-main release run for that merge. The script
-imports only Node built-ins and needs no `npm install` in the release job, so
-there is no third-party release action to pin or trust beyond
-`actions/checkout` and `azure/setup-helm`.
+The explicit `dry_run=false` approval dispatch remains the human production
+gate, and the `production` GitHub Environment (main-only deployment branch
+policy) is referenced by the release and publish jobs so required reviewers can
+be added without workflow changes.
 
 Version rules (Conventional Commits):
 
@@ -90,7 +96,8 @@ fails loudly.
   -> `helm repo add` / `helm search repo` / `helm pull` / `helm template`).
   Nothing is published.
 - `push` to `main` -> **validate**, then **release**: prepare the `Chart.yaml`
-  bump commit and report that production approval is required.
+  bump on `chart-release/bump`, open or update the bump PR, enable auto-merge
+  once required checks pass, and report that production approval is required.
 - `workflow_dispatch` -> defaults to `dry_run=true`, which runs **validate**
   including the version preview on the selected branch/tag and skips
   **release** and **publish**. With `dry_run=false` on `main`, **release**
@@ -156,9 +163,11 @@ gh api --method PUT repos/hcflabs/hearth/branches/main/protection --input - <<'J
 JSON
 ```
 
-Direct pushes used by the release bump (`chore(release): ...`) still work
-because no "require pull request" rule is enabled; required status checks
-apply to PR merges.
+Required status checks therefore apply to the bump commit too: the release
+workflow never pushes directly to `main`, it squash-merges the
+`chart-release/bump` PR after all three checks pass. See
+[`CHART_RELEASE_TOKEN`](#chart_release_token) for the automation token that
+opens the bump PR so its check workflows run.
 
 ## Production environment and approval gate
 
@@ -257,15 +266,40 @@ container packages under `ghcr.io/hcflabs/charts/*` and OCI needs no
 | --- | --- |
 | workflow default | `contents: read` |
 | `validate` job | `contents: read` |
-| `release` job | `contents: write` (push bump commit, package chart, create tag and GitHub Release with chart assets) |
+| `release` job | `contents: write` (tag and GitHub Release with packaged chart assets), plus `CHART_RELEASE_TOKEN` for the bump branch push, bump PR, and auto-merge |
 | `publish` job | `contents: read` (verify/download release assets), `packages: write` (GHCR OCI push) |
 
-All authentication uses the ephemeral `GITHUB_TOKEN` (`secrets.GITHUB_TOKEN`);
-no personal access tokens or repository secrets are required. No job requests
-`actions: write`, `pull-requests: write`, or `id-token: write`.
+### CHART_RELEASE_TOKEN
 
-Third-party actions are pinned to full commit SHAs with the release tag in a
-trailing comment:
+Repository secrets do not require personal tokens for every job, but one
+automation token is required for the bump PR: events created with the ephemeral
+`GITHUB_TOKEN` do not trigger other workflow runs (so a `GITHUB_TOKEN`-created
+PR would never get its required checks), and `GITHUB_TOKEN` cannot push a new
+commit to protected `main` because that commit has no status checks yet.
+
+Configure a repository secret named `CHART_RELEASE_TOKEN` containing a token
+with contents and pull requests write access:
+
+- a classic PAT with `repo` scope (and `workflow` if it will push workflow
+  changes), or
+- a fine-grained PAT scoped to `hcflabs/hearth` with **Contents: read/write**
+  and **Pull requests: read/write**, or
+- a GitHub App installation token with the same permissions (rotate via the
+  App's token endpoint).
+
+```bash
+# Reuse the authenticated gh CLI token (classic PAT) as the release secret
+gh auth token | gh secret set CHART_RELEASE_TOKEN --repo hcflabs/hearth
+```
+
+The release job uses this token only for: checking out `main`, pushing the
+bump branch and the release tag, opening/updating the bump PR, enabling
+auto-merge, and waiting for the bump PR. `GH_TOKEN` for GitHub Release API
+calls remains the ephemeral `GITHUB_TOKEN`. Because the tag push now uses the
+automation token, tag-triggered workflows such as Hearth Image (`v*` and
+`chart-hearth-v*` tags) run as configured.
+
+`actions/checkout` and `azure/setup-helm` remain pinned to full commit SHAs:
 
 - `actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1` (v7.0.1)
 - `azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e` (v5.1.0)

@@ -6,25 +6,31 @@ name: Chart Release
 #   print a dry-run preview of the next chart version. Nothing is published.
 # * Push to the default branch: derive the next semver from Conventional
 #   Commits since the newest chart-hearth-vX.Y.Z tag, rewrite Chart.yaml
-#   (version + appVersion), and commit the bump back to main.
+#   (version + appVersion), push the bump to the `chart-release/bump` branch,
+#   open (or update) the release pull request, and enable auto-merge so the PR
+#   squash-merges once the required checks pass. Pushing the bump directly to
+#   protected main is not possible with GITHUB_TOKEN (the new commit has no
+#   checks yet), and GITHUB_TOKEN-created PRs do not trigger the check
+#   workflows, so this step authenticates with the CHART_RELEASE_TOKEN secret.
 #   The bump is prepared but not tagged yet.
 # * Production approval: a maintainer approves the prepared release by
-#   dispatching this workflow on main with dry_run=false. The release job then
-#   tags chart-hearth-vX.Y.Z and creates the GitHub Release marked as latest
-#   (production). Because this private Team-plan repository cannot enable
-#   environment required-reviewer rules (GitHub API returns HTTP 422), the
-#   explicit approval dispatch is the mandatory human gate; the release job
-#   also targets the `production` GitHub Environment (main-only branch policy)
-#   so required reviewers can be added later without workflow changes.
+#   dispatching this workflow on main with dry_run=false. If the bump PR is
+#   still open, the release job waits for its required checks and auto-merge
+#   before tagging. The release job then tags chart-hearth-vX.Y.Z and creates
+#   the GitHub Release marked as latest (production). The explicit approval
+#   dispatch is the mandatory human gate; the release job also targets the
+#   `production` GitHub Environment (main-only branch policy).
 # * Dry run: workflow_dispatch defaults to dry_run=true, which runs only the
 #   read-only validation and version preview on the chosen branch/tag.
 #
 # Token model (least privilege): read-only by default; the release job writes
-# contents (bump commit, tag, GitHub Release including the packaged chart asset
-# created atomically with the release, since GitHub releases are immutable); the
-# publish job needs `packages: write` for the GHCR OCI push and `contents: read`
-# to verify/download the release assets, and is bound to the same approved
-# `production` environment and release tag.
+# contents with GITHUB_TOKEN for the tag and GitHub Release (including the
+# packaged chart asset created atomically with the release, since GitHub
+# releases are immutable) and uses the CHART_RELEASE_TOKEN secret (repository
+# contents + pull requests write) only to push the bump branch, open/update the
+# bump PR, and enable auto-merge. The publish job needs `packages: write` for
+# the GHCR OCI push and `contents: read` to verify/download the release assets,
+# and is bound to the same approved `production` environment and release tag.
 #
 # See docs/release-automation.md for the full policy.
 
@@ -128,6 +134,7 @@ jobs:
           ref: main
           fetch-depth: 0
           persist-credentials: true
+          token: ${{ secrets.CHART_RELEASE_TOKEN }}
 
       - name: Configure git identity
         run: |
@@ -145,19 +152,87 @@ jobs:
         id: version
         run: node scripts/chart-release.mjs --write --notes-file release-notes.md
 
-      # No skip-CI marker in the bump commit: pushes made with GITHUB_TOKEN do
-      # not trigger workflow runs, and the bump is idempotent if a run does
-      # happen. A skip-CI token quoted in a merged PR body would otherwise
-      # suppress the push-to-main release run for that merge.
-      - name: Commit Chart.yaml bump to main
+      # Protected main requires `quality`, `chart lint + template + kubeconform`
+      # and `chart-ci` before a commit can land. A bump commit pushed with
+      # GITHUB_TOKEN has no checks yet, so it is rejected with GH006; and a PR
+      # opened with GITHUB_TOKEN does not trigger the check workflows. The bump
+      # therefore goes to a dedicated branch pushed with CHART_RELEASE_TOKEN and
+      # squash-merges through a PR only after the required checks pass.
+      - name: Open or update Chart.yaml bump PR
+        id: bump
         if: steps.version.outputs.release == 'true' && steps.version.outputs.already_bumped != 'true'
         env:
+          GH_TOKEN: ${{ secrets.CHART_RELEASE_TOKEN }}
           TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
+          BRANCH: chart-release/bump
         run: |
           set -euo pipefail
+          if [ -z "${GH_TOKEN:-}" ]; then
+            echo "::error::CHART_RELEASE_TOKEN is not configured; cannot open the Chart.yaml bump pull request."
+            exit 1
+          fi
+          git checkout -B "${BRANCH}"
           git add charts/hearth/Chart.yaml
           git commit -m "chore(release): ${TAG}"
-          git push origin HEAD:main
+          # Push the bump branch with the automation checkout token so the PR's
+          # check workflows are triggered by the push/PR events.
+          git push --force origin "HEAD:refs/heads/${BRANCH}"
+
+          body="${RUNNER_TEMP}/chart-release-pr-body.md"
+          {
+            echo "Automated Chart.yaml version bump for \`${TAG}\` (Chart version and appVersion \`${VERSION}\`)."
+            echo
+            echo "This pull request is opened by the Chart Release workflow and squash-merges automatically once the required checks pass (\`quality\`, \`chart lint + template + kubeconform\`, \`chart-ci\`)."
+            echo "Production tagging and publishing remain behind the explicit \`workflow_dispatch\` approval (\`dry_run=false\` on \`main\`)."
+            echo
+            cat release-notes.md
+          } > "${body}"
+
+          pr="$(gh pr list --repo "${GITHUB_REPOSITORY}" --head "${BRANCH}" --state open --json number --jq '.[0].number // empty')"
+          if [ -z "${pr}" ]; then
+            url="$(gh pr create --repo "${GITHUB_REPOSITORY}" --base main --head "${BRANCH}" \
+              --title "chore(release): ${TAG}" --body-file "${body}")"
+            pr="${url##*/}"
+          else
+            gh pr edit "${pr}" --repo "${GITHUB_REPOSITORY}" \
+              --title "chore(release): ${TAG}" --body-file "${body}"
+            url="$(gh pr view "${pr}" --repo "${GITHUB_REPOSITORY}" --json url --jq .url)"
+          fi
+          if ! [[ "${pr}" =~ ^[0-9]+$ ]]; then
+            echo "::error::failed to create or find the open bump pull request for ${BRANCH}"
+            exit 1
+          fi
+          gh pr merge "${pr}" --repo "${GITHUB_REPOSITORY}" --squash --auto
+          echo "pr=${pr}" >> "$GITHUB_OUTPUT"
+          echo "url=${url}" >> "$GITHUB_OUTPUT"
+          echo "Chart version bump PR for ${TAG}: ${url}" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Wait for bump PR to merge before tagging
+        if: >-
+          github.event_name == 'workflow_dispatch' &&
+          inputs.dry_run != 'true' &&
+          steps.bump.outputs.pr != ''
+        env:
+          GH_TOKEN: ${{ secrets.CHART_RELEASE_TOKEN }}
+          PR: ${{ steps.bump.outputs.pr }}
+        run: |
+          set -euo pipefail
+          state=""
+          for _ in $(seq 1 90); do
+            state="$(gh pr view "${PR}" --repo "${GITHUB_REPOSITORY}" --json state --jq .state)"
+            case "${state}" in
+              MERGED) break ;;
+              CLOSED) echo "::error::bump PR ${PR} was closed without merging"; exit 1 ;;
+            esac
+            sleep 20
+          done
+          if [ "${state}" != "MERGED" ]; then
+            echo "::error::bump PR ${PR} did not merge within 30 minutes (state=${state}); check its required checks."
+            exit 1
+          fi
+          git fetch origin main
+          git checkout --force --detach origin/main
 
       - name: Tag and create production GitHub Release
         id: release
@@ -229,12 +304,18 @@ jobs:
           github.event_name == 'push'
         env:
           TAG: ${{ steps.version.outputs.tag }}
+          BUMP_URL: ${{ steps.bump.outputs.url }}
         run: |
           {
             echo "### Production approval required"
             echo
-            echo "Chart release \`${TAG}\` is prepared on main and waiting for production approval."
-            echo "A maintainer approves and publishes it with:"
+            if [ -n "${BUMP_URL}" ]; then
+              echo "Chart release \`${TAG}\` is prepared in ${BUMP_URL}, which auto-merges once the required checks pass."
+              echo "Once the bump PR is merged, a maintainer approves and publishes it with:"
+            else
+              echo "Chart release \`${TAG}\` is prepared on main and waiting for production approval."
+              echo "A maintainer approves and publishes it with:"
+            fi
             echo '```bash'
             echo "gh workflow run release.yaml --ref main -f dry_run=false"
             echo '```'
