@@ -205,6 +205,7 @@ function formatEntry(commit, baseUrl) {
 }
 
 export function buildChangelog({ chart, previousVersion, previousTag = null, version, commits, baseUrl = null, rangeLabel = "" }) {
+  const tagPrefix = `chart-${chart.name}-v`;
   const groups = {
     breaking: [],
     features: [],

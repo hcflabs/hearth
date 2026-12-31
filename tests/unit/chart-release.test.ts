@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  buildChangelog,
   bumpSemver,
   classifyCommit,
   commitLevel,
@@ -97,6 +98,41 @@ describe("chart-release version math", () => {
     expect(commitLevel(classifyCommit("plain message"), { touchesChart: true })).toBe("patch");
     expect(commitLevel(classifyCommit("chore: x"), { releaseCommit: true })).toBe("none");
     expect(maxLevel(["none", "patch", "minor", "patch"])).toBe("minor");
+  });
+
+  it("builds release notes with and without a previous tag", () => {
+    const commits = [
+      { sha: "a".repeat(40), subject: "feat: add knob", body: "" },
+      { sha: "b".repeat(40), subject: "fix: tidy", body: "" },
+    ];
+    const chart = { name: "hearth", version: "0.1.0" };
+    const withTag = buildChangelog({
+      chart,
+      previousVersion: "0.1.0",
+      previousTag: "chart-hearth-v0.1.0",
+      version: "0.2.0",
+      commits,
+      baseUrl: "https://github.com/hcflabs/hearth",
+    });
+    expect(withTag).toContain("Production release: hearth chart v0.2.0");
+    expect(withTag).toContain("### Features");
+    expect(withTag).toContain("### Bug Fixes");
+    expect(withTag).toContain(
+      "**Full Changelog**: https://github.com/hcflabs/hearth/compare/chart-hearth-v0.1.0...chart-hearth-v0.2.0",
+    );
+
+    const initial = buildChangelog({
+      chart,
+      previousVersion: "0.1.0",
+      previousTag: null,
+      version: "0.2.0",
+      commits,
+      baseUrl: "https://github.com/hcflabs/hearth",
+    });
+    expect(initial).toContain(
+      "**Compare**: https://github.com/hcflabs/hearth/releases/tag/chart-hearth-v0.2.0",
+    );
+    expect(initial).not.toContain("/compare/chart-hearth-v0.1.0");
   });
 });
 
