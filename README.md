@@ -5,6 +5,30 @@ photos and maintenance plans, projects and expenses, custom metrics, and
 user-defined datasets — all in one warm, calm interface built for a household,
 not an enterprise admin console.
 
+## Live demo
+
+Try Hearth without installing anything: **https://hcflabs.github.io/hearth/**
+
+The demo is a static build served from GitHub Pages. It runs on bundled
+mock/demo data — no server, database, or sign-in is needed — and edits reset on
+reload.
+
+### Run the demo locally
+
+```bash
+BASE_PATH=/hearth npm run build:static
+mkdir -p site/hearth && cp -r out/. site/hearth/
+npx serve site        # http://localhost:3000/hearth/
+```
+
+The deployable site is written to `out/` (`out/index.html`, `out/_next/`,
+pre-rendered pages, `out/.nojekyll`, and `out/404.html` for deep-link
+fallback). `BASE_PATH` defaults to `/<package name>` (`/hearth`) and must match
+the repository name for a GitHub Pages project site. The build needs no
+`DATABASE_URL` or auth secret; API calls are answered in the browser from
+sample data. The workflow at `.github/workflows/deploy-pages.yml` rebuilds and
+deploys the demo on every push to `main`.
+
 ## Stack
 
 - Next.js 16 (App Router) + React 19 + TypeScript
@@ -88,30 +112,6 @@ curl http://localhost:3000/api/health
 Put Hearth behind a TLS reverse proxy on a trusted network. Back up the
 `pgdata` and `uploads` volumes (or run the script below inside the app
 container or against the database/upload path).
-
-## Static demo build (GitHub Pages)
-
-For a browsable demo with no server or database, build a static bundle from
-the bundled demo dataset:
-
-```bash
-BASE_PATH=/hearth npm run build:static
-# or: npm run build:static -- --base-path=/hearth
-```
-
-The deployable site is written to `out/` (`out/index.html`, `out/_next/`,
-pre-rendered pages, `out/.nojekyll`, and `out/404.html` for deep-link
-fallback). `BASE_PATH` defaults to `/<package name>` (`/hearth`) and must match
-the repository name for a GitHub Pages project site. The build does not need
-`DATABASE_URL` or any auth secret; API calls are answered in the browser from
-sample data, which resets on reload.
-
-Preview locally from the same subpath:
-
-```bash
-mkdir -p site/hearth && cp -r out/. site/hearth/
-npx serve site        # http://localhost:3000/hearth/
-```
 
 ## Backups and restore
 
