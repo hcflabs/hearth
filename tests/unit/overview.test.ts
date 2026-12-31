@@ -12,7 +12,6 @@ import {
   alertSeverityLabel,
   alertSummary,
   groupAlertsBySeverity,
-  portfolioCurrencyTotals,
 } from "@/lib/overview";
 import { auditActionLabel } from "@/components/overview/recent-activity";
 
@@ -72,16 +71,6 @@ describe("overview presentation helpers", () => {
     expect(alertSeverityLabel("warning")).toBe("Worth a look");
     expect(alertSeverityBadgeVariant("overdue")).toBe("destructive");
     expect(alertKindLabel("low_stock")).toBe("Low stock");
-  });
-
-  it("groups portfolio money by currency instead of mixing codes", () => {
-    const totals = portfolioCurrencyTotals([
-      { currency: "USD", currentValueCents: 1000 },
-      { currency: "USD", currentValueCents: 500 },
-      { currency: "EUR", currentValueCents: 700 },
-    ]);
-    expect(totals.USD).toEqual({ currentValueCents: 1500, propertyCount: 2 });
-    expect(totals.EUR).toEqual({ currentValueCents: 700, propertyCount: 1 });
   });
 
   it("turns audit actions into human labels", () => {

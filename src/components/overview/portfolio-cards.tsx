@@ -22,34 +22,29 @@ export function PortfolioCards({ portfolio }: { portfolio: PortfolioOverview }) 
 
   return (
     <div className="space-y-8">
-      {currencyTotals.length > 0 ? (
-        <section
-          aria-label="Value by currency"
-          className="rounded-[1rem] bg-card p-5 ring-1 ring-foreground/10"
-        >
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {currencyTotals.map(([currency, totals]) => (
-              <div key={currency} className="rounded-[0.75rem] bg-muted/40 px-4 py-3">
-                <p className="text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground">
-                  Value in {currency}
-                </p>
-                <p className="mt-1 font-heading text-2xl font-semibold tabular-nums text-foreground">
-                  {formatMoney(totals.currentValueCents, currency)}
-                </p>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  {totals.count} {totals.count === 1 ? "thing" : "things"} across{" "}
-                  {totals.propertyCount} {totals.propertyCount === 1 ? "place" : "places"}
-                </p>
-              </div>
-            ))}
+      <section
+        aria-label="At a glance"
+        className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-[1rem] bg-card px-5 py-3 ring-1 ring-foreground/10"
+      >
+        <dl className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
+          <div className="flex items-baseline gap-2">
+            <dt className="text-xs text-muted-foreground">Places</dt>
+            <dd className="font-medium tabular-nums text-foreground">{portfolio.properties.length}</dd>
           </div>
-        </section>
-      ) : null}
+          {currencyTotals.map(([currency, totals]) => (
+            <div key={currency} className="flex items-baseline gap-2">
+              <dt className="text-xs text-muted-foreground">Inventory value ({currency})</dt>
+              <dd className="font-medium tabular-nums text-foreground">
+                {formatMoney(totals.currentValueCents, currency)}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </section>
 
       <section aria-label="Properties">
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {portfolio.properties.map((property) => {
-            const valueEntries = Object.entries(property.totalsByCurrency);
             return (
               <article
                 key={property.id}
@@ -87,25 +82,16 @@ export function PortfolioCards({ portfolio }: { portfolio: PortfolioOverview }) 
                       {property.activeProjects}
                     </dd>
                   </div>
+                  <div className="col-span-2 flex items-baseline justify-between gap-3 rounded-[0.75rem] bg-muted/40 px-3 py-2">
+                    <dt className="text-xs text-muted-foreground">Inventory value</dt>
+                    <dd className="font-medium tabular-nums text-foreground">
+                      {formatMoney(property.totalValueCents, property.currency)}
+                      <span className="ml-1.5 text-xs font-normal text-muted-foreground">
+                        {property.currency}
+                      </span>
+                    </dd>
+                  </div>
                 </dl>
-
-                <div className="mt-4">
-                  <p className="text-xs text-muted-foreground">Current value</p>
-                  {valueEntries.length === 0 ? (
-                    <p className="mt-0.5 text-sm text-foreground">—</p>
-                  ) : (
-                    <p className="mt-0.5 flex flex-col gap-0.5 font-heading text-lg font-semibold tabular-nums text-foreground">
-                      {valueEntries.map(([currency, totals]) => (
-                        <span key={currency}>
-                          {formatMoney(totals.currentValueCents, currency)}
-                          <span className="ml-1.5 text-xs font-normal text-muted-foreground">
-                            {currency}
-                          </span>
-                        </span>
-                      ))}
-                    </p>
-                  )}
-                </div>
 
                 <div className="mt-5 flex items-center justify-end">
                   <Link

@@ -236,46 +236,36 @@ export function InsuranceReport({
       <div data-print-root className="space-y-6 bg-background">
         {totalsEntries.map(([code, totals]) => (
           <section key={code} aria-label={`Totals in ${code}`}>
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-              <Card className="gap-2 py-4">
-                <CardHeader className="px-5 pb-0">
-                  <CardDescription>Items on schedule</CardDescription>
-                  <CardTitle className="font-heading text-2xl">{totals.count}</CardTitle>
-                </CardHeader>
-              </Card>
-              <Card className="gap-2 py-4">
-                <CardHeader className="px-5 pb-0">
-                  <CardDescription>Purchase cost</CardDescription>
-                  <CardTitle className="font-heading text-2xl">
-                    {formatMoney(totals.purchaseCostCents, code)}
-                  </CardTitle>
-                </CardHeader>
-              </Card>
-              <Card className="gap-2 py-4">
-                <CardHeader className="px-5 pb-0">
-                  <CardDescription>Current value</CardDescription>
-                  <CardTitle className="font-heading text-2xl">
-                    {formatMoney(totals.currentValueCents, code)}
-                  </CardTitle>
-                </CardHeader>
-              </Card>
-              <Card className="gap-2 py-4">
-                <CardHeader className="px-5 pb-0">
-                  <CardDescription>Replacement cost</CardDescription>
-                  <CardTitle className="font-heading text-2xl">
-                    {formatMoney(totals.replacementCostCents, code)}
-                  </CardTitle>
-                </CardHeader>
-              </Card>
-              <Card className="gap-2 py-4">
-                <CardHeader className="px-5 pb-0">
-                  <CardDescription>Insured value</CardDescription>
-                  <CardTitle className="font-heading text-2xl">
-                    {formatMoney(totals.insuredValueCents, code)}
-                  </CardTitle>
-                </CardHeader>
-              </Card>
-            </div>
+            <dl className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-[1rem] bg-card px-5 py-3 ring-1 ring-foreground/10">
+              <div className="flex items-baseline gap-1.5">
+                <dt className="text-xs text-muted-foreground">Items on schedule</dt>
+                <dd className="font-medium tabular-nums text-foreground">{totals.count}</dd>
+              </div>
+              <div className="flex items-baseline gap-1.5">
+                <dt className="text-xs text-muted-foreground">Purchase cost</dt>
+                <dd className="font-medium tabular-nums text-foreground">
+                  {formatMoney(totals.purchaseCostCents, code)}
+                </dd>
+              </div>
+              <div className="flex items-baseline gap-1.5">
+                <dt className="text-xs text-muted-foreground">Current value</dt>
+                <dd className="font-medium tabular-nums text-foreground">
+                  {formatMoney(totals.currentValueCents, code)}
+                </dd>
+              </div>
+              <div className="flex items-baseline gap-1.5">
+                <dt className="text-xs text-muted-foreground">Replacement cost</dt>
+                <dd className="font-medium tabular-nums text-foreground">
+                  {formatMoney(totals.replacementCostCents, code)}
+                </dd>
+              </div>
+              <div className="flex items-baseline gap-1.5">
+                <dt className="text-xs text-muted-foreground">Insured value</dt>
+                <dd className="font-medium tabular-nums text-foreground">
+                  {formatMoney(totals.insuredValueCents, code)}
+                </dd>
+              </div>
+            </dl>
           </section>
         ))}
 

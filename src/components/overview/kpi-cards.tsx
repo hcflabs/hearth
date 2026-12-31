@@ -3,24 +3,6 @@ import { Badge } from "@/components/ui/badge";
 import { formatMoney } from "@/lib/items";
 import type { Overview } from "@/server/services/overview";
 
-function CurrencyValues({
-  totalsByCurrency,
-}: {
-  totalsByCurrency: Overview["totalsByCurrency"];
-}) {
-  const entries = Object.entries(totalsByCurrency);
-  if (entries.length === 0) return <span className="text-foreground">—</span>;
-  return (
-    <span className="flex flex-col gap-0.5">
-      {entries.map(([currency, totals]) => (
-        <span key={currency} className="tabular-nums text-foreground">
-          {formatMoney(totals.currentValueCents, currency)}
-        </span>
-      ))}
-    </span>
-  );
-}
-
 export function KpiCards({
   overview,
   propertyName,
@@ -61,7 +43,7 @@ export function KpiCards({
 
   return (
     <section aria-label={`Overview for ${propertyName}`} className="space-y-4">
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {cards.map((card) => (
           <article
             key={card.label}
@@ -81,22 +63,6 @@ export function KpiCards({
             <p className="mt-1 text-xs text-muted-foreground">{card.hint}</p>
           </article>
         ))}
-        <article className="rounded-[1rem] bg-card p-5 ring-1 ring-foreground/10">
-          <div className="flex items-center justify-between gap-3">
-            <p className="text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground">
-              Current value
-            </p>
-            <span className="flex size-8 items-center justify-center rounded-full bg-accent text-accent-foreground">
-              <Wallet className="size-4" strokeWidth={1.5} aria-hidden />
-            </span>
-          </div>
-          <p className="mt-2 font-heading text-2xl font-semibold text-foreground">
-            <CurrencyValues totalsByCurrency={overview.totalsByCurrency} />
-          </p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Across {overview.inventoryCount} {overview.inventoryCount === 1 ? "thing" : "things"}
-          </p>
-        </article>
       </div>
 
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-[1rem] bg-card px-5 py-4 ring-1 ring-foreground/10">
@@ -108,6 +74,14 @@ export function KpiCards({
               : `${attentionCount} ${attentionCount === 1 ? "thing needs" : "things need"} a little attention`}
           </span>
         </div>
+        <dl className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+          <div className="flex items-baseline gap-1.5">
+            <dt>Inventory value</dt>
+            <dd className="font-medium tabular-nums text-foreground">
+              {formatMoney(overview.totalValueCents, overview.currency)}
+            </dd>
+          </div>
+        </dl>
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
           {badges
             .filter((badge) => badge.count > 0)
