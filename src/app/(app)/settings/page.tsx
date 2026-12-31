@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
-import { connection } from "next/server";
+import { connection } from "@/server/connection";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PageHeader } from "@/components/empty-state";
@@ -13,6 +13,10 @@ import { auth } from "@/server/auth";
 import { getOwnProfile, listOwnSessions } from "@/server/services/account";
 import { listTokenKeys } from "@/server/services/tokens";
 import { listAccessibleProperties } from "@/server/services/properties";
+import { config } from "@/server/config";
+import { DEMO_SESSION_ID } from "@/demo/constants";
+
+const demoMode = config.DEMO_MODE;
 
 export const metadata = {
   title: `Settings · ${process.env.NEXT_PUBLIC_APP_NAME || "Hearth"}`,
@@ -35,8 +39,13 @@ async function Content() {
   const profile = await getOwnProfile(actor);
   if (!profile) redirect("/login");
 
-  const session = await auth.api.getSession({ headers: await headers() });
-  const currentSessionId = session?.session.id ?? null;
+  let currentSessionId: string | null;
+  if (demoMode) {
+    currentSessionId = DEMO_SESSION_ID;
+  } else {
+    const session = await auth.api.getSession({ headers: await headers() });
+    currentSessionId = session?.session.id ?? null;
+  }
 
   const [sessions, tokens, properties] = await Promise.all([
     listOwnSessions(actor),

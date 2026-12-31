@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
-import { connection } from "next/server";
+import { connection } from "@/server/connection";
 import { LockKeyhole } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -30,10 +30,18 @@ import { MemberTable } from "@/components/properties/member-table";
 import { InvitationTable, type InvitationRow } from "@/components/properties/invitation-table";
 import { propertyKindLabel, propertyRoleLabel } from "@/lib/properties";
 import { listInvitations } from "@/server/services/invitations";
+import { DEMO_PROPERTY_IDS } from "@/demo/constants";
 
 interface PageProps {
   params: Promise<{ propertyId: string }>;
 }
+
+function demoPropertySettingsParams() {
+  return DEMO_PROPERTY_IDS.map((propertyId) => ({ propertyId }));
+}
+
+export const generateStaticParams =
+  process.env.STATIC_EXPORT === "1" ? demoPropertySettingsParams : undefined;
 
 function Unavailable({ title, description }: { title: string; description: string }) {
   return (

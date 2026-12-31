@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { connection } from "next/server";
+import { connection } from "@/server/connection";
 import { PageHeader } from "@/components/empty-state";
 import { ProjectForm } from "@/components/projects/project-form";
 import { buttonVariants } from "@/components/ui/button";

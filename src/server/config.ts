@@ -55,7 +55,34 @@ const envSchema = z.object({
   EXPIRY_ALERT_DAYS: z.coerce.number().int().nonnegative().default(30),
   SMTP_URL: optionalString,
   MAIL_FROM: optionalEmail,
+  // --- Static demo build ----------------------------------------------------
+  // DEMO_MODE renders the app from bundled demo data (no database, auth
+  // server, or uploads). Used by `npm run build:static`.
+  DEMO_MODE: booleanString.default(false),
+  // Base path for GitHub Pages project sites (e.g. `/hearth`). Read at build
+  // time by next.config.ts; exposed to the client as NEXT_PUBLIC_BASE_PATH.
+  BASE_PATH: z.string().default(""),
 });
+
+const DEMO_DATABASE_URL = "postgresql://demo:***@localhost:5432/hearth_demo";
+const DEMO_AUTH_SECRET = "hearth-demo-static-build-secret-not-for-production-use";
+const DEMO_AUTH_URL = "https://hearth-demo.example";
+
+/** Demo builds must work with zero environment variables configured. */
+function applyDemoDefaults(env: Record<string, unknown>): Record<string, unknown> {
+  const demo =
+    env.DEMO_MODE === true ||
+    env.DEMO_MODE === "true" ||
+    env.NEXT_PUBLIC_DEMO_MODE === "1" ||
+    env.NEXT_PUBLIC_DEMO_MODE === "true";
+  if (!demo) return env;
+  const next = { ...env };
+  if (!next.DATABASE_URL) next.DATABASE_URL = DEMO_DATABASE_URL;
+  if (!next.BETTER_AUTH_SECRET) next.BETTER_AUTH_SECRET = DEMO_AUTH_SECRET;
+  if (!next.BETTER_AUTH_URL) next.BETTER_AUTH_URL = DEMO_AUTH_URL;
+  if (!next.APP_URL) next.APP_URL = DEMO_AUTH_URL;
+  return next;
+}
 
 export type Config = z.infer<typeof envSchema>;
 
@@ -63,7 +90,7 @@ export type Config = z.infer<typeof envSchema>;
 export const configKeys = Object.keys(envSchema.shape) as (keyof Config)[];
 
 export function loadConfig(env: Record<string, unknown> = process.env): Config {
-  const parsed = envSchema.safeParse(env);
+  const parsed = envSchema.safeParse(applyDemoDefaults(env));
   if (!parsed.success) {
     const issues = parsed.error.issues
       .map((issue) => `${issue.path.join(".") || "(root)"}: ${issue.message}`)

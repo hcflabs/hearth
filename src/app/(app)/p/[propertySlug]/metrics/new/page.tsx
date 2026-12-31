@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { connection } from "next/server";
+import { connection } from "@/server/connection";
 import { PageHeader } from "@/components/empty-state";
 import { MetricForm } from "@/components/metrics/metric-form";
 import { Skeleton } from "@/components/ui/skeleton";

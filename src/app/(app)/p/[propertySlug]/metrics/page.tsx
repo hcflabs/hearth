@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { connection } from "next/server";
+import { connection } from "@/server/connection";
 import { Plus, Ruler } from "lucide-react";
 import { EmptyState, PageHeader } from "@/components/empty-state";
 import { ExportMenu } from "@/components/import-export/export-menu";

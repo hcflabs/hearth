@@ -1,11 +1,12 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { connection } from "next/server";
+import { connection } from "@/server/connection";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AuthShell } from "@/components/auth/auth-shell";
 import { InviteAcceptForm } from "@/components/auth/invite-accept-form";
 import { getInvitationByToken } from "@/server/services/invitations";
 import { propertyRoleLabel } from "@/lib/properties";
+import { DEMO_INVITE_TOKENS } from "@/demo/constants";
 
 export const metadata = {
   title: `Accept invite · ${process.env.NEXT_PUBLIC_APP_NAME || "Hearth"}`,
@@ -14,6 +15,13 @@ export const metadata = {
 interface PageProps {
   params: Promise<{ token: string }>;
 }
+
+function demoInviteParams() {
+  return DEMO_INVITE_TOKENS.map((token) => ({ token }));
+}
+
+export const generateStaticParams =
+  process.env.STATIC_EXPORT === "1" ? demoInviteParams : undefined;
 
 function signInLink(label = "Go to sign in") {
   return (

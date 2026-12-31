@@ -1,7 +1,8 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { connection } from "next/server";
+import { connection } from "@/server/connection";
+import { readSearchParams } from "@/server/search-params";
 import { FolderKanban, Plus } from "lucide-react";
 import { EmptyState, PageHeader } from "@/components/empty-state";
 import { ExportMenu } from "@/components/import-export/export-menu";
@@ -57,7 +58,7 @@ async function Content({ params, searchParams }: PageProps) {
   const role = await getEffectiveRole(actor, property.id);
   const canWrite = role === "admin" || role === "editor" || role === "owner";
 
-  const rawParams = await searchParams;
+  const rawParams = await readSearchParams(searchParams);
   const rawQuery: Record<string, string> = {};
   for (const [key, value] of Object.entries(rawParams)) {
     const first = Array.isArray(value) ? value[0] : value;

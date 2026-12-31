@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
-import { connection } from "next/server";
+import { connection } from "@/server/connection";
 import { format } from "date-fns";
 import { MailPlus } from "lucide-react";
 import { Badge } from "@/components/ui/badge";

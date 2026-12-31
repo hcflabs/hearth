@@ -1,7 +1,8 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { connection } from "next/server";
+import { connection } from "@/server/connection";
+import { readSearchParams } from "@/server/search-params";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { MetricChart } from "@/components/metrics/metric-chart";
@@ -20,6 +21,7 @@ import { getEffectiveRole } from "@/server/services/authorization";
 import { getMetric, getMetricSeries, listReadings } from "@/server/services/metrics";
 import { getPropertyBySlug } from "@/server/services/properties";
 import { NotFoundError, ForbiddenError } from "@/server/http/errors";
+import { DEMO_METRIC_IDS } from "@/demo/constants";
 
 export const metadata = {
   title: `Metric · ${process.env.NEXT_PUBLIC_APP_NAME || "Hearth"}`,
@@ -29,6 +31,13 @@ interface PageProps {
   params: Promise<{ propertySlug: string; metricId: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
+
+function demoMetricParams({ params }: { params: { propertySlug: string } }) {
+  return (DEMO_METRIC_IDS[params.propertySlug] ?? []).map((metricId) => ({ metricId }));
+}
+
+export const generateStaticParams =
+  process.env.STATIC_EXPORT === "1" ? demoMetricParams : undefined;
 
 function Loading() {
   return (
@@ -98,7 +107,7 @@ async function Content({ params, searchParams }: PageProps) {
   const role = await getEffectiveRole(actor, property.id);
   const canWrite = role === "admin" || role === "editor" || role === "owner";
 
-  const rawParams = await searchParams;
+  const rawParams = await readSearchParams(searchParams);
   const rawRange = Array.isArray(rawParams.range) ? rawParams.range[0] : rawParams.range;
   const range = RANGES.some((option) => option.value === rawRange) ? rawRange! : "30d";
   const resolved = resolveRange(range);

@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { connection } from "next/server";
+import { connection } from "@/server/connection";
 import { asc, and, eq, isNull } from "drizzle-orm";
 import { PageHeader } from "@/components/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";

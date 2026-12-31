@@ -52,6 +52,16 @@ it("prefixes module links with the active property", () => {
   expect(navHref("/inventory", null)).toBe("/inventory");
 });
 
+it("uses the first accessible property for module links on the overview", () => {
+  expect(navHref("/", null, "oak")).toBe("/");
+  expect(navHref("/inventory", null, "oak")).toBe("/p/oak/inventory");
+  expect(navHref("/properties", null, "oak")).toBe("/properties");
+  expect(navHref("/settings", null, "oak")).toBe("/settings");
+  expect(navHref("/admin", null, "oak")).toBe("/admin");
+  expect(isNavActive("/", "/", null, "oak")).toBe(true);
+  expect(isNavActive("/p/oak/inventory", "/inventory", null, "oak")).toBe(true);
+});
+
 it("marks only the matching section active", () => {
   expect(isNavActive("/p/oak/inventory", "/inventory", "oak")).toBe(true);
   expect(isNavActive("/p/oak/inventory", "/overview", "oak")).toBe(false);

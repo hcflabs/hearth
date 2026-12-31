@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 360" role="img" aria-label="Demo photo placeholder">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f3e7d7"/>
+      <stop offset="1" stop-color="#dfe7d8"/>
+    </linearGradient>
+  </defs>
+  <rect width="480" height="360" fill="url(#g)"/>
+  <circle cx="240" cy="150" r="52" fill="#c2785c" opacity="0.25"/>
+  <path d="M150 270h180l-42-70-42 48-26-28z" fill="#6f8a63" opacity="0.45"/>
+  <text x="240" y="322" text-anchor="middle" font-family="Georgia, serif" font-size="18" fill="#6b5a48">Hearth demo photo</text>
+</svg>

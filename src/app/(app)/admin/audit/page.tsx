@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
-import { connection } from "next/server";
+import { connection } from "@/server/connection";
+import { readSearchParams } from "@/server/search-params";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -57,7 +58,7 @@ async function Content({ searchParams }: PageProps) {
   if (!actor) redirect("/login");
   if (!actor.isAdmin) redirect("/");
 
-  const params = await searchParams;
+  const params = await readSearchParams(searchParams);
   const actorId = first(params.actorId);
   const entityType = first(params.entityType);
   const action = first(params.action);

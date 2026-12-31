@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
-import { connection } from "next/server";
+import { connection } from "@/server/connection";
 import { and, asc, desc, eq, inArray, or } from "drizzle-orm";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -25,6 +25,7 @@ import {
 } from "@/server/services/projects";
 import type { AttachmentView } from "@/lib/attachments";
 import type { ProjectExpenseRow, ProjectTaskRow } from "@/lib/projects";
+import { DEMO_PROJECT_IDS } from "@/demo/constants";
 
 export const metadata = {
   title: `Project · ${process.env.NEXT_PUBLIC_APP_NAME || "Hearth"}`,
@@ -33,6 +34,13 @@ export const metadata = {
 interface PageProps {
   params: Promise<{ propertySlug: string; projectId: string }>;
 }
+
+function demoProjectParams({ params }: { params: { propertySlug: string } }) {
+  return (DEMO_PROJECT_IDS[params.propertySlug] ?? []).map((projectId) => ({ projectId }));
+}
+
+export const generateStaticParams =
+  process.env.STATIC_EXPORT === "1" ? demoProjectParams : undefined;
 
 function Loading() {
   return (

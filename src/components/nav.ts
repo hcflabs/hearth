@@ -57,8 +57,18 @@ export function extractPropertySlug(pathname: string): string | null {
  * Prefixes a module href with the current property when one is active.
  * Global destinations (Properties, Settings, Admin) stay unprefixed.
  */
-export function navHref(href: string, currentSlug: string | null): string {
-  if (!currentSlug) return href;
+export function navHref(
+  href: string,
+  currentSlug: string | null,
+  fallbackSlug: string | null = null,
+): string {
+  if (!currentSlug) {
+    if (!fallbackSlug) return href;
+    if (href === "/" || href === "/properties" || href === "/settings" || href.startsWith("/admin")) {
+      return href;
+    }
+    return `/p/${fallbackSlug}${href}`;
+  }
   if (href === "/") return `/p/${currentSlug}`;
   if (href === "/properties" || href === "/settings" || href.startsWith("/admin")) {
     return href;
@@ -67,8 +77,13 @@ export function navHref(href: string, currentSlug: string | null): string {
 }
 
 /** Active-state check: exact for overview, prefix for section routes. */
-export function isNavActive(pathname: string, href: string, currentSlug: string | null): boolean {
-  const target = navHref(href, currentSlug);
+export function isNavActive(
+  pathname: string,
+  href: string,
+  currentSlug: string | null,
+  fallbackSlug: string | null = null,
+): boolean {
+  const target = navHref(href, currentSlug, fallbackSlug);
   if (target === "/" || target === `/p/${currentSlug ?? ""}`) {
     return pathname === target;
   }

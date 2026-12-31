@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
-import { connection } from "next/server";
+import { connection } from "@/server/connection";
+import { readSearchParams } from "@/server/search-params";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PageHeader } from "@/components/empty-state";
 import { AdminNav } from "@/components/admin/admin-nav";
@@ -31,7 +32,7 @@ async function Content({ searchParams }: PageProps) {
   if (!actor) redirect("/login");
   if (!actor.isAdmin) redirect("/");
 
-  const params = await searchParams;
+  const params = await readSearchParams(searchParams);
   const search = typeof params.q === "string" ? params.q : "";
 
   const users = await adminListUsers(actor, { search });

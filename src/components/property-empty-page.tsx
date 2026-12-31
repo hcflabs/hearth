@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { notFound, redirect } from "next/navigation";
-import { connection } from "next/server";
+import { connection } from "@/server/connection";
 import { PageHeader, EmptyState } from "@/components/empty-state";
 import { getSessionActor } from "@/server/auth/actor";
 import { getPropertyBySlug } from "@/server/services/properties";

@@ -1,7 +1,8 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { connection } from "next/server";
+import { connection } from "@/server/connection";
+import { readSearchParams } from "@/server/search-params";
 import { PageHeader } from "@/components/empty-state";
 import { DatasetGrid } from "@/components/datasets/dataset-grid";
 import { ExportMenu } from "@/components/import-export/export-menu";
@@ -12,6 +13,7 @@ import { getSessionActor } from "@/server/auth/actor";
 import { getEffectiveRole } from "@/server/services/authorization";
 import { getDataset, listRows } from "@/server/services/datasets";
 import { getPropertyBySlug } from "@/server/services/properties";
+import { DEMO_DATASET_IDS } from "@/demo/constants";
 
 export const metadata = {
   title: `Dataset · ${process.env.NEXT_PUBLIC_APP_NAME || "Hearth"}`,
@@ -21,6 +23,13 @@ interface PageProps {
   params: Promise<{ propertySlug: string; datasetId: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
+
+function demoDatasetParams({ params }: { params: { propertySlug: string } }) {
+  return (DEMO_DATASET_IDS[params.propertySlug] ?? []).map((datasetId) => ({ datasetId }));
+}
+
+export const generateStaticParams =
+  process.env.STATIC_EXPORT === "1" ? demoDatasetParams : undefined;
 
 function Loading() {
   return (
@@ -41,7 +50,7 @@ async function Content({ params, searchParams }: PageProps) {
   if (!actor) redirect("/login");
 
   const { propertySlug, datasetId } = await params;
-  const rawSearch = await searchParams;
+  const rawSearch = await readSearchParams(searchParams);
   const importRequested = rawSearch.import === "csv" || rawSearch.import?.[0] === "csv";
   let property;
   try {

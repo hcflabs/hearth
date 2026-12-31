@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { DM_Sans, Fraunces } from "next/font/google";
 import { cn } from "@/lib/utils";
+import { DemoRuntime } from "@/components/demo-runtime";
 import "./globals.css";
 
 const fraunces = Fraunces({
@@ -30,7 +31,10 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       lang="en"
       className={cn("font-sans", dmSans.variable, fraunces.variable)}
     >
-      <body>{children}</body>
+      <body>
+        {children}
+        <DemoRuntime />
+      </body>
     </html>
   );
 }
