@@ -200,6 +200,16 @@ so version bumps do not mutate immutable Deployment selectors.
 - `NOTES.txt` / `_notes.tpl` — Post-install access instructions (release, namespace, URLs, rollout status).
 - `_helpers.tpl` — Name, fullname, labels, selector, ServiceAccount, ConfigMap and PVC helpers.
 
+## Releases and versioning
+
+Chart versions are derived automatically from Conventional Commits on `main`.
+Merging a `feat:`/`fix:`/breaking commit bumps `Chart.yaml` (`version` and
+`appVersion`) and prepares `chart-hearth-vX.Y.Z`; a maintainer approves the
+production release with
+`gh workflow run release.yaml --ref main -f dry_run=false`, which tags the
+release and creates the GitHub Release. See `docs/release-automation.md` for
+the version policy, workflow jobs, token permissions, and dry-run commands.
+
 ## Rendering and validation
 
 ```bash
