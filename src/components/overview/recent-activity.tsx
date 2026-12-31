@@ -1,4 +1,5 @@
 import type { OverviewAuditEvent } from "@/server/services/overview";
+import { formatUtcDateTime } from "@/lib/date-format";
 
 const ACTION_LABELS: Record<string, string> = {
   "item.create": "Item added",
@@ -30,15 +31,7 @@ export function auditActionLabel(action: string): string {
 }
 
 function formatTimestamp(value: Date | string): string {
-  const date = value instanceof Date ? value : new Date(value);
-  if (Number.isNaN(date.getTime())) return "—";
-  return new Intl.DateTimeFormat(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  }).format(date);
+  return formatUtcDateTime(value);
 }
 
 export function RecentActivity({ events }: { events: OverviewAuditEvent[] }) {

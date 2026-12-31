@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { format } from "date-fns";
 import { Laptop, LogOut } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -14,6 +13,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { formatUtcDateTime } from "@/lib/date-format";
 
 export interface SessionRow {
   id: string;
@@ -61,11 +61,7 @@ function describeDevice(userAgent: string | null): string {
 }
 
 function friendlyDateTime(value: string): string {
-  try {
-    return format(new Date(value), "MMM d, y · h:mm a");
-  } catch {
-    return value;
-  }
+  return formatUtcDateTime(value, value);
 }
 
 export function SessionTable({ sessions }: SessionTableProps) {

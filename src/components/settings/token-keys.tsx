@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { format } from "date-fns";
+import { formatUtcDate } from "@/lib/date-format";
 import { Check, Copy, KeyRound, Plus } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -79,11 +79,7 @@ const STATUS_VARIANTS: Record<TokenKeyRow["status"], "success" | "outline" | "wa
 
 function friendlyDate(value: string | null): string {
   if (!value) return "—";
-  try {
-    return format(new Date(value), "MMM d, y");
-  } catch {
-    return value;
-  }
+  return formatUtcDate(value, value);
 }
 
 function scopeLabel(scopes: string[]): string {

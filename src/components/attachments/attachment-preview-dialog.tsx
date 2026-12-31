@@ -24,6 +24,7 @@ import {
   isPdfMime,
   type AttachmentView,
 } from "@/lib/attachments";
+import { formatUtcDate } from "@/lib/date-format";
 
 interface AttachmentPreviewDialogProps {
   attachment: AttachmentView | null;
@@ -37,13 +38,7 @@ interface AttachmentPreviewDialogProps {
 function PrettyDate({ iso }: { iso: string }) {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return null;
-  return (
-    <>
-      {new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" }).format(
-        date,
-      )}
-    </>
-  );
+  return <>{formatUtcDate(date)}</>;
 }
 
 async function errorText(response: Response, fallback: string): Promise<string> {

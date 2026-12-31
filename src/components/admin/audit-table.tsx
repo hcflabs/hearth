@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { format } from "date-fns";
 import { FileSearch } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -21,6 +20,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { EmptyState } from "@/components/empty-state";
+import { formatUtcDateTime } from "@/lib/date-format";
 
 export interface AuditRow {
   id: string;
@@ -44,11 +44,7 @@ interface AuditTableProps {
 }
 
 function friendlyDateTime(value: string): string {
-  try {
-    return format(new Date(value), "MMM d, y · h:mm a");
-  } catch {
-    return value;
-  }
+  return formatUtcDateTime(value, value);
 }
 
 function entityLabel(entityType: string): string {

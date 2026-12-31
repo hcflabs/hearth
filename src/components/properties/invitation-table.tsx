@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { format } from "date-fns";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -31,6 +30,7 @@ import {
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { PROPERTY_ROLE_OPTIONS, propertyRoleLabel } from "@/lib/properties";
+import { formatUtcDate } from "@/lib/date-format";
 
 export interface InvitationRow {
   id: string;
@@ -74,11 +74,7 @@ const STATUS_VARIANTS: Record<
 };
 
 function friendlyDate(value: string): string {
-  try {
-    return format(new Date(value), "MMM d, y");
-  } catch {
-    return value;
-  }
+  return formatUtcDate(value, value);
 }
 
 export function InvitationTable({ propertyId, invitations }: InvitationTableProps) {
