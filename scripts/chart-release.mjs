@@ -204,6 +204,18 @@ function formatEntry(commit, baseUrl) {
   return `- ${commit.subject} (${ref})`;
 }
 
+/**
+ * Build the GitHub Release / approval notes for a chart release.
+ *
+ * @param {object} options
+ * @param {{ name: string, version: string }} options.chart
+ * @param {string} options.previousVersion
+ * @param {string | null} [options.previousTag]
+ * @param {string} options.version
+ * @param {Array<{ sha: string, subject: string, body?: string }>} options.commits
+ * @param {string | null} [options.baseUrl]
+ * @param {string} [options.rangeLabel]
+ */
 export function buildChangelog({ chart, previousVersion, previousTag = null, version, commits, baseUrl = null, rangeLabel = "" }) {
   const tagPrefix = `chart-${chart.name}-v`;
   const groups = {
