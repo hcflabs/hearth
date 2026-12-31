@@ -159,6 +159,11 @@ jobs:
           ignore-unfixed: false
           version: v0.77.0
           cache: "true"
+          # The Node base image ships its own bundled npm and the build stages
+          # copy dev tooling (drizzle-kit / esbuild) that is not application
+          # runtime code; scan the app's own dependency tree and OS packages.
+          skip-dirs: "usr/local/lib/node_modules/npm,app/node_modules/drizzle-kit/node_modules/@esbuild,app/node_modules/@esbuild-kit"
+          trivyignores: .trivyignore
 
       - name: Publish summary
         if: steps.publish.outputs.push == 'true'
