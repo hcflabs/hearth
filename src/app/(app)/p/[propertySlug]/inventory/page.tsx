@@ -6,6 +6,8 @@ import { Package, ShieldCheck } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { PageHeader, EmptyState } from "@/components/empty-state";
+import { ExportMenu } from "@/components/import-export/export-menu";
+import { ImportDialog } from "@/components/import-export/import-dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Tabs,
@@ -214,6 +216,22 @@ async function Content({ params, searchParams }: PageProps) {
         eyebrow="Inventory"
         title="Everything you own"
         description="Keep track of what you have, where it lives, and how it's doing."
+        action={
+          <div className="flex flex-wrap items-center gap-2">
+            <ImportDialog propertyId={property.id} module="items" canWrite={canManage} />
+            <ExportMenu
+              propertyId={property.id}
+              options={[
+                { module: "items", label: "Items (CSV)" },
+                { module: "item_field_definitions", label: "Custom fields (CSV)" },
+                { module: "maintenance_plans", label: "Maintenance plans (CSV)" },
+                { module: "maintenance_logs", label: "Maintenance logs (CSV)" },
+                { module: "item_loans", label: "Loans (CSV)" },
+                { module: "item_links", label: "Related items (CSV)" },
+              ]}
+            />
+          </div>
+        }
       />
 
       <Tabs defaultValue="items" className="mt-8 gap-6">

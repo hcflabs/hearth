@@ -4,6 +4,8 @@ import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 import { FolderKanban, Plus } from "lucide-react";
 import { EmptyState, PageHeader } from "@/components/empty-state";
+import { ExportMenu } from "@/components/import-export/export-menu";
+import { ImportDialog } from "@/components/import-export/import-dialog";
 import { ProjectTable, type ProjectFilterValues } from "@/components/projects/project-table";
 import { buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -107,15 +109,26 @@ async function Content({ params, searchParams }: PageProps) {
         title={`Projects at ${property.name}`}
         description="What you're working on around the house, from small fixes to bigger plans."
         action={
-          canWrite ? (
-            <Link
-              href={`/p/${property.slug}/projects/new`}
-              className={buttonVariants({ className: "h-9 gap-1.5 px-3.5" })}
-            >
-              <Plus className="size-4" aria-hidden />
-              New project
-            </Link>
-          ) : null
+          <div className="flex flex-wrap items-center gap-2">
+            <ImportDialog propertyId={property.id} module="projects" canWrite={canWrite} />
+            <ExportMenu
+              propertyId={property.id}
+              options={[
+                { module: "projects", label: "Projects (CSV)" },
+                { module: "tasks", label: "Tasks (CSV)" },
+                { module: "expenses", label: "Expenses (CSV)" },
+              ]}
+            />
+            {canWrite ? (
+              <Link
+                href={`/p/${property.slug}/projects/new`}
+                className={buttonVariants({ className: "h-9 gap-1.5 px-3.5" })}
+              >
+                <Plus className="size-4" aria-hidden />
+                New project
+              </Link>
+            ) : null}
+          </div>
         }
       />
 

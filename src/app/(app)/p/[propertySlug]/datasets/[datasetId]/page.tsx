@@ -4,6 +4,8 @@ import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 import { PageHeader } from "@/components/empty-state";
 import { DatasetGrid } from "@/components/datasets/dataset-grid";
+import { ExportMenu } from "@/components/import-export/export-menu";
+import { ImportDialog } from "@/components/import-export/import-dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ForbiddenError, NotFoundError } from "@/server/http/errors";
 import { getSessionActor } from "@/server/auth/actor";
@@ -17,6 +19,7 @@ export const metadata = {
 
 interface PageProps {
   params: Promise<{ propertySlug: string; datasetId: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
 function Loading() {
@@ -32,12 +35,14 @@ function Loading() {
   );
 }
 
-async function Content({ params }: PageProps) {
+async function Content({ params, searchParams }: PageProps) {
   await connection();
   const actor = await getSessionActor();
   if (!actor) redirect("/login");
 
   const { propertySlug, datasetId } = await params;
+  const rawSearch = await searchParams;
+  const importRequested = rawSearch.import === "csv" || rawSearch.import?.[0] === "csv";
   let property;
   try {
     property = await getPropertyBySlug(actor, propertySlug);
@@ -88,6 +93,24 @@ async function Content({ params }: PageProps) {
           dataset.description ||
           "A flexible table shaped around what you need to keep track of."
         }
+        action={
+          <div className="flex flex-wrap items-center gap-2">
+            {canWrite ? (
+              <ImportDialog
+                propertyId={property.id}
+                module="dataset_rows"
+                datasetId={dataset.id}
+                canWrite={canWrite}
+                defaultOpen={importRequested}
+              />
+            ) : null}
+            <ExportMenu
+              propertyId={property.id}
+              datasetId={dataset.id}
+              options={[{ module: "dataset_rows", label: "This dataset (CSV)" }]}
+            />
+          </div>
+        }
       />
 
       <p className="mt-4 text-xs font-medium uppercase tracking-[0.16em] text-muted-foreground">
@@ -107,10 +130,10 @@ async function Content({ params }: PageProps) {
   );
 }
 
-export default function DatasetPage({ params }: PageProps) {
+export default function DatasetPage({ params, searchParams }: PageProps) {
   return (
     <Suspense fallback={<Loading />}>
-      <Content params={params} />
+      <Content params={params} searchParams={searchParams} />
     </Suspense>
   );
 }

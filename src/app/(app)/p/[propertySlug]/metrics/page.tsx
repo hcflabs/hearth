@@ -4,6 +4,8 @@ import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 import { Plus, Ruler } from "lucide-react";
 import { EmptyState, PageHeader } from "@/components/empty-state";
+import { ExportMenu } from "@/components/import-export/export-menu";
+import { ImportDialog } from "@/components/import-export/import-dialog";
 import { MetricCards, type MetricCardData } from "@/components/metrics/metric-cards";
 import { buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -98,15 +100,25 @@ async function Content({ params }: PageProps) {
         title={`Metrics at ${property.name}`}
         description="Readings over time, like energy use or savings, kept in one calm place."
         action={
-          canWrite ? (
-            <Link
-              href={`/p/${property.slug}/metrics/new`}
-              className={buttonVariants({ className: "h-9 gap-1.5 px-3.5" })}
-            >
-              <Plus className="size-4" aria-hidden />
-              New metric
-            </Link>
-          ) : null
+          <div className="flex flex-wrap items-center gap-2">
+            <ImportDialog propertyId={property.id} module="metrics" canWrite={canWrite} />
+            <ExportMenu
+              propertyId={property.id}
+              options={[
+                { module: "metrics", label: "Metrics (CSV)" },
+                { module: "readings", label: "Readings (CSV)" },
+              ]}
+            />
+            {canWrite ? (
+              <Link
+                href={`/p/${property.slug}/metrics/new`}
+                className={buttonVariants({ className: "h-9 gap-1.5 px-3.5" })}
+              >
+                <Plus className="size-4" aria-hidden />
+                New metric
+              </Link>
+            ) : null}
+          </div>
         }
       />
 
