@@ -1,21 +1,27 @@
 # Security Policy
 
-## Supported Versions
+Hearth is a self-hosted application that stores household inventory, project,
+and personal data. Please avoid opening public issues for security reports.
 
-Use this section to tell people about which versions of your project are
-currently being supported with security updates.
+## Supported versions
 
-| Version | Supported          |
-| ------- | ------------------ |
-| 5.1.x   | :white_check_mark: |
-| 5.0.x   | :x:                |
-| 4.0.x   | :white_check_mark: |
-| < 4.0   | :x:                |
+Security fixes are made on `main` and included in the next published image or
+Helm chart release. There are no long-lived maintenance branches; run the
+latest published image or chart version and keep `BETTER_AUTH_SECRET`,
+database credentials, and uploaded files private.
 
-## Reporting a Vulnerability
+## Reporting a vulnerability
 
-Use this section to tell people how to report a vulnerability.
+Report vulnerabilities privately through
+[GitHub Security Advisories](https://github.com/hcflabs/hearth/security/advisories/new).
 
-Tell them where to go, how often they can expect to get an update on a
-reported vulnerability, what to expect if the vulnerability is accepted or
-declined, etc.
+Please include:
+
+- the affected commit, image tag, or chart version;
+- a description of the issue and its impact;
+- reproduction steps or a proof of concept;
+- any suggested fix or mitigation.
+
+You can expect an initial acknowledgment within three business days and
+updates as the report is triaged and fixed. Please allow time for a fix to be
+released before public disclosure.
