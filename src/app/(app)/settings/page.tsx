@@ -2,9 +2,11 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { connection } from "@/server/connection";
+import { readSearchParams } from "@/server/search-params";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PageHeader } from "@/components/empty-state";
+import { AppearancePanel } from "@/components/settings/appearance-panel";
 import { ProfileForm } from "@/components/settings/profile-form";
 import { SessionTable, type SessionRow } from "@/components/settings/session-table";
 import { TokenKeys, type TokenKeyRow } from "@/components/settings/token-keys";
@@ -18,9 +20,15 @@ import { DEMO_SESSION_ID } from "@/demo/constants";
 
 const demoMode = config.DEMO_MODE;
 
+const TAB_VALUES = new Set(["profile", "sessions", "token-keys", "appearance"]);
+
 export const metadata = {
   title: `Settings · ${process.env.NEXT_PUBLIC_APP_NAME || "Hearth"}`,
 };
+
+interface PageProps {
+  searchParams: Promise<{ tab?: string | string[] }>;
+}
 
 function Loading() {
   return (
@@ -31,13 +39,17 @@ function Loading() {
   );
 }
 
-async function Content() {
+async function Content({ searchParams }: PageProps) {
   await connection();
   const actor = await getSessionActor();
   if (!actor) redirect("/login");
 
   const profile = await getOwnProfile(actor);
   if (!profile) redirect("/login");
+
+  const params = await readSearchParams(searchParams);
+  const requestedTab = typeof params.tab === "string" ? params.tab : "profile";
+  const initialTab = TAB_VALUES.has(requestedTab) ? requestedTab : "profile";
 
   let currentSessionId: string | null;
   if (demoMode) {
@@ -82,14 +94,15 @@ async function Content() {
       <PageHeader
         eyebrow="Your account"
         title="Settings"
-        description="Your profile, the devices signed in to your account, and API keys for scripts."
+        description="Your profile, how Hearth looks, the devices signed in to your account, and API keys for scripts."
       />
 
-      <Tabs defaultValue="profile" className="mt-8 gap-6">
+      <Tabs defaultValue={initialTab} className="mt-8 gap-6">
         <TabsList variant="line" className="justify-start gap-6 border-b border-border p-0">
           <TabsTrigger value="profile">Profile</TabsTrigger>
           <TabsTrigger value="sessions">Sessions</TabsTrigger>
           <TabsTrigger value="token-keys">API token keys</TabsTrigger>
+          <TabsTrigger value="appearance">Appearance</TabsTrigger>
         </TabsList>
 
         <TabsContent value="profile" className="mt-2">
@@ -106,15 +119,19 @@ async function Content() {
             properties={properties.map((property) => ({ id: property.id, name: property.name }))}
           />
         </TabsContent>
+
+        <TabsContent value="appearance" className="mt-2">
+          <AppearancePanel />
+        </TabsContent>
       </Tabs>
     </div>
   );
 }
 
-export default function SettingsPage() {
+export default function SettingsPage({ searchParams }: PageProps) {
   return (
     <Suspense fallback={<Loading />}>
-      <Content />
+      <Content searchParams={searchParams} />
     </Suspense>
   );
 }

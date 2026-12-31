@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
@@ -53,22 +54,26 @@ export function ExportMenu({ propertyId, options, datasetId, label = "Export" }:
         }
       />
       <DropdownMenuContent align="end" className="w-60">
-        <DropdownMenuLabel>Save a CSV copy</DropdownMenuLabel>
-        {options.map((option) => (
-          <DropdownMenuItem key={option.module} onClick={() => download(option.module)}>
-            {option.label}
-          </DropdownMenuItem>
-        ))}
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>Save a CSV copy</DropdownMenuLabel>
+          {options.map((option) => (
+            <DropdownMenuItem key={option.module} onClick={() => download(option.module)}>
+              {option.label}
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuGroup>
         <DropdownMenuSeparator />
-        <DropdownMenuLabel>Full property backup</DropdownMenuLabel>
-        <DropdownMenuItem onClick={() => downloadHref(`/api/v1/export/${propertyId}`)}>
-          Everything as JSON
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          onClick={() => downloadHref(`/api/v1/export/${propertyId}?attachments=zip`)}
-        >
-          Everything with files (zip)
-        </DropdownMenuItem>
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>Full property backup</DropdownMenuLabel>
+          <DropdownMenuItem onClick={() => downloadHref(`/api/v1/export/${propertyId}`)}>
+            Everything as JSON
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            onClick={() => downloadHref(`/api/v1/export/${propertyId}?attachments=zip`)}
+          >
+            Everything with files (zip)
+          </DropdownMenuItem>
+        </DropdownMenuGroup>
       </DropdownMenuContent>
     </DropdownMenu>
   );

@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { DM_Sans, Fraunces } from "next/font/google";
 import { cn } from "@/lib/utils";
+import { themeInitScript } from "@/lib/theme";
 import { DemoRuntime } from "@/components/demo-runtime";
+import { ThemeProvider } from "@/components/theme-provider";
 import "./globals.css";
 
 const fraunces = Fraunces({
@@ -29,11 +31,18 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html
       lang="en"
+      data-theme="hearth"
+      suppressHydrationWarning
       className={cn("font-sans", dmSans.variable, fraunces.variable)}
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+      </head>
       <body>
-        {children}
-        <DemoRuntime />
+        <ThemeProvider>
+          {children}
+          <DemoRuntime />
+        </ThemeProvider>
       </body>
     </html>
   );
