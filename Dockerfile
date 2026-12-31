@@ -1,14 +1,38 @@
 # syntax=docker/dockerfile:1
+#
+# Hearth production image.
+#
+# Build from a clean checkout at the repository root:
+#
+#   docker build -t hearth:dev .
+#
+# The build needs no secrets or local .env file. Dummy build-time values are
+# used only so module-level configuration validation can run during
+# `next build`; runtime configuration comes from the container environment.
+#
+# Run (with a reachable Postgres database) or use `docker compose up --build`:
+#
+#   docker run --rm -p 3000:3000 \
+#     -e DATABASE_URL="postgresql://hearth:<password>@db:5432/hearth" \
+#     -e BETTER_AUTH_SECRET="$(openssl rand -hex 32)" \
+#     -e BETTER_AUTH_URL="http://localhost:3000" \
+#     -e APP_URL="http://localhost:3000" \
+#     -v hearth-uploads:/data/uploads \
+#     hearth:dev
+#
+# The runtime image contains only the traced production dependencies, the
+# compiled Next.js standalone server, migrations, and static assets. It runs
+# as the unprivileged `hearth` user (UID 1001).
 
-# ---- deps: install exact locked dependencies ---------------------------------
-FROM node:22-alpine AS deps
+# ---- deps: install exact locked dependencies for the build -------------------
+FROM node:22.22-alpine AS deps
 WORKDIR /app
 RUN apk add --no-cache libc6-compat
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 
 # ---- builder: compile the Next.js app ----------------------------------------
-FROM node:22-alpine AS builder
+FROM node:22.22-alpine AS builder
 WORKDIR /app
 RUN apk add --no-cache libc6-compat
 ENV NEXT_TELEMETRY_DISABLED=1
@@ -24,7 +48,7 @@ COPY . .
 RUN npm run build
 
 # ---- runner: minimal production image ----------------------------------------
-FROM node:22-alpine AS runner
+FROM node:22.22-alpine AS runner
 WORKDIR /app
 RUN apk add --no-cache libc6-compat \
   && addgroup --system --gid 1001 hearth \
@@ -35,18 +59,21 @@ ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
     PORT=3000 \
     UPLOAD_DIR=/data/uploads
-COPY --from=deps --chown=hearth:hearth /app/node_modules ./node_modules
-COPY --from=builder --chown=hearth:hearth /app/.next ./.next
-COPY --chown=hearth:hearth package.json package-lock.json tsconfig.json drizzle.config.ts ./
-COPY --chown=hearth:hearth drizzle ./drizzle
+COPY --from=builder --chown=hearth:hearth /app/.next/standalone ./
+COPY --from=builder --chown=hearth:hearth /app/.next/static ./.next/static
+# Next bundles drizzle-orm into the server chunks; the standalone migration
+# runner imports it directly, so copy the package from the build deps stage.
+COPY --from=deps --chown=hearth:hearth /app/node_modules/drizzle-orm ./node_modules/drizzle-orm
+COPY --from=builder --chown=hearth:hearth /app/public ./public
+COPY --from=builder --chown=hearth:hearth /app/drizzle ./drizzle
 COPY --chown=hearth:hearth src/server/db/migrate.ts ./src/server/db/migrate.ts
 COPY --chown=hearth:hearth docker/entrypoint.sh ./docker/entrypoint.sh
 RUN chmod +x ./docker/entrypoint.sh
-USER hearth
+USER 1001:1001
 EXPOSE 3000
 VOLUME ["/data/uploads"]
 HEALTHCHECK --interval=10s --timeout=5s --start-period=20s --retries=6 \
-  CMD wget -qO- "http://127.0.0.1:${PORT}/api/health" >/dev/null || exit 1
-# Apply pending Drizzle migrations, then start the server.
+  CMD ["sh", "-c", "wget -qO- \"http://127.0.0.1:${PORT}/api/health\" >/dev/null || exit 1"]
+# Apply pending Drizzle migrations, then start the standalone server.
 ENTRYPOINT ["./docker/entrypoint.sh"]
-CMD ["npm", "start"]
+CMD ["node", "server.js"]
