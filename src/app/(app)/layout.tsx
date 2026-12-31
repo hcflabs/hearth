@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
-import { connection } from "next/server";
+import { connection } from "@/server/connection";
 import { eq } from "drizzle-orm";
 import { db } from "@/server/db";
 import { user } from "@/server/db/schema/auth";

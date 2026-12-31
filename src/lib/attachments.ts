@@ -112,10 +112,22 @@ export function formatFileSize(bytes: number): string {
   return `${rounded} ${unit}`;
 }
 
+function demoAssetUrl(pathname: string): string {
+  const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
+  return `${basePath}${pathname}`;
+}
+
 export function attachmentDownloadUrl(attachmentId: string): string {
+  // Static demo builds have no attachment route; serve the bundled placeholder.
+  if (process.env.NEXT_PUBLIC_DEMO_MODE === "1") {
+    return demoAssetUrl("/demo/placeholder.svg");
+  }
   return `/api/v1/attachments/${attachmentId}`;
 }
 
 export function attachmentThumbnailUrl(attachmentId: string): string {
+  if (process.env.NEXT_PUBLIC_DEMO_MODE === "1") {
+    return demoAssetUrl("/demo/placeholder.svg");
+  }
   return `/api/v1/attachments/${attachmentId}/thumbnail`;
 }

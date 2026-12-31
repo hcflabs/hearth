@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
-import { connection } from "next/server";
+import { connection } from "@/server/connection";
 import { and, asc, desc, eq, inArray, isNull, ne } from "drizzle-orm";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ItemDetail, type ItemDetailAuditEvent, type ItemDetailData } from "@/components/inventory/item-detail";
@@ -29,6 +29,7 @@ import type { AttachmentView } from "@/lib/attachments";
 import type { MaintenanceDueState } from "@/lib/maintenance";
 import type { LoanRow } from "@/components/inventory/loan-section";
 import type { RelatedItemLinkRow, RelatedItemOption } from "@/components/inventory/related-items";
+import { DEMO_ITEM_IDS } from "@/demo/constants";
 
 export const metadata = {
   title: `Item · ${process.env.NEXT_PUBLIC_APP_NAME || "Hearth"}`,
@@ -37,6 +38,13 @@ export const metadata = {
 interface PageProps {
   params: Promise<{ propertySlug: string; itemId: string }>;
 }
+
+function demoItemParams({ params }: { params: { propertySlug: string } }) {
+  return (DEMO_ITEM_IDS[params.propertySlug] ?? []).map((itemId) => ({ itemId }));
+}
+
+export const generateStaticParams =
+  process.env.STATIC_EXPORT === "1" ? demoItemParams : undefined;
 
 function Loading() {
   return (

@@ -56,6 +56,7 @@ Every setting is an environment variable documented with comments in
   `MAINTENANCE_UPCOMING_DAYS`, `WARRANTY_ALERT_DAYS`, `EXPIRY_ALERT_DAYS`.
 - Optional email: `SMTP_URL`, `MAIL_FROM` (invite/reset links are shown in-app
   when unset).
+- Static demo: `DEMO_MODE`, `BASE_PATH` (used by `npm run build:static`).
 
 `tests/unit/env-example.test.ts` fails if `.env.example` drifts from the
 config schema.
@@ -87,6 +88,30 @@ curl http://localhost:3000/api/health
 Put Hearth behind a TLS reverse proxy on a trusted network. Back up the
 `pgdata` and `uploads` volumes (or run the script below inside the app
 container or against the database/upload path).
+
+## Static demo build (GitHub Pages)
+
+For a browsable demo with no server or database, build a static bundle from
+the bundled demo dataset:
+
+```bash
+BASE_PATH=/hearth npm run build:static
+# or: npm run build:static -- --base-path=/hearth
+```
+
+The deployable site is written to `out/` (`out/index.html`, `out/_next/`,
+pre-rendered pages, `out/.nojekyll`, and `out/404.html` for deep-link
+fallback). `BASE_PATH` defaults to `/<package name>` (`/hearth`) and must match
+the repository name for a GitHub Pages project site. The build does not need
+`DATABASE_URL` or any auth secret; API calls are answered in the browser from
+sample data, which resets on reload.
+
+Preview locally from the same subpath:
+
+```bash
+mkdir -p site/hearth && cp -r out/. site/hearth/
+npx serve site        # http://localhost:3000/hearth/
+```
 
 ## Backups and restore
 

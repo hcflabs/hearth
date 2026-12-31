@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { connection } from "next/server";
+import { connection } from "@/server/connection";
 import { Home, Plus } from "lucide-react";
 import { EmptyState, PageHeader } from "@/components/empty-state";
 import { MetricCards, type MetricCardData } from "@/components/metrics/metric-cards";

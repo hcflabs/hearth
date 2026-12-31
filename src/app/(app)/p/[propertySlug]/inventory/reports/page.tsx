@@ -1,7 +1,8 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { connection } from "next/server";
+import { connection } from "@/server/connection";
+import { readSearchParams } from "@/server/search-params";
 import { PageHeader } from "@/components/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -52,7 +53,7 @@ async function Content({ params, searchParams }: PageProps) {
     notFound();
   }
 
-  const rawParams = await searchParams;
+  const rawParams = await readSearchParams(searchParams);
   const rawQuery: Record<string, string> = {};
   for (const [key, value] of Object.entries(rawParams)) {
     const first = Array.isArray(value) ? value[0] : value;

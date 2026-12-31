@@ -138,16 +138,18 @@ function SidebarLink({
   item,
   pathname,
   currentSlug,
+  fallbackSlug,
   onNavigate,
 }: {
   item: NavItem;
   pathname: string;
   currentSlug: string | null;
+  fallbackSlug: string | null;
   onNavigate: () => void;
 }) {
   const Icon = NAV_ICONS[item.icon];
-  const href = navHref(item.href, currentSlug);
-  const active = isNavActive(pathname, item.href, currentSlug);
+  const href = navHref(item.href, currentSlug, fallbackSlug);
+  const active = isNavActive(pathname, item.href, currentSlug, fallbackSlug);
 
   return (
     <Link
@@ -267,12 +269,14 @@ function SidebarPanel({
   properties,
   pathname,
   currentSlug,
+  fallbackSlug,
   onNavigate,
 }: {
   actor: ShellActor;
   properties: PropertyOption[];
   pathname: string;
   currentSlug: string | null;
+  fallbackSlug: string | null;
   onNavigate: () => void;
 }) {
   const items = visibleNav(actor.isAdmin);
@@ -307,6 +311,7 @@ function SidebarPanel({
             item={item}
             pathname={pathname}
             currentSlug={currentSlug}
+            fallbackSlug={fallbackSlug}
             onNavigate={onNavigate}
           />
         ))}
@@ -320,6 +325,7 @@ function SidebarPanel({
               item={adminItem}
               pathname={pathname}
               currentSlug={currentSlug}
+              fallbackSlug={fallbackSlug}
               onNavigate={onNavigate}
             />
           </div>
@@ -332,6 +338,7 @@ function SidebarPanel({
             item={settingsItem}
             pathname={pathname}
             currentSlug={currentSlug}
+            fallbackSlug={fallbackSlug}
             onNavigate={onNavigate}
           />
         ) : null}
@@ -345,6 +352,9 @@ export function AppShell({ actor, properties, children }: AppShellProps) {
   const pathname = usePathname();
   const router = useRouter();
   const currentSlug = extractPropertySlug(pathname);
+  // On the portfolio overview there is no active property yet; point module
+  // links at the first accessible property so they resolve instead of 404ing.
+  const fallbackSlug = currentSlug ? null : properties[0]?.slug ?? null;
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -379,6 +389,7 @@ export function AppShell({ actor, properties, children }: AppShellProps) {
             properties={properties}
             pathname={pathname}
             currentSlug={currentSlug}
+            fallbackSlug={fallbackSlug}
             onNavigate={() => setMobileNavOpen(false)}
           />
         </aside>
@@ -420,6 +431,7 @@ export function AppShell({ actor, properties, children }: AppShellProps) {
                 properties={properties}
                 pathname={pathname}
                 currentSlug={currentSlug}
+                fallbackSlug={fallbackSlug}
                 onNavigate={() => setMobileNavOpen(false)}
               />
             </SheetContent>

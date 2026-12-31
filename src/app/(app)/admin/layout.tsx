@@ -1,9 +1,7 @@
 import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
-import { connection } from "next/server";
+import { connection } from "@/server/connection";
 import { getSessionActor } from "@/server/auth/actor";
-
-export const instant = false;
 
 export default async function AdminLayout({ children }: { children: ReactNode }) {
   await connection();
