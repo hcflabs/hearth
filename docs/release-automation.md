@@ -189,10 +189,9 @@ container packages under `ghcr.io/hcflabs/charts/*` and OCI needs no
     oci://...`, and `helm template` against the published OCI artifact.
 - Consumer usage is documented in `charts/hearth/README.md`
   (`helm registry login ghcr.io`, `helm pull oci://...`, exact
-  `helm upgrade --install ... --version X.Y.Z`). GHCR packages created from
-  this private repository default to private/internal, so consumers need a
-  GitHub token with `read:packages`; making the package public removes the
-  login requirement.
+  `helm upgrade --install ... --version X.Y.Z`). This private repository's GHCR
+  package is private, so consumers need a GitHub token with `read:packages`;
+  making the package public removes the login requirement.
 
 ## Token permissions (least privilege)
 
@@ -260,12 +259,12 @@ Local packaging/publish checks:
 ```bash
 # Classic repo smoke (helm package + helm repo index + repo add/search/pull)
 helm package charts/hearth --destination dist/chart
-node scripts/chart-smoke.mjs repo --tgz dist/chart/hearth-0.2.0.tgz
+node scripts/chart-smoke.mjs repo --tgz dist/chart/hearth-0.3.2.tgz
 
 # Publish to a local OCI registry (e.g. distribution registry on localhost)
 helm registry login ghcr.io --username <user> --password-stdin <<< "$GH_TOKEN"
-node scripts/chart-publish.mjs --registry oci://ghcr.io/hcflabs/charts --tag chart-hearth-v0.2.0
-node scripts/chart-smoke.mjs oci --registry oci://ghcr.io/hcflabs/charts --version 0.2.0
+node scripts/chart-publish.mjs --registry oci://ghcr.io/hcflabs/charts --tag chart-hearth-v0.3.2
+node scripts/chart-smoke.mjs oci --registry oci://ghcr.io/hcflabs/charts --version 0.3.2
 ```
 
 Lint the workflow with `actionlint .github/workflows/release.yaml`.
