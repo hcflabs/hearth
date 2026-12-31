@@ -65,3 +65,14 @@ Name of the chart-managed ConfigMap.
 {{- define "hearth.configMapName" -}}
 {{- printf "%s-config" (include "hearth.fullname" .) | trunc 63 | trimSuffix "-" }}
 {{- end }}
+
+{{/*
+Name of the PersistentVolumeClaim used for uploads.
+*/}}
+{{- define "hearth.persistenceClaimName" -}}
+{{- if .Values.persistence.existingClaim }}
+{{- .Values.persistence.existingClaim | trunc 63 | trimSuffix "-" }}
+{{- else }}
+{{- printf "%s-%s" (include "hearth.fullname" .) .Values.persistence.name | trunc 63 | trimSuffix "-" }}
+{{- end }}
+{{- end }}

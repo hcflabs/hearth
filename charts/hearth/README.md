@@ -44,6 +44,55 @@ helm upgrade --install hearth charts/hearth -n hearth -f values.local.yaml
 The application and its ConfigMap/templates are chart defaults; every
 deployment should override the URLs and supply the Secret above.
 
+## Production deployment
+
+A production overlay lives at `charts/hearth/values-prod.yaml`. It enables:
+
+- 3 replicas minimum (HPA `minReplicas: 3`, `maxReplicas: 10`, CPU target 70%,
+  scale-up/scale-down behavior)
+- resource requests (`250m`/`512Mi`) and limits (`1`/`1Gi`)
+- `PodDisruptionBudget` (`minAvailable: 2`)
+- `topologySpreadConstraints` across nodes (selector labels injected by the chart)
+- hardened `securityContext` / `podSecurityContext`: `runAsNonRoot`,
+  `readOnlyRootFilesystem`, `allowPrivilegeEscalation: false`, all capabilities
+  dropped, `seccompProfile: RuntimeDefault`
+- a `/tmp` `emptyDir` and a PVC for `/data/uploads` so the app runs with a
+  read-only root filesystem
+- `NetworkPolicy` restricting ingress to the ingress controller and allowing
+  egress only to DNS, PostgreSQL and outbound HTTPS/SMTP
+- `terminationGracePeriodSeconds: 60`
+- a pinned image tag (`0.1.0`; swap `image.digest` for a `sha256:...` digest for
+  content-addressed pinning)
+- Ingress with TLS for `hearth.example.com` (override host/secret/class for
+  the target cluster)
+
+Deploy with:
+
+```bash
+helm upgrade --install hearth charts/hearth \
+  -f charts/hearth/values-prod.yaml \
+  --namespace hearth \
+  --create-namespace
+```
+
+`values-prod.yaml` contains no plaintext secrets. Before deploying, create the
+`hearth-secrets` Secret in the target namespace (see the `kubectl create
+secret` command above); the Deployment loads it via `envFrom.secretRef`.
+Override `APP_URL`, `BETTER_AUTH_URL`, `ingress.hosts`, `ingress.tls`,
+`image.tag`/`image.digest`, `persistence.storageClassName` and the NetworkPolicy
+namespace/peer selectors for the target environment.
+
+Production prerequisites:
+
+- an ingress controller (the overlay assumes `ingress-nginx` and cert-manager
+  annotations; adjust `ingress.className`, `ingress.annotations` or set
+  `ingress.enabled=false`)
+- metrics-server for the HPA
+- a default StorageClass or explicit `persistence.storageClassName` /
+  `persistence.existingClaim`
+- a CNI that enforces NetworkPolicy (otherwise setting `networkPolicy.enabled`
+  is a harmless no-op)
+
 ## Values
 
 | Key | Type | Default | Description |
@@ -52,10 +101,12 @@ deployment should override the URLs and supply the Secret above.
 | `fullnameOverride` | string | `""` | Override the full generated resource name. |
 | `component` | string | `web` | Value for the `app.kubernetes.io/component` label. |
 | `image.repository` | string | `ghcr.io/hcflabs/hearth` | Container image repository. |
-| `image.tag` | string | `""` (defaults to `.Chart.AppVersion`) | Container image tag. Never hardcoded in templates; defaults to `appVersion`. |
+| `image.tag` | string | `""` (defaults to `.Chart.AppVersion`) | Container image tag. Never hardcoded in templates; defaults to `appVersion`. Rendering fails if `latest` is used without a digest. |
+| `image.digest` | string | `""` | Optional image digest (`sha256:...`). Overrides `image.tag` when set; must start with `sha256:`. |
 | `image.pullPolicy` | string | `IfNotPresent` | Image pull policy. |
 | `imagePullSecrets` | list | `[]` | Image pull secrets (`[{name: ...}]`). |
 | `replicaCount` | int | `1` | Deployment replica count. Ignored when `hpa.enabled` is true. |
+| `terminationGracePeriodSeconds` | int | `30` | Pod termination grace period. |
 | `serviceAccount.create` | bool | `true` | Create a dedicated ServiceAccount. |
 | `serviceAccount.name` | string | `""` | ServiceAccount name override. Defaults to the release fullname, or `default` when `create` is false. |
 | `serviceAccount.automountServiceAccountToken` | bool | `false` | Automount the ServiceAccount API token. |
@@ -89,9 +140,27 @@ deployment should override the URLs and supply the Secret above.
 | `config.MAINTENANCE_UPCOMING_DAYS` | string | `"30"` | Maintenance look-ahead window. |
 | `config.WARRANTY_ALERT_DAYS` | string | `"90"` | Warranty alert window. |
 | `config.EXPIRY_ALERT_DAYS` | string | `"30"` | Expiry alert window. |
+| `persistence.enabled` | bool | `false` | Provision/mount a PVC for uploaded attachments. |
+| `persistence.name` | string | `uploads` | Suffix of the chart-managed PVC name (`<fullname>-uploads`). |
+| `persistence.existingClaim` | string | `""` | Use a pre-existing PVC instead of creating one. |
+| `persistence.storageClassName` | string | `""` | StorageClass for the chart-managed PVC. |
+| `persistence.accessModes` | list | `[ReadWriteOnce]` | PVC access modes. |
+| `persistence.size` | string | `10Gi` | PVC storage request. |
+| `persistence.mountPath` | string | `/data/uploads` | Container path where uploads are mounted (keep in sync with `config.UPLOAD_DIR`). |
+| `persistence.annotations` | object | `{}` | Annotations for the chart-managed PVC. |
+| `extraVolumes` | list | `[]` | Additional Pod volumes. |
+| `extraVolumeMounts` | list | `[]` | Additional container volume mounts. |
 | `nodeSelector` | object | `{}` | Pod node selector. |
 | `tolerations` | list | `[]` | Pod tolerations. |
 | `affinity` | object | `{}` | Pod affinity/anti-affinity rules. |
+| `topologySpreadConstraints` | list | `[]` | Pod topology spread constraints. Constraints without a `labelSelector` get the chart's selector labels injected automatically. |
+| `podDisruptionBudget.enabled` | bool | `false` | Render a PodDisruptionBudget. |
+| `podDisruptionBudget.minAvailable` | int/string | `1` | Minimum available pods. Set to `null` to use `maxUnavailable` instead. |
+| `podDisruptionBudget.maxUnavailable` | int/string | `null` | Maximum unavailable pods when `minAvailable` is `null`. |
+| `networkPolicy.enabled` | bool | `false` | Render a NetworkPolicy targeting the Pods. |
+| `networkPolicy.policyTypes` | list | `[Ingress, Egress]` | Policy types enforced. |
+| `networkPolicy.ingress` | list | `[]` | Ingress rules. |
+| `networkPolicy.egress` | list | `[]` | Egress rules. |
 | `ingress.enabled` | bool | `false` | Render the Ingress resource. |
 | `ingress.className` | string | `""` | IngressClass name. |
 | `ingress.annotations` | object | `{}` | Ingress annotations, e.g. cert-manager or proxy settings. |
@@ -125,17 +194,31 @@ so version bumps do not mutate immutable Deployment selectors.
 - `configmap.yaml` — Non-secret application configuration.
 - `ingress.yaml` — Optional Ingress (gated by `ingress.enabled`).
 - `hpa.yaml` — Optional HPA (gated by `hpa.enabled`).
-- `_helpers.tpl` — Name, fullname, labels, selector, ServiceAccount and ConfigMap helpers.
+- `pdb.yaml` — Optional PodDisruptionBudget (gated by `podDisruptionBudget.enabled`).
+- `networkpolicy.yaml` — Optional NetworkPolicy (gated by `networkPolicy.enabled`).
+- `pvc.yaml` — Optional uploads PersistentVolumeClaim (gated by `persistence.enabled` and no `existingClaim`).
+- `NOTES.txt` / `_notes.tpl` — Post-install access instructions (release, namespace, URLs, rollout status).
+- `_helpers.tpl` — Name, fullname, labels, selector, ServiceAccount, ConfigMap and PVC helpers.
 
 ## Rendering and validation
 
 ```bash
-helm lint charts/hearth
+helm lint --strict charts/hearth
+helm lint --strict charts/hearth -f charts/hearth/values-prod.yaml
+
 helm template test charts/hearth
 helm template test charts/hearth \
   --set ingress.enabled=true \
   --set 'ingress.hosts[0].host=hearth.example.com' \
   --set hpa.enabled=true
+
+helm template prod charts/hearth -f charts/hearth/values-prod.yaml \
+  --namespace hearth > rendered-prod.yaml
+kubeconform -strict -summary -kubernetes-version 1.30.0 rendered-prod.yaml
 ```
 
-No secrets are stored in `values.yaml`; provide them through `envFrom.secretRef`.
+`helm template` does not print `NOTES.txt`; inspect it with
+`helm install --dry-run` or `helm upgrade --install ... --dry-run`.
+
+No secrets are stored in `values.yaml` or `values-prod.yaml`; provide them
+through `envFrom.secretRef`.
