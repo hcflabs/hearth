@@ -236,6 +236,7 @@ Production prerequisites:
 
 Every resource carries:
 
+- `helm.sh/chart` — chart name and version (`hearth-<version>`)
 - `app.kubernetes.io/name` — chart name
 - `app.kubernetes.io/instance` — release name
 - `app.kubernetes.io/version` — chart `appVersion`
@@ -275,9 +276,30 @@ permissions, and dry-run commands.
 
 ## Rendering and validation
 
+The chart has a `helm unittest` suite (golden snapshots plus required
+label/annotation and guard assertions) and a values schema
+(`values.schema.json`) so missing required values or schema violations fail
+lint, template, and rendering in CI. On every pull request,
+`.github/workflows/chart-ci.yaml` runs `helm lint --strict` (default and
+production), `helm unittest`, `helm template | kubeconform -strict` at the
+target Kubernetes version, negative guard checks, and `ct lint` (plus
+`ct install` when a kind cluster is available).
+
+From the repository root:
+
+```bash
+make chart-test          # lint, helm unittest, kubeconform, negative guard checks
+make chart-test-update   # regenerate charts/hearth/tests/__snapshot__/*.snap
+make chart-test-ct       # ct lint + ct install on kind when Docker/kind are available
+```
+
+Manual commands:
+
 ```bash
 helm lint --strict charts/hearth
 helm lint --strict charts/hearth -f charts/hearth/values-prod.yaml
+
+helm unittest charts/hearth
 
 helm template test charts/hearth
 helm template test charts/hearth \
@@ -289,6 +311,11 @@ helm template prod charts/hearth -f charts/hearth/values-prod.yaml \
   --namespace hearth > rendered-prod.yaml
 kubeconform -strict -summary -kubernetes-version 1.30.0 rendered-prod.yaml
 ```
+
+Golden snapshots live in `charts/hearth/tests/__snapshot__/`; regenerate them
+with `make chart-test-update` after an intentional manifest change and review
+the snapshot diff before committing. See `charts/hearth/tests/README.md` for
+the suite layout.
 
 `helm template` does not print `NOTES.txt`; inspect it with
 `helm install --dry-run` or `helm upgrade --install ... --dry-run`.

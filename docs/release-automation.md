@@ -99,8 +99,66 @@ fails loudly.
   exists at `HEAD` with release assets, and the `production` environment gate
   passed.
 
-The **validate** job is the PR check to mark as required in branch protection
-(`chart lint + template + kubeconform`).
+The **validate** job runs on every PR and push to `main` and is paired with
+the **chart-ci** job from `.github/workflows/chart-ci.yaml` as required status
+checks in branch protection.
+
+`.github/workflows/chart-ci.yaml` (PR check, read-only `contents: read`):
+
+- Restores a cache keyed by tool versions for Helm, kubeconform, chart-testing
+  (`ct`), kind, yamllint/yamale, and the `helm-unittest` plugin.
+- Runs `scripts/install-chart-ci-tools.sh` (version- and SHA-256-pinned
+  downloads; skips work on cache hits).
+- Runs `make chart-test`: `helm lint --strict` (default + production values),
+  `helm unittest --strict` (golden snapshots for default, ingress, HPA,
+  ingress+HPA and production overlay; required labels/annotations; guard
+  tests), `helm template` + `kubeconform -strict -kubernetes-version 1.30.0`
+  for default/ingress+HPA/production scenarios, and negative render checks
+  proving missing required values, schema violations and invalid image
+  references fail.
+- Runs `ct lint --config charts/hearth/tests/ct/config.yaml --all`.
+- Creates a kind cluster when Docker/kind are available and runs
+  `ct install --all` with `charts/hearth/ci/kind-values.yaml`; if kind or
+  Docker is unavailable the step reports the skip without failing.
+- Runs on `pull_request` (all PRs), `push` to `main`, and `workflow_dispatch`;
+  it has no write permissions or secrets.
+
+Golden snapshots (`charts/hearth/tests/__snapshot__/*.snap`) are regenerated
+with `make chart-test-update` (`helm unittest --update-snapshot`). The
+validator logic in `scripts/chart-test.mjs` has unit coverage in
+`tests/unit/chart-test.test.ts`.
+
+## Branch protection
+
+Required checks on `main`:
+
+- `quality` (`.github/workflows/ci.yml`)
+- `chart lint + template + kubeconform` (`.github/workflows/release.yaml`)
+- `chart-ci` (`.github/workflows/chart-ci.yaml`)
+
+Apply/verify with:
+
+```bash
+gh api --method PUT repos/hcflabs/hearth/branches/main/protection --input - <<'JSON'
+{
+  "required_status_checks": {
+    "strict": false,
+    "contexts": [
+      "quality",
+      "chart lint + template + kubeconform",
+      "chart-ci"
+    ]
+  },
+  "enforce_admins": false,
+  "required_pull_request_reviews": null,
+  "restrictions": null
+}
+JSON
+```
+
+Direct pushes used by the release bump (`chore(release): ...`) still work
+because no "require pull request" rule is enabled; required status checks
+apply to PR merges.
 
 ## Production environment and approval gate
 
@@ -288,10 +346,7 @@ Lint the workflow with `actionlint .github/workflows/release.yaml`.
 
 ## Related follow-up work
 
-- Chart validation hardening (`helm unittest` golden files, `ct`, caching):
-  `.github/workflows/chart-ci.yaml`.
 - Optionally make the `hcflabs/charts/hearth` GHCR package public to drop the
   consumer `helm registry login` step.
-- Branch protection: require the `chart lint + template + kubeconform` check
-  on `main`, and add required reviewers to the `production` environment once
-  the plan supports it.
+- Add required reviewers to the `production` environment once the plan
+  supports it (see above).

@@ -1,0 +1,84 @@
+name: Chart CI
+
+# Validates charts/hearth on every pull request:
+# * helm lint --strict (default + production values)
+# * helm unittest (golden snapshots, required labels/annotations, guards)
+# * helm template + kubeconform -strict at the target Kubernetes version
+# * negative checks for missing required values and invalid image references
+# * ct lint and, when a kind/Docker cluster is available, ct install
+#
+# Tool downloads are pinned by version + SHA-256 and cached so cached runs
+# complete well under 5 minutes.
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  HELM_VERSION: v3.22.2
+  HELM_SHA256: ceb5ab7ba9f8e973a79c23fe68b5932dbf4f943cb2de0679aaf54e68794a9ffd
+  KUBECONFORM_VERSION: v0.8.0
+  KUBECONFORM_SHA256: 9bc2bffbf71f261128533edaf912153948b7ff238f9a531ae6d34466ec287883
+  CT_VERSION: v3.15.0
+  CT_SHA256: 467561730f25fe09d5e6cd09a3e1f6aa759871c657a57602947c716d9be2c583
+  KIND_VERSION: v0.33.0
+  KIND_SHA256: aee6151561422756b764a4ae28e7f44cda5af5a9eead3cc9985112b1de8d8e0d
+  HELM_UNITTEST_VERSION: v1.3.0
+
+jobs:
+  chart-ci:
+    name: chart-ci
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Cache Helm, kubeconform, ct, kind and helm-unittest plugin
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/chart-ci
+            ~/.local/share/helm/plugins
+            ~/.cache/helm
+          key: chart-ci-${{ runner.os }}-helm-${{ env.HELM_VERSION }}-kubeconform-${{ env.KUBECONFORM_VERSION }}-ct-${{ env.CT_VERSION }}-kind-${{ env.KIND_VERSION }}-unittest-${{ env.HELM_UNITTEST_VERSION }}
+
+      - name: Install pinned chart tooling (cache-aware)
+        run: bash scripts/install-chart-ci-tools.sh
+
+      - name: Lint, golden snapshots, template + kubeconform, guard checks
+        run: make chart-test
+
+      - name: chart-testing lint
+        run: ct lint --config charts/hearth/tests/ct/config.yaml --all
+
+      - name: chart-testing install on kind (when kind is available)
+        run: |
+          set -euo pipefail
+          if ! command -v kind >/dev/null 2>&1; then
+            echo "kind is not installed; skipping ct install."
+            exit 0
+          fi
+          if ! docker info >/dev/null 2>&1; then
+            echo "Docker daemon is unavailable; skipping ct install."
+            exit 0
+          fi
+          kind create cluster --name hearth-chart-ci --wait 120s
+          trap 'kind delete cluster --name hearth-chart-ci >/dev/null 2>&1 || true' EXIT
+          kubectl create namespace hearth-ci --dry-run=client -o yaml | kubectl apply -f -
+          ct install \
+            --config charts/hearth/tests/ct/config.yaml \
+            --all \
+            --namespace hearth-ci \
+            --helm-extra-args "--timeout 240s --wait"

@@ -32,6 +32,7 @@ Create chart name and version as used by the chart label.
 Common labels applied to every resource.
 */}}
 {{- define "hearth.labels" -}}
+helm.sh/chart: {{ include "hearth.chart" . }}
 app.kubernetes.io/name: {{ include "hearth.name" . }}
 app.kubernetes.io/instance: {{ .Release.Name }}
 app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}

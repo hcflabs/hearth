@@ -17,3 +17,6 @@
 /.vscode/
 /templates/*.swp
 /custom-values.yaml
+# Helm unittest suites, snapshots, chart-testing config and CI-only values
+/tests/
+/ci/

@@ -1,0 +1,12 @@
+# chart-testing configuration for charts/hearth.
+# Run from the repository root:
+#   ct lint --config charts/hearth/tests/ct/config.yaml --all
+#   ct install --config charts/hearth/tests/ct/config.yaml --all
+remote: origin
+target-branch: main
+chart-dirs:
+  - charts
+chart-yaml-schema: charts/hearth/tests/ct/chart_schema.yaml
+lint-conf: charts/hearth/tests/ct/lintconf.yaml
+validate-maintainers: false
+check-version-increment: false
