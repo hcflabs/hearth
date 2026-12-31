@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -442,21 +442,23 @@ export function AppShell({ actor, properties, children }: AppShellProps) {
               {crumbs.map((crumb, index) => {
                 const last = index === crumbs.length - 1;
                 return (
-                  <BreadcrumbItem key={`${crumb.label}-${index}`} className="min-w-0">
-                    {last || !crumb.href ? (
-                      <BreadcrumbPage className="truncate">
-                        {crumb.label}
-                      </BreadcrumbPage>
-                    ) : (
-                      <Link
-                        href={crumb.href}
-                        className="truncate transition-colors hover:text-foreground"
-                      >
-                        {crumb.label}
-                      </Link>
-                    )}
+                  <Fragment key={`${crumb.label}-${index}`}>
+                    <BreadcrumbItem className="min-w-0">
+                      {last || !crumb.href ? (
+                        <BreadcrumbPage className="truncate">
+                          {crumb.label}
+                        </BreadcrumbPage>
+                      ) : (
+                        <Link
+                          href={crumb.href}
+                          className="truncate transition-colors hover:text-foreground"
+                        >
+                          {crumb.label}
+                        </Link>
+                      )}
+                    </BreadcrumbItem>
                     {!last ? <BreadcrumbSeparator /> : null}
-                  </BreadcrumbItem>
+                  </Fragment>
                 );
               })}
             </BreadcrumbList>
