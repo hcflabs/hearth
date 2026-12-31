@@ -1,0 +1,68 @@
+# Development guide
+
+This guide covers repository layout, local checks, and the static demo build.
+For local setup, see the [README](../README.md#quick-start); for production
+deployment, see [Self-hosting and operations](self-hosting.md).
+
+## Project layout
+
+- `src/app` — App Router pages and route handlers (`/api/v1`, `/api/auth`,
+  `/api/health`)
+- `src/server` — config, database client and schema, auth, services, storage
+- `src/components` — UI components (shadcn/ui primitives + Hearth screens)
+- `drizzle` — SQL migrations
+- `tests` — unit and integration suites
+- `charts/hearth` — Helm chart for Kubernetes deployments
+- `docs/superpowers` — design spec and implementation plan
+
+Contributors and coding agents should read [`AGENTS.md`](../AGENTS.md) for the
+project's architecture and security conventions.
+
+## Tests and checks
+
+```bash
+npm run lint
+npm run typecheck
+npm run db:migrate      # against the configured DATABASE_URL
+npm test                # unit + integration (needs Postgres on 5432)
+npm run build
+```
+
+Integration tests expect `postgresql://hearth:***@localhost:5432/hearth_test`
+(created by `docker compose up -d db`). Docker acceptance checks:
+
+```bash
+docker compose config >/dev/null
+docker build -t hearth:test .
+```
+
+## Static demo build
+
+The live demo at <https://hcflabs.github.io/hearth/> is a static build served
+from GitHub Pages. It runs on bundled mock/demo data — no server, database, or
+sign-in is needed — and edits reset on reload.
+
+### Run the demo locally
+
+```bash
+BASE_PATH=/hearth npm run build:static
+mkdir -p site/hearth && cp -r out/. site/hearth/
+npx serve site        # http://localhost:3000/hearth/
+```
+
+The deployable site is written to `out/` (`out/index.html`, `out/_next/`,
+pre-rendered pages, `out/.nojekyll`, and `out/404.html` for deep-link
+fallback). `BASE_PATH` defaults to `/<package name>` (`/hearth`) and must match
+the repository name for a GitHub Pages project site. The build needs no
+`DATABASE_URL` or auth secret; API calls are answered in the browser from
+sample data. The workflow at `.github/workflows/deploy-pages.yml` rebuilds and
+deploys the demo on every push to `main`.
+
+## Release and chart automation
+
+- [Release automation](release-automation.md) documents chart versioning,
+  release tags, and publication.
+- [`charts/hearth/README.md`](../charts/hearth/README.md) documents installing
+  the Helm chart from `oci://ghcr.io/hcflabs/charts/hearth`.
+- The design rationale and implementation plan live under
+  [`docs/superpowers/`](superpowers/).
