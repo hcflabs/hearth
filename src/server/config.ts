@@ -59,6 +59,9 @@ const envSchema = z.object({
 
 export type Config = z.infer<typeof envSchema>;
 
+/** Every environment key the app reads. Used by tests to keep `.env.example` complete. */
+export const configKeys = Object.keys(envSchema.shape) as (keyof Config)[];
+
 export function loadConfig(env: Record<string, unknown> = process.env): Config {
   const parsed = envSchema.safeParse(env);
   if (!parsed.success) {

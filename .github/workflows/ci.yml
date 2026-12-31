@@ -42,3 +42,7 @@ jobs:
       - run: npm run db:migrate
       - run: npm test
       - run: npm run build
+      - name: Validate docker-compose configuration
+        run: docker compose config >/dev/null
+      - name: Build production image
+        run: docker build -t hearth:test .
