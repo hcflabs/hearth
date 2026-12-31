@@ -1,0 +1,169 @@
+suite: required labels and annotations
+templates:
+  - templates/*.yaml
+chart:
+  version: "1.2.3"
+  appVersion: "9.9.9"
+set:
+  ingress.enabled: true
+  hpa.enabled: true
+  podDisruptionBudget.enabled: true
+  networkPolicy.enabled: true
+  persistence.enabled: true
+tests:
+  - it: applies helm.sh/chart and app.kubernetes.io labels to every resource
+    asserts:
+      - equal:
+          path: metadata.labels["helm.sh/chart"]
+          value: hearth-1.2.3
+        documentSelector:
+          path: metadata.labels["helm.sh/chart"]
+          matchMany: true
+      - equal:
+          path: metadata.labels["app.kubernetes.io/name"]
+          value: hearth
+        documentSelector:
+          path: metadata.labels["app.kubernetes.io/name"]
+          matchMany: true
+      - equal:
+          path: metadata.labels["app.kubernetes.io/instance"]
+          value: RELEASE-NAME
+        documentSelector:
+          path: metadata.labels["app.kubernetes.io/instance"]
+          matchMany: true
+      - equal:
+          path: metadata.labels["app.kubernetes.io/version"]
+          value: "9.9.9"
+        documentSelector:
+          path: metadata.labels["app.kubernetes.io/version"]
+          matchMany: true
+      - equal:
+          path: metadata.labels["app.kubernetes.io/component"]
+          value: web
+        documentSelector:
+          path: metadata.labels["app.kubernetes.io/component"]
+          matchMany: true
+      - equal:
+          path: metadata.labels["app.kubernetes.io/part-of"]
+          value: hearth
+        documentSelector:
+          path: metadata.labels["app.kubernetes.io/part-of"]
+          matchMany: true
+      - equal:
+          path: metadata.labels["app.kubernetes.io/managed-by"]
+          value: Helm
+        documentSelector:
+          path: metadata.labels["app.kubernetes.io/managed-by"]
+          matchMany: true
+
+  - it: renders the expected nine resources when every feature is enabled
+    asserts:
+      - containsDocument:
+          kind: Deployment
+          apiVersion: apps/v1
+          name: RELEASE-NAME-hearth
+        template: templates/deployment.yaml
+      - containsDocument:
+          kind: Service
+          apiVersion: v1
+          name: RELEASE-NAME-hearth
+        template: templates/service.yaml
+      - containsDocument:
+          kind: ServiceAccount
+          apiVersion: v1
+          name: RELEASE-NAME-hearth
+        template: templates/serviceaccount.yaml
+      - containsDocument:
+          kind: ConfigMap
+          apiVersion: v1
+          name: RELEASE-NAME-hearth-config
+        template: templates/configmap.yaml
+      - containsDocument:
+          kind: Ingress
+          apiVersion: networking.k8s.io/v1
+          name: RELEASE-NAME-hearth
+        template: templates/ingress.yaml
+      - containsDocument:
+          kind: HorizontalPodAutoscaler
+          apiVersion: autoscaling/v2
+          name: RELEASE-NAME-hearth
+        template: templates/hpa.yaml
+      - containsDocument:
+          kind: PodDisruptionBudget
+          apiVersion: policy/v1
+          name: RELEASE-NAME-hearth
+        template: templates/pdb.yaml
+      - containsDocument:
+          kind: NetworkPolicy
+          apiVersion: networking.k8s.io/v1
+          name: RELEASE-NAME-hearth
+        template: templates/networkpolicy.yaml
+      - containsDocument:
+          kind: PersistentVolumeClaim
+          apiVersion: v1
+          name: RELEASE-NAME-hearth-uploads
+        template: templates/pvc.yaml
+
+  - it: deployment selects stable labels and carries pod template labels and config checksum
+    template: templates/deployment.yaml
+    asserts:
+      - isKind:
+          of: Deployment
+      - equal:
+          path: spec.selector.matchLabels
+          value:
+            app.kubernetes.io/name: hearth
+            app.kubernetes.io/instance: RELEASE-NAME
+      - equal:
+          path: spec.template.metadata.labels["app.kubernetes.io/name"]
+          value: hearth
+      - equal:
+          path: spec.template.metadata.labels["app.kubernetes.io/instance"]
+          value: RELEASE-NAME
+      - equal:
+          path: spec.template.metadata.labels["app.kubernetes.io/version"]
+          value: "9.9.9"
+      - equal:
+          path: spec.template.metadata.labels["app.kubernetes.io/managed-by"]
+          value: Helm
+      - matchRegex:
+          path: spec.template.metadata.annotations["checksum/config"]
+          pattern: "^[0-9a-f]{64}$"
+
+  - it: deployment uses the chart appVersion when image.tag is empty
+    template: templates/deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/hcflabs/hearth:9.9.9
+
+  - it: pod template annotations and labels from values are merged
+    template: templates/deployment.yaml
+    set:
+      podAnnotations:
+        example.com/annotation: present
+      podLabels:
+        example.com/label: present
+    asserts:
+      - equal:
+          path: spec.template.metadata.annotations["example.com/annotation"]
+          value: present
+      - equal:
+          path: spec.template.metadata.labels["example.com/label"]
+          value: present
+
+  - it: default container security context hardens execution
+    template: templates/deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.runAsNonRoot
+          value: true
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.allowPrivilegeEscalation
+          value: false
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.capabilities.drop
+          value:
+            - ALL
+      - notExists:
+          path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem

@@ -1,0 +1,158 @@
+suite: production overlay hardening
+templates:
+  - templates/*.yaml
+values:
+  - ../values-prod.yaml
+tests:
+  - it: deployment omits replicas when HPA is enabled and pins the image tag
+    template: templates/deployment.yaml
+    asserts:
+      - notExists:
+          path: spec.replicas
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/hcflabs/hearth:0.1.0
+      - equal:
+          path: spec.template.spec.terminationGracePeriodSeconds
+          value: 60
+
+  - it: deployment enforces production pod and container security contexts
+    template: templates/deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.securityContext.runAsNonRoot
+          value: true
+      - equal:
+          path: spec.template.spec.securityContext.seccompProfile.type
+          value: RuntimeDefault
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.allowPrivilegeEscalation
+          value: false
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.capabilities.drop
+          value:
+            - ALL
+      - equal:
+          path: spec.template.spec.containers[0].volumeMounts[0].name
+          value: tmp
+      - equal:
+          path: spec.template.spec.containers[0].volumeMounts[0].mountPath
+          value: /tmp
+      - equal:
+          path: spec.template.spec.containers[0].volumeMounts[1].name
+          value: uploads
+      - equal:
+          path: spec.template.spec.volumes[0].emptyDir
+          value: {}
+      - equal:
+          path: spec.template.spec.volumes[1].persistentVolumeClaim.claimName
+          value: RELEASE-NAME-hearth-uploads
+
+  - it: deployment injects the secrets ref and topology spread selector labels
+    template: templates/deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].envFrom[1].secretRef.name
+          value: hearth-secrets
+      - equal:
+          path: spec.template.spec.topologySpreadConstraints[0].topologyKey
+          value: kubernetes.io/hostname
+      - equal:
+          path: spec.template.spec.topologySpreadConstraints[0].labelSelector.matchLabels
+          value:
+            app.kubernetes.io/name: hearth
+            app.kubernetes.io/instance: RELEASE-NAME
+
+  - it: hpa scales between 3 and 10 replicas with the production target
+    template: templates/hpa.yaml
+    asserts:
+      - isKind:
+          of: HorizontalPodAutoscaler
+      - equal:
+          path: spec.minReplicas
+          value: 3
+      - equal:
+          path: spec.maxReplicas
+          value: 10
+      - equal:
+          path: spec.metrics[0].resource.target.averageUtilization
+          value: 70
+
+  - it: pdb requires two available replicas
+    template: templates/pdb.yaml
+    asserts:
+      - isKind:
+          of: PodDisruptionBudget
+      - equal:
+          path: spec.minAvailable
+          value: 2
+      - equal:
+          path: spec.selector.matchLabels
+          value:
+            app.kubernetes.io/name: hearth
+            app.kubernetes.io/instance: RELEASE-NAME
+
+  - it: network policy enables ingress and egress restrictions
+    template: templates/networkpolicy.yaml
+    asserts:
+      - isKind:
+          of: NetworkPolicy
+      - equal:
+          path: spec.policyTypes
+          value:
+            - Ingress
+            - Egress
+      - lengthEqual:
+          path: spec.ingress
+          count: 2
+      - lengthEqual:
+          path: spec.egress
+          count: 3
+
+  - it: uploads pvc requests production storage
+    template: templates/pvc.yaml
+    asserts:
+      - isKind:
+          of: PersistentVolumeClaim
+      - equal:
+          path: spec.resources.requests.storage
+          value: 20Gi
+      - equal:
+          path: spec.accessModes
+          value:
+            - ReadWriteOnce
+
+  - it: ingress uses nginx, cert-manager annotations and tls
+    template: templates/ingress.yaml
+    asserts:
+      - isKind:
+          of: Ingress
+      - equal:
+          path: spec.ingressClassName
+          value: nginx
+      - equal:
+          path: metadata.annotations["cert-manager.io/cluster-issuer"]
+          value: letsencrypt-prod
+      - equal:
+          path: spec.tls[0].secretName
+          value: hearth-tls
+      - equal:
+          path: spec.rules[0].host
+          value: hearth.example.com
+
+  - it: configmap carries production URLs without plaintext secrets
+    template: templates/configmap.yaml
+    asserts:
+      - equal:
+          path: data.APP_URL
+          value: https://hearth.example.com
+      - equal:
+          path: data.BETTER_AUTH_URL
+          value: https://hearth.example.com
+      - notExists:
+          path: data.DATABASE_URL
+      - notExists:
+          path: data.BETTER_AUTH_SECRET

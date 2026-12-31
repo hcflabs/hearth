@@ -1,0 +1,24 @@
+suite: values validation and rendering guards
+templates:
+  - templates/deployment.yaml
+  - templates/configmap.yaml
+tests:
+  - it: fails when image.tag is latest without a digest
+    set:
+      image.tag: latest
+    asserts:
+      - failedTemplate:
+          errorPattern: 'image\.tag must not be "latest"'
+        template: templates/deployment.yaml
+
+  - it: accepts latest when an immutable digest is pinned
+    set:
+      image.tag: latest
+      image.digest: "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    asserts:
+      - notFailedTemplate: {}
+        template: templates/deployment.yaml
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/hcflabs/hearth@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+        template: templates/deployment.yaml

@@ -1,0 +1,1071 @@
+default render matches golden snapshot:
+  1: |
+    apiVersion: v1
+    data:
+      ALLOW_SIGNUP: "false"
+      APP_URL: http://localhost:3000
+      BETTER_AUTH_URL: http://localhost:3000
+      DEFAULT_CURRENCY: USD
+      EXPIRY_ALERT_DAYS: "30"
+      IMPORT_MAX_ROWS: "10000"
+      MAINTENANCE_UPCOMING_DAYS: "30"
+      MAX_UPLOAD_MB: "25"
+      NEXT_PUBLIC_APP_NAME: Hearth
+      NODE_ENV: production
+      PORT: "3000"
+      UPLOAD_DIR: /data/uploads
+      WARRANTY_ALERT_DAYS: "90"
+    kind: ConfigMap
+    metadata:
+      labels:
+        app.kubernetes.io/component: web
+        app.kubernetes.io/instance: RELEASE-NAME
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: hearth
+        app.kubernetes.io/part-of: hearth
+        app.kubernetes.io/version: 0.0.0
+        helm.sh/chart: hearth-0.0.0
+      name: RELEASE-NAME-hearth-config
+  2: |
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      labels:
+        app.kubernetes.io/component: web
+        app.kubernetes.io/instance: RELEASE-NAME
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: hearth
+        app.kubernetes.io/part-of: hearth
+        app.kubernetes.io/version: 0.0.0
+        helm.sh/chart: hearth-0.0.0
+      name: RELEASE-NAME-hearth
+    spec:
+      replicas: 1
+      selector:
+        matchLabels:
+          app.kubernetes.io/instance: RELEASE-NAME
+          app.kubernetes.io/name: hearth
+      template:
+        metadata:
+          annotations:
+            checksum/config: abc80194a5b7f103a7912858a10c7ec0a88860413eeac6d7f1a9baebf1ea38d7
+          labels:
+            app.kubernetes.io/component: web
+            app.kubernetes.io/instance: RELEASE-NAME
+            app.kubernetes.io/managed-by: Helm
+            app.kubernetes.io/name: hearth
+            app.kubernetes.io/part-of: hearth
+            app.kubernetes.io/version: 0.0.0
+            helm.sh/chart: hearth-0.0.0
+        spec:
+          automountServiceAccountToken: false
+          containers:
+            - envFrom:
+                - configMapRef:
+                    name: RELEASE-NAME-hearth-config
+              image: ghcr.io/hcflabs/hearth:0.0.0
+              imagePullPolicy: IfNotPresent
+              livenessProbe:
+                failureThreshold: 3
+                httpGet:
+                  path: /api/health
+                  port: http
+                initialDelaySeconds: 30
+                periodSeconds: 30
+                timeoutSeconds: 5
+              name: hearth
+              ports:
+                - containerPort: 3000
+                  name: http
+                  protocol: TCP
+              readinessProbe:
+                failureThreshold: 3
+                httpGet:
+                  path: /api/health
+                  port: http
+                initialDelaySeconds: 10
+                periodSeconds: 10
+                timeoutSeconds: 5
+              resources:
+                limits:
+                  cpu: 500m
+                  memory: 512Mi
+                requests:
+                  cpu: 100m
+                  memory: 256Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop:
+                    - ALL
+                runAsGroup: 1000
+                runAsNonRoot: true
+                runAsUser: 1000
+              startupProbe:
+                failureThreshold: 30
+                httpGet:
+                  path: /api/health
+                  port: http
+                initialDelaySeconds: 5
+                periodSeconds: 5
+                timeoutSeconds: 3
+          securityContext:
+            fsGroup: 1000
+          serviceAccountName: RELEASE-NAME-hearth
+          terminationGracePeriodSeconds: 30
+  3: |
+    apiVersion: v1
+    kind: Service
+    metadata:
+      labels:
+        app.kubernetes.io/component: web
+        app.kubernetes.io/instance: RELEASE-NAME
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: hearth
+        app.kubernetes.io/part-of: hearth
+        app.kubernetes.io/version: 0.0.0
+        helm.sh/chart: hearth-0.0.0
+      name: RELEASE-NAME-hearth
+    spec:
+      ports:
+        - name: http
+          port: 80
+          protocol: TCP
+          targetPort: http
+      selector:
+        app.kubernetes.io/instance: RELEASE-NAME
+        app.kubernetes.io/name: hearth
+      type: ClusterIP
+  4: |
+    apiVersion: v1
+    automountServiceAccountToken: false
+    kind: ServiceAccount
+    metadata:
+      labels:
+        app.kubernetes.io/component: web
+        app.kubernetes.io/instance: RELEASE-NAME
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: hearth
+        app.kubernetes.io/part-of: hearth
+        app.kubernetes.io/version: 0.0.0
+        helm.sh/chart: hearth-0.0.0
+      name: RELEASE-NAME-hearth
+hpa enabled render matches golden snapshot:
+  1: |
+    apiVersion: v1
+    data:
+      ALLOW_SIGNUP: "false"
+      APP_URL: http://localhost:3000
+      BETTER_AUTH_URL: http://localhost:3000
+      DEFAULT_CURRENCY: USD
+      EXPIRY_ALERT_DAYS: "30"
+      IMPORT_MAX_ROWS: "10000"
+      MAINTENANCE_UPCOMING_DAYS: "30"
+      MAX_UPLOAD_MB: "25"
+      NEXT_PUBLIC_APP_NAME: Hearth
+      NODE_ENV: production
+      PORT: "3000"
+      UPLOAD_DIR: /data/uploads
+      WARRANTY_ALERT_DAYS: "90"
+    kind: ConfigMap
+    metadata:
+      labels:
+        app.kubernetes.io/component: web
+        app.kubernetes.io/instance: RELEASE-NAME
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: hearth
+        app.kubernetes.io/part-of: hearth
+        app.kubernetes.io/version: 0.0.0
+        helm.sh/chart: hearth-0.0.0
+      name: RELEASE-NAME-hearth-config
+  2: |
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      labels:
+        app.kubernetes.io/component: web
+        app.kubernetes.io/instance: RELEASE-NAME
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: hearth
+        app.kubernetes.io/part-of: hearth
+        app.kubernetes.io/version: 0.0.0
+        helm.sh/chart: hearth-0.0.0
+      name: RELEASE-NAME-hearth
+    spec:
+      selector:
+        matchLabels:
+          app.kubernetes.io/instance: RELEASE-NAME
+          app.kubernetes.io/name: hearth
+      template:
+        metadata:
+          annotations:
+            checksum/config: abc80194a5b7f103a7912858a10c7ec0a88860413eeac6d7f1a9baebf1ea38d7
+          labels:
+            app.kubernetes.io/component: web
+            app.kubernetes.io/instance: RELEASE-NAME
+            app.kubernetes.io/managed-by: Helm
+            app.kubernetes.io/name: hearth
+            app.kubernetes.io/part-of: hearth
+            app.kubernetes.io/version: 0.0.0
+            helm.sh/chart: hearth-0.0.0
+        spec:
+          automountServiceAccountToken: false
+          containers:
+            - envFrom:
+                - configMapRef:
+                    name: RELEASE-NAME-hearth-config
+              image: ghcr.io/hcflabs/hearth:0.0.0
+              imagePullPolicy: IfNotPresent
+              livenessProbe:
+                failureThreshold: 3
+                httpGet:
+                  path: /api/health
+                  port: http
+                initialDelaySeconds: 30
+                periodSeconds: 30
+                timeoutSeconds: 5
+              name: hearth
+              ports:
+                - containerPort: 3000
+                  name: http
+                  protocol: TCP
+              readinessProbe:
+                failureThreshold: 3
+                httpGet:
+                  path: /api/health
+                  port: http
+                initialDelaySeconds: 10
+                periodSeconds: 10
+                timeoutSeconds: 5
+              resources:
+                limits:
+                  cpu: 500m
+                  memory: 512Mi
+                requests:
+                  cpu: 100m
+                  memory: 256Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop:
+                    - ALL
+                runAsGroup: 1000
+                runAsNonRoot: true
+                runAsUser: 1000
+              startupProbe:
+                failureThreshold: 30
+                httpGet:
+                  path: /api/health
+                  port: http
+                initialDelaySeconds: 5
+                periodSeconds: 5
+                timeoutSeconds: 3
+          securityContext:
+            fsGroup: 1000
+          serviceAccountName: RELEASE-NAME-hearth
+          terminationGracePeriodSeconds: 30
+  3: |
+    apiVersion: autoscaling/v2
+    kind: HorizontalPodAutoscaler
+    metadata:
+      labels:
+        app.kubernetes.io/component: web
+        app.kubernetes.io/instance: RELEASE-NAME
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: hearth
+        app.kubernetes.io/part-of: hearth
+        app.kubernetes.io/version: 0.0.0
+        helm.sh/chart: hearth-0.0.0
+      name: RELEASE-NAME-hearth
+    spec:
+      maxReplicas: 5
+      metrics:
+        - resource:
+            name: cpu
+            target:
+              averageUtilization: 80
+              type: Utilization
+          type: Resource
+      minReplicas: 1
+      scaleTargetRef:
+        apiVersion: apps/v1
+        kind: Deployment
+        name: RELEASE-NAME-hearth
+  4: |
+    apiVersion: v1
+    kind: Service
+    metadata:
+      labels:
+        app.kubernetes.io/component: web
+        app.kubernetes.io/instance: RELEASE-NAME
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: hearth
+        app.kubernetes.io/part-of: hearth
+        app.kubernetes.io/version: 0.0.0
+        helm.sh/chart: hearth-0.0.0
+      name: RELEASE-NAME-hearth
+    spec:
+      ports:
+        - name: http
+          port: 80
+          protocol: TCP
+          targetPort: http
+      selector:
+        app.kubernetes.io/instance: RELEASE-NAME
+        app.kubernetes.io/name: hearth
+      type: ClusterIP
+  5: |
+    apiVersion: v1
+    automountServiceAccountToken: false
+    kind: ServiceAccount
+    metadata:
+      labels:
+        app.kubernetes.io/component: web
+        app.kubernetes.io/instance: RELEASE-NAME
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: hearth
+        app.kubernetes.io/part-of: hearth
+        app.kubernetes.io/version: 0.0.0
+        helm.sh/chart: hearth-0.0.0
+      name: RELEASE-NAME-hearth
+ingress and hpa enabled render matches golden snapshot:
+  1: |
+    apiVersion: v1
+    data:
+      ALLOW_SIGNUP: "false"
+      APP_URL: http://localhost:3000
+      BETTER_AUTH_URL: http://localhost:3000
+      DEFAULT_CURRENCY: USD
+      EXPIRY_ALERT_DAYS: "30"
+      IMPORT_MAX_ROWS: "10000"
+      MAINTENANCE_UPCOMING_DAYS: "30"
+      MAX_UPLOAD_MB: "25"
+      NEXT_PUBLIC_APP_NAME: Hearth
+      NODE_ENV: production
+      PORT: "3000"
+      UPLOAD_DIR: /data/uploads
+      WARRANTY_ALERT_DAYS: "90"
+    kind: ConfigMap
+    metadata:
+      labels:
+        app.kubernetes.io/component: web
+        app.kubernetes.io/instance: RELEASE-NAME
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: hearth
+        app.kubernetes.io/part-of: hearth
+        app.kubernetes.io/version: 0.0.0
+        helm.sh/chart: hearth-0.0.0
+      name: RELEASE-NAME-hearth-config
+  2: |
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      labels:
+        app.kubernetes.io/component: web
+        app.kubernetes.io/instance: RELEASE-NAME
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: hearth
+        app.kubernetes.io/part-of: hearth
+        app.kubernetes.io/version: 0.0.0
+        helm.sh/chart: hearth-0.0.0
+      name: RELEASE-NAME-hearth
+    spec:
+      selector:
+        matchLabels:
+          app.kubernetes.io/instance: RELEASE-NAME
+          app.kubernetes.io/name: hearth
+      template:
+        metadata:
+          annotations:
+            checksum/config: abc80194a5b7f103a7912858a10c7ec0a88860413eeac6d7f1a9baebf1ea38d7
+          labels:
+            app.kubernetes.io/component: web
+            app.kubernetes.io/instance: RELEASE-NAME
+            app.kubernetes.io/managed-by: Helm
+            app.kubernetes.io/name: hearth
+            app.kubernetes.io/part-of: hearth
+            app.kubernetes.io/version: 0.0.0
+            helm.sh/chart: hearth-0.0.0
+        spec:
+          automountServiceAccountToken: false
+          containers:
+            - envFrom:
+                - configMapRef:
+                    name: RELEASE-NAME-hearth-config
+              image: ghcr.io/hcflabs/hearth:0.0.0
+              imagePullPolicy: IfNotPresent
+              livenessProbe:
+                failureThreshold: 3
+                httpGet:
+                  path: /api/health
+                  port: http
+                initialDelaySeconds: 30
+                periodSeconds: 30
+                timeoutSeconds: 5
+              name: hearth
+              ports:
+                - containerPort: 3000
+                  name: http
+                  protocol: TCP
+              readinessProbe:
+                failureThreshold: 3
+                httpGet:
+                  path: /api/health
+                  port: http
+                initialDelaySeconds: 10
+                periodSeconds: 10
+                timeoutSeconds: 5
+              resources:
+                limits:
+                  cpu: 500m
+                  memory: 512Mi
+                requests:
+                  cpu: 100m
+                  memory: 256Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop:
+                    - ALL
+                runAsGroup: 1000
+                runAsNonRoot: true
+                runAsUser: 1000
+              startupProbe:
+                failureThreshold: 30
+                httpGet:
+                  path: /api/health
+                  port: http
+                initialDelaySeconds: 5
+                periodSeconds: 5
+                timeoutSeconds: 3
+          securityContext:
+            fsGroup: 1000
+          serviceAccountName: RELEASE-NAME-hearth
+          terminationGracePeriodSeconds: 30
+  3: |
+    apiVersion: autoscaling/v2
+    kind: HorizontalPodAutoscaler
+    metadata:
+      labels:
+        app.kubernetes.io/component: web
+        app.kubernetes.io/instance: RELEASE-NAME
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: hearth
+        app.kubernetes.io/part-of: hearth
+        app.kubernetes.io/version: 0.0.0
+        helm.sh/chart: hearth-0.0.0
+      name: RELEASE-NAME-hearth
+    spec:
+      maxReplicas: 5
+      metrics:
+        - resource:
+            name: cpu
+            target:
+              averageUtilization: 80
+              type: Utilization
+          type: Resource
+      minReplicas: 1
+      scaleTargetRef:
+        apiVersion: apps/v1
+        kind: Deployment
+        name: RELEASE-NAME-hearth
+  4: |
+    apiVersion: networking.k8s.io/v1
+    kind: Ingress
+    metadata:
+      labels:
+        app.kubernetes.io/component: web
+        app.kubernetes.io/instance: RELEASE-NAME
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: hearth
+        app.kubernetes.io/part-of: hearth
+        app.kubernetes.io/version: 0.0.0
+        helm.sh/chart: hearth-0.0.0
+      name: RELEASE-NAME-hearth
+    spec:
+      rules:
+        - host: hearth.example.com
+          http:
+            paths:
+              - backend:
+                  service:
+                    name: RELEASE-NAME-hearth
+                    port:
+                      number: 80
+                path: /
+                pathType: Prefix
+  5: |
+    apiVersion: v1
+    kind: Service
+    metadata:
+      labels:
+        app.kubernetes.io/component: web
+        app.kubernetes.io/instance: RELEASE-NAME
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: hearth
+        app.kubernetes.io/part-of: hearth
+        app.kubernetes.io/version: 0.0.0
+        helm.sh/chart: hearth-0.0.0
+      name: RELEASE-NAME-hearth
+    spec:
+      ports:
+        - name: http
+          port: 80
+          protocol: TCP
+          targetPort: http
+      selector:
+        app.kubernetes.io/instance: RELEASE-NAME
+        app.kubernetes.io/name: hearth
+      type: ClusterIP
+  6: |
+    apiVersion: v1
+    automountServiceAccountToken: false
+    kind: ServiceAccount
+    metadata:
+      labels:
+        app.kubernetes.io/component: web
+        app.kubernetes.io/instance: RELEASE-NAME
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: hearth
+        app.kubernetes.io/part-of: hearth
+        app.kubernetes.io/version: 0.0.0
+        helm.sh/chart: hearth-0.0.0
+      name: RELEASE-NAME-hearth
+ingress enabled render matches golden snapshot:
+  1: |
+    apiVersion: v1
+    data:
+      ALLOW_SIGNUP: "false"
+      APP_URL: http://localhost:3000
+      BETTER_AUTH_URL: http://localhost:3000
+      DEFAULT_CURRENCY: USD
+      EXPIRY_ALERT_DAYS: "30"
+      IMPORT_MAX_ROWS: "10000"
+      MAINTENANCE_UPCOMING_DAYS: "30"
+      MAX_UPLOAD_MB: "25"
+      NEXT_PUBLIC_APP_NAME: Hearth
+      NODE_ENV: production
+      PORT: "3000"
+      UPLOAD_DIR: /data/uploads
+      WARRANTY_ALERT_DAYS: "90"
+    kind: ConfigMap
+    metadata:
+      labels:
+        app.kubernetes.io/component: web
+        app.kubernetes.io/instance: RELEASE-NAME
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: hearth
+        app.kubernetes.io/part-of: hearth
+        app.kubernetes.io/version: 0.0.0
+        helm.sh/chart: hearth-0.0.0
+      name: RELEASE-NAME-hearth-config
+  2: |
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      labels:
+        app.kubernetes.io/component: web
+        app.kubernetes.io/instance: RELEASE-NAME
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: hearth
+        app.kubernetes.io/part-of: hearth
+        app.kubernetes.io/version: 0.0.0
+        helm.sh/chart: hearth-0.0.0
+      name: RELEASE-NAME-hearth
+    spec:
+      replicas: 1
+      selector:
+        matchLabels:
+          app.kubernetes.io/instance: RELEASE-NAME
+          app.kubernetes.io/name: hearth
+      template:
+        metadata:
+          annotations:
+            checksum/config: abc80194a5b7f103a7912858a10c7ec0a88860413eeac6d7f1a9baebf1ea38d7
+          labels:
+            app.kubernetes.io/component: web
+            app.kubernetes.io/instance: RELEASE-NAME
+            app.kubernetes.io/managed-by: Helm
+            app.kubernetes.io/name: hearth
+            app.kubernetes.io/part-of: hearth
+            app.kubernetes.io/version: 0.0.0
+            helm.sh/chart: hearth-0.0.0
+        spec:
+          automountServiceAccountToken: false
+          containers:
+            - envFrom:
+                - configMapRef:
+                    name: RELEASE-NAME-hearth-config
+              image: ghcr.io/hcflabs/hearth:0.0.0
+              imagePullPolicy: IfNotPresent
+              livenessProbe:
+                failureThreshold: 3
+                httpGet:
+                  path: /api/health
+                  port: http
+                initialDelaySeconds: 30
+                periodSeconds: 30
+                timeoutSeconds: 5
+              name: hearth
+              ports:
+                - containerPort: 3000
+                  name: http
+                  protocol: TCP
+              readinessProbe:
+                failureThreshold: 3
+                httpGet:
+                  path: /api/health
+                  port: http
+                initialDelaySeconds: 10
+                periodSeconds: 10
+                timeoutSeconds: 5
+              resources:
+                limits:
+                  cpu: 500m
+                  memory: 512Mi
+                requests:
+                  cpu: 100m
+                  memory: 256Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop:
+                    - ALL
+                runAsGroup: 1000
+                runAsNonRoot: true
+                runAsUser: 1000
+              startupProbe:
+                failureThreshold: 30
+                httpGet:
+                  path: /api/health
+                  port: http
+                initialDelaySeconds: 5
+                periodSeconds: 5
+                timeoutSeconds: 3
+          securityContext:
+            fsGroup: 1000
+          serviceAccountName: RELEASE-NAME-hearth
+          terminationGracePeriodSeconds: 30
+  3: |
+    apiVersion: networking.k8s.io/v1
+    kind: Ingress
+    metadata:
+      labels:
+        app.kubernetes.io/component: web
+        app.kubernetes.io/instance: RELEASE-NAME
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: hearth
+        app.kubernetes.io/part-of: hearth
+        app.kubernetes.io/version: 0.0.0
+        helm.sh/chart: hearth-0.0.0
+      name: RELEASE-NAME-hearth
+    spec:
+      rules:
+        - host: hearth.example.com
+          http:
+            paths:
+              - backend:
+                  service:
+                    name: RELEASE-NAME-hearth
+                    port:
+                      number: 80
+                path: /
+                pathType: Prefix
+  4: |
+    apiVersion: v1
+    kind: Service
+    metadata:
+      labels:
+        app.kubernetes.io/component: web
+        app.kubernetes.io/instance: RELEASE-NAME
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: hearth
+        app.kubernetes.io/part-of: hearth
+        app.kubernetes.io/version: 0.0.0
+        helm.sh/chart: hearth-0.0.0
+      name: RELEASE-NAME-hearth
+    spec:
+      ports:
+        - name: http
+          port: 80
+          protocol: TCP
+          targetPort: http
+      selector:
+        app.kubernetes.io/instance: RELEASE-NAME
+        app.kubernetes.io/name: hearth
+      type: ClusterIP
+  5: |
+    apiVersion: v1
+    automountServiceAccountToken: false
+    kind: ServiceAccount
+    metadata:
+      labels:
+        app.kubernetes.io/component: web
+        app.kubernetes.io/instance: RELEASE-NAME
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: hearth
+        app.kubernetes.io/part-of: hearth
+        app.kubernetes.io/version: 0.0.0
+        helm.sh/chart: hearth-0.0.0
+      name: RELEASE-NAME-hearth
+production overlay render matches golden snapshot:
+  1: |
+    apiVersion: v1
+    data:
+      ALLOW_SIGNUP: "false"
+      APP_URL: https://hearth.example.com
+      BETTER_AUTH_URL: https://hearth.example.com
+      DEFAULT_CURRENCY: USD
+      EXPIRY_ALERT_DAYS: "30"
+      IMPORT_MAX_ROWS: "10000"
+      MAINTENANCE_UPCOMING_DAYS: "30"
+      MAX_UPLOAD_MB: "25"
+      NEXT_PUBLIC_APP_NAME: Hearth
+      NODE_ENV: production
+      PORT: "3000"
+      UPLOAD_DIR: /data/uploads
+      WARRANTY_ALERT_DAYS: "90"
+    kind: ConfigMap
+    metadata:
+      labels:
+        app.kubernetes.io/component: web
+        app.kubernetes.io/instance: RELEASE-NAME
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: hearth
+        app.kubernetes.io/part-of: hearth
+        app.kubernetes.io/version: 0.0.0
+        helm.sh/chart: hearth-0.0.0
+      name: RELEASE-NAME-hearth-config
+  2: |
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      labels:
+        app.kubernetes.io/component: web
+        app.kubernetes.io/instance: RELEASE-NAME
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: hearth
+        app.kubernetes.io/part-of: hearth
+        app.kubernetes.io/version: 0.0.0
+        helm.sh/chart: hearth-0.0.0
+      name: RELEASE-NAME-hearth
+    spec:
+      selector:
+        matchLabels:
+          app.kubernetes.io/instance: RELEASE-NAME
+          app.kubernetes.io/name: hearth
+      template:
+        metadata:
+          annotations:
+            checksum/config: 18ac78c03a629e2767716e3b43673ba924a0d8100a8f416f2d8caf98aa9b4964
+          labels:
+            app.kubernetes.io/component: web
+            app.kubernetes.io/instance: RELEASE-NAME
+            app.kubernetes.io/managed-by: Helm
+            app.kubernetes.io/name: hearth
+            app.kubernetes.io/part-of: hearth
+            app.kubernetes.io/version: 0.0.0
+            helm.sh/chart: hearth-0.0.0
+        spec:
+          automountServiceAccountToken: false
+          containers:
+            - envFrom:
+                - configMapRef:
+                    name: RELEASE-NAME-hearth-config
+                - secretRef:
+                    name: hearth-secrets
+              image: ghcr.io/hcflabs/hearth:0.1.0
+              imagePullPolicy: IfNotPresent
+              livenessProbe:
+                failureThreshold: 3
+                httpGet:
+                  path: /api/health
+                  port: http
+                initialDelaySeconds: 30
+                periodSeconds: 30
+                timeoutSeconds: 5
+              name: hearth
+              ports:
+                - containerPort: 3000
+                  name: http
+                  protocol: TCP
+              readinessProbe:
+                failureThreshold: 3
+                httpGet:
+                  path: /api/health
+                  port: http
+                initialDelaySeconds: 10
+                periodSeconds: 10
+                timeoutSeconds: 5
+              resources:
+                limits:
+                  cpu: "1"
+                  memory: 1Gi
+                requests:
+                  cpu: 250m
+                  memory: 512Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop:
+                    - ALL
+                readOnlyRootFilesystem: true
+                runAsGroup: 1000
+                runAsNonRoot: true
+                runAsUser: 1000
+              startupProbe:
+                failureThreshold: 30
+                httpGet:
+                  path: /api/health
+                  port: http
+                initialDelaySeconds: 5
+                periodSeconds: 5
+                timeoutSeconds: 3
+              volumeMounts:
+                - mountPath: /tmp
+                  name: tmp
+                - mountPath: /data/uploads
+                  name: uploads
+          securityContext:
+            fsGroup: 1000
+            fsGroupChangePolicy: OnRootMismatch
+            runAsGroup: 1000
+            runAsNonRoot: true
+            runAsUser: 1000
+            seccompProfile:
+              type: RuntimeDefault
+          serviceAccountName: RELEASE-NAME-hearth
+          terminationGracePeriodSeconds: 60
+          topologySpreadConstraints:
+            - labelSelector:
+                matchLabels:
+                  app.kubernetes.io/instance: RELEASE-NAME
+                  app.kubernetes.io/name: hearth
+              maxSkew: 1
+              topologyKey: kubernetes.io/hostname
+              whenUnsatisfiable: ScheduleAnyway
+          volumes:
+            - emptyDir: {}
+              name: tmp
+            - name: uploads
+              persistentVolumeClaim:
+                claimName: RELEASE-NAME-hearth-uploads
+  3: |
+    apiVersion: autoscaling/v2
+    kind: HorizontalPodAutoscaler
+    metadata:
+      labels:
+        app.kubernetes.io/component: web
+        app.kubernetes.io/instance: RELEASE-NAME
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: hearth
+        app.kubernetes.io/part-of: hearth
+        app.kubernetes.io/version: 0.0.0
+        helm.sh/chart: hearth-0.0.0
+      name: RELEASE-NAME-hearth
+    spec:
+      behavior:
+        scaleDown:
+          policies:
+            - periodSeconds: 120
+              type: Percent
+              value: 25
+          stabilizationWindowSeconds: 300
+        scaleUp:
+          policies:
+            - periodSeconds: 60
+              type: Percent
+              value: 100
+            - periodSeconds: 60
+              type: Pods
+              value: 2
+          selectPolicy: Max
+          stabilizationWindowSeconds: 60
+      maxReplicas: 10
+      metrics:
+        - resource:
+            name: cpu
+            target:
+              averageUtilization: 70
+              type: Utilization
+          type: Resource
+      minReplicas: 3
+      scaleTargetRef:
+        apiVersion: apps/v1
+        kind: Deployment
+        name: RELEASE-NAME-hearth
+  4: |
+    apiVersion: networking.k8s.io/v1
+    kind: Ingress
+    metadata:
+      annotations:
+        cert-manager.io/cluster-issuer: letsencrypt-prod
+      labels:
+        app.kubernetes.io/component: web
+        app.kubernetes.io/instance: RELEASE-NAME
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: hearth
+        app.kubernetes.io/part-of: hearth
+        app.kubernetes.io/version: 0.0.0
+        helm.sh/chart: hearth-0.0.0
+      name: RELEASE-NAME-hearth
+    spec:
+      ingressClassName: nginx
+      rules:
+        - host: hearth.example.com
+          http:
+            paths:
+              - backend:
+                  service:
+                    name: RELEASE-NAME-hearth
+                    port:
+                      number: 80
+                path: /
+                pathType: Prefix
+      tls:
+        - hosts:
+            - hearth.example.com
+          secretName: hearth-tls
+  5: |
+    apiVersion: networking.k8s.io/v1
+    kind: NetworkPolicy
+    metadata:
+      labels:
+        app.kubernetes.io/component: web
+        app.kubernetes.io/instance: RELEASE-NAME
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: hearth
+        app.kubernetes.io/part-of: hearth
+        app.kubernetes.io/version: 0.0.0
+        helm.sh/chart: hearth-0.0.0
+      name: RELEASE-NAME-hearth
+    spec:
+      egress:
+        - ports:
+            - port: 53
+              protocol: UDP
+            - port: 53
+              protocol: TCP
+          to:
+            - namespaceSelector:
+                matchLabels:
+                  kubernetes.io/metadata.name: kube-system
+        - ports:
+            - port: 5432
+              protocol: TCP
+          to:
+            - podSelector:
+                matchLabels:
+                  app.kubernetes.io/name: postgres
+        - ports:
+            - port: 443
+              protocol: TCP
+            - port: 587
+              protocol: TCP
+            - port: 465
+              protocol: TCP
+          to:
+            - ipBlock:
+                cidr: 0.0.0.0/0
+                except:
+                  - 169.254.169.254/32
+                  - 10.0.0.0/8
+                  - 172.16.0.0/12
+                  - 192.168.0.0/16
+      ingress:
+        - from:
+            - namespaceSelector:
+                matchLabels:
+                  kubernetes.io/metadata.name: ingress-nginx
+          ports:
+            - port: 3000
+              protocol: TCP
+        - from:
+            - namespaceSelector:
+                matchLabels:
+                  kubernetes.io/metadata.name: monitoring
+          ports:
+            - port: 3000
+              protocol: TCP
+      podSelector:
+        matchLabels:
+          app.kubernetes.io/instance: RELEASE-NAME
+          app.kubernetes.io/name: hearth
+      policyTypes:
+        - Ingress
+        - Egress
+  6: |
+    apiVersion: policy/v1
+    kind: PodDisruptionBudget
+    metadata:
+      labels:
+        app.kubernetes.io/component: web
+        app.kubernetes.io/instance: RELEASE-NAME
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: hearth
+        app.kubernetes.io/part-of: hearth
+        app.kubernetes.io/version: 0.0.0
+        helm.sh/chart: hearth-0.0.0
+      name: RELEASE-NAME-hearth
+    spec:
+      minAvailable: 2
+      selector:
+        matchLabels:
+          app.kubernetes.io/instance: RELEASE-NAME
+          app.kubernetes.io/name: hearth
+  7: |
+    apiVersion: v1
+    kind: PersistentVolumeClaim
+    metadata:
+      labels:
+        app.kubernetes.io/component: web
+        app.kubernetes.io/instance: RELEASE-NAME
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: hearth
+        app.kubernetes.io/part-of: hearth
+        app.kubernetes.io/version: 0.0.0
+        helm.sh/chart: hearth-0.0.0
+      name: RELEASE-NAME-hearth-uploads
+    spec:
+      accessModes:
+        - ReadWriteOnce
+      resources:
+        requests:
+          storage: 20Gi
+  8: |
+    apiVersion: v1
+    kind: Service
+    metadata:
+      labels:
+        app.kubernetes.io/component: web
+        app.kubernetes.io/instance: RELEASE-NAME
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: hearth
+        app.kubernetes.io/part-of: hearth
+        app.kubernetes.io/version: 0.0.0
+        helm.sh/chart: hearth-0.0.0
+      name: RELEASE-NAME-hearth
+    spec:
+      ports:
+        - name: http
+          port: 80
+          protocol: TCP
+          targetPort: http
+      selector:
+        app.kubernetes.io/instance: RELEASE-NAME
+        app.kubernetes.io/name: hearth
+      type: ClusterIP
+  9: |
+    apiVersion: v1
+    automountServiceAccountToken: false
+    kind: ServiceAccount
+    metadata:
+      labels:
+        app.kubernetes.io/component: web
+        app.kubernetes.io/instance: RELEASE-NAME
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: hearth
+        app.kubernetes.io/part-of: hearth
+        app.kubernetes.io/version: 0.0.0
+        helm.sh/chart: hearth-0.0.0
+      name: RELEASE-NAME-hearth

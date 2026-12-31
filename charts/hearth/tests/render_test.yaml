@@ -1,0 +1,35 @@
+suite: golden render snapshots
+templates:
+  - templates/*.yaml
+chart:
+  version: "0.0.0"
+  appVersion: "0.0.0"
+tests:
+  - it: default render matches golden snapshot
+    asserts:
+      - matchSnapshot: {}
+
+  - it: ingress enabled render matches golden snapshot
+    set:
+      ingress.enabled: true
+    asserts:
+      - matchSnapshot: {}
+
+  - it: hpa enabled render matches golden snapshot
+    set:
+      hpa.enabled: true
+    asserts:
+      - matchSnapshot: {}
+
+  - it: ingress and hpa enabled render matches golden snapshot
+    set:
+      ingress.enabled: true
+      hpa.enabled: true
+    asserts:
+      - matchSnapshot: {}
+
+  - it: production overlay render matches golden snapshot
+    values:
+      - ../values-prod.yaml
+    asserts:
+      - matchSnapshot: {}
