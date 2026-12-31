@@ -5,7 +5,7 @@
 //   * The next semver is derived from Conventional Commits reachable from HEAD
 //     since the newest `chart-<name>-vX.Y.Z` tag.
 //   * On a push to the default branch the release job rewrites Chart.yaml
-//     (version + appVersion), commits the bump with `[skip ci]`, pushes it back
+//     (version + appVersion), commits the bump as `chore(release): <tag>`, pushes it back
 //     to the default branch, then tags `chart-<name>-vX.Y.Z` and creates the
 //     GitHub Release. There is no release PR branch to reconcile.
 //   * Non-release pushes (e.g. chore/docs-only) exit with release=false.

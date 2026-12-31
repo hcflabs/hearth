@@ -12,7 +12,7 @@ We use an in-repository Node script instead of `semantic-release`,
    semver from Conventional Commits since the last `chart-hearth-vX.Y.Z` tag,
    rewrites `charts/hearth/Chart.yaml` (`version` and `appVersion`), and
    commits the bump back to `main` with
-   `chore(release): chart-hearth-vX.Y.Z [skip ci]`. The bump is prepared but
+   `chore(release): chart-hearth-vX.Y.Z`. The bump is prepared but
    **not** tagged yet.
 2. A maintainer approves the production release by dispatching the workflow
    on `main` with `dry_run=false`:
@@ -38,8 +38,10 @@ production gate on this plan, while the `production` GitHub Environment is
 still configured and referenced by the release job (main-only deployment
 branch policy) so adding required reviewers later needs no workflow change.
 
-`[skip ci]` prevents the bump push from triggering another run (and pushes
-made with `GITHUB_TOKEN` do not create workflow runs anyway). The script
+Pushes made with `GITHUB_TOKEN` do not create workflow runs, and the bump
+step is idempotent if a run does occur, so the bump commit deliberately avoids
+any skip-CI marker: a skip-CI token quoted in a squash-merged PR body would
+suppress the push-to-main release run for that merge. The script
 imports only Node built-ins and needs no `npm install` in the release job, so
 there is no third-party release action to pin or trust beyond
 `actions/checkout` and `azure/setup-helm`.
@@ -201,7 +203,7 @@ Lint the workflow with `actionlint .github/workflows/release.yaml`.
   (`--latest`), body contains the generated production release notes grouped
   into Breaking Changes / Features / Bug Fixes / Other Changes.
 - Bump commits land on `main` as
-  `chore(release): chart-hearth-vX.Y.Z [skip ci]`.
+  `chore(release): chart-hearth-vX.Y.Z`.
 
 ## Related follow-up work
 

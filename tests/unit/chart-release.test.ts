@@ -203,7 +203,7 @@ describe("chart-release CLI", () => {
     expect(notes).toContain("Production release: hearth chart v0.2.0");
     expect(notes).toContain("### Features");
 
-    commitFiles(dir, "chore(release): chart-hearth-v0.2.0 [skip ci]", {
+    commitFiles(dir, "chore(release): chart-hearth-v0.2.0", {
       "charts/hearth/Chart.yaml": chartYaml,
     });
 
@@ -232,7 +232,7 @@ describe("chart-release CLI", () => {
     const written = runCli(dir, ["--write"]);
     expect(written).toMatchObject({ chart_bumped: "true", version: "0.2.0" });
     const chartYaml = readFileSync(join(dir, "charts/hearth/Chart.yaml"), "utf8");
-    commitFiles(dir, "chore(release): chart-hearth-v0.2.0 [skip ci]", {
+    commitFiles(dir, "chore(release): chart-hearth-v0.2.0", {
       "charts/hearth/Chart.yaml": chartYaml,
     });
 
@@ -248,7 +248,7 @@ describe("chart-release CLI", () => {
     const dir = initRepo();
     commitFiles(dir, "feat: add annotation", { "README.md": "feat\n" });
     runCli(dir, ["--write"]);
-    const bumpSha = commitFiles(dir, "chore(release): chart-hearth-v0.2.0 [skip ci]", {
+    const bumpSha = commitFiles(dir, "chore(release): chart-hearth-v0.2.0", {
       "charts/hearth/Chart.yaml": readFileSync(join(dir, "charts/hearth/Chart.yaml"), "utf8"),
     });
     git(dir, ["tag", "-a", "chart-hearth-v0.2.0", "-m", "release", bumpSha]);
@@ -274,7 +274,7 @@ describe("chart-release CLI", () => {
     const dir = initRepo();
     commitFiles(dir, "feat: add scaling knob", { "README.md": "feat\n" });
     runCli(dir, ["--write"]);
-    commitFiles(dir, "chore(release): chart-hearth-v0.2.0 [skip ci]", {
+    commitFiles(dir, "chore(release): chart-hearth-v0.2.0", {
       "charts/hearth/Chart.yaml": readFileSync(join(dir, "charts/hearth/Chart.yaml"), "utf8"),
     });
     commitFiles(dir, "feat!: change values contract", { "README.md": "breaking\n" });
