@@ -42,9 +42,9 @@ import {
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
 import {
-  PropertySwitcher,
+  PropertyFilter,
   type PropertyOption,
-} from "@/components/property-switcher";
+} from "@/components/property-filter";
 import { CommandPalette } from "@/components/command-palette";
 import { NAV_ICONS } from "@/components/nav-icons";
 import {
@@ -314,7 +314,7 @@ function SidebarPanel({
             Hearth
           </span>
         </Link>
-        <PropertySwitcher properties={properties} currentSlug={currentSlug ?? undefined} />
+        <PropertyFilter properties={properties} />
       </div>
 
       <nav aria-label="Main" className="flex-1 space-y-1 overflow-y-auto px-3 pb-4">
