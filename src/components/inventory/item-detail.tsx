@@ -50,6 +50,7 @@ import {
   itemStatusLabel,
   warrantyState,
 } from "@/lib/items";
+import { hasValue, shouldShowQuantity, visibleItemTabs } from "@/lib/detail-display";
 
 export interface ItemDetailAuditEvent {
   id: string;
@@ -150,6 +151,55 @@ export function ItemDetail({
   const warranty = warrantyState(item.warrantyExpiresOn);
   const expiry = warrantyState(item.expiresOn);
 
+  const showQuantity = shouldShowQuantity(item.quantity, item.unit);
+  const filledDefinitions = definitions.filter((definition) =>
+    hasValue(item.customFields?.[definition.key]),
+  );
+  const hasIdentity =
+    hasValue(item.description) ||
+    hasValue(item.categoryName) ||
+    showQuantity ||
+    item.tags.length > 0;
+  const hasIdentifiers =
+    hasValue(item.serialNumber) ||
+    hasValue(item.sku) ||
+    hasValue(item.barcode) ||
+    hasValue(item.brand) ||
+    hasValue(item.manufacturer) ||
+    hasValue(item.model) ||
+    (item.modelYear !== null && item.modelYear !== undefined) ||
+    hasValue(item.externalId);
+  const hasContainer = Boolean(item.parentItemId && item.parentItemName);
+  const hasLocation = hasValue(item.locationLabel) || hasContainer;
+  const hasMoney =
+    hasValue(item.purchaseDate) ||
+    hasValue(item.purchaseCostCents) ||
+    hasValue(item.purchaseVendor) ||
+    hasValue(item.receiptNumber) ||
+    hasValue(item.currentValueCents) ||
+    hasValue(item.valuationDate) ||
+    hasValue(item.replacementCostCents) ||
+    hasValue(item.insuredValueCents);
+  const hasWarranty =
+    hasValue(item.warrantyExpiresOn) ||
+    hasValue(item.warrantyProvider) ||
+    hasValue(item.warrantyNotes) ||
+    hasValue(item.expiresOn);
+  const hasStock = item.reorderPoint !== null && item.reorderPoint !== undefined;
+  const hasNotes = hasValue(item.notes);
+  const tabs = visibleItemTabs({
+    attachments: attachments.length,
+    maintenancePlans: maintenancePlans.length,
+    maintenanceLogs: maintenanceLogs.length,
+    loans: loans.length,
+    links: links.length,
+    childItems: childItems.length,
+    hasContainer,
+    history: history.length,
+    canWrite,
+    activeTab: tab,
+  });
+
   async function copy(label: string, value: string) {
     try {
       await navigator.clipboard.writeText(value);
@@ -184,8 +234,8 @@ export function ItemDetail({
   }
 
   return (
-    <div className="mx-auto w-full max-w-[1200px] px-6 py-10 sm:px-8">
-      <div className="mb-6">
+    <div className="mx-auto w-full max-w-[1200px] px-6 py-8 sm:px-8">
+      <div className="mb-4">
         <Link
           href={`/p/${propertySlug}/inventory`}
           className="text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground"
@@ -194,7 +244,7 @@ export function ItemDetail({
         </Link>
       </div>
 
-      <header className="flex flex-col gap-6 rounded-[1rem] bg-card p-6 ring-1 ring-foreground/10 sm:flex-row sm:items-start sm:justify-between">
+      <header className="flex flex-col gap-4 rounded-[1rem] bg-card p-5 ring-1 ring-foreground/10 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex min-w-0 items-start gap-4">
           <div className="flex size-20 shrink-0 items-center justify-center rounded-[1rem] bg-gradient-to-br from-accent/70 via-muted/60 to-secondary/60">
             <ImageIcon className="size-8 text-muted-foreground/60" strokeWidth={1.4} aria-hidden />
@@ -303,143 +353,204 @@ export function ItemDetail({
         </p>
       ) : null}
 
-      <Tabs value={tab} onValueChange={setTab} className="mt-8 gap-6">
+      <Tabs value={tab} onValueChange={setTab} className="mt-6 gap-5">
         <TabsList variant="line" className="justify-start gap-5 overflow-x-auto border-b border-border p-0">
           <TabsTrigger value="overview">Overview</TabsTrigger>
-          <TabsTrigger value="files">Photos &amp; files</TabsTrigger>
-          <TabsTrigger value="maintenance">Maintenance</TabsTrigger>
-          <TabsTrigger value="loans">Loans</TabsTrigger>
-          <TabsTrigger value="related">Related items</TabsTrigger>
-          <TabsTrigger value="history">History</TabsTrigger>
+          {tabs.includes("files") ? (
+            <TabsTrigger value="files">Photos &amp; files</TabsTrigger>
+          ) : null}
+          {tabs.includes("maintenance") ? (
+            <TabsTrigger value="maintenance">Maintenance</TabsTrigger>
+          ) : null}
+          {tabs.includes("loans") ? <TabsTrigger value="loans">Loans</TabsTrigger> : null}
+          {tabs.includes("related") ? (
+            <TabsTrigger value="related">Related items</TabsTrigger>
+          ) : null}
+          {tabs.includes("history") ? <TabsTrigger value="history">History</TabsTrigger> : null}
         </TabsList>
 
-        <TabsContent value="overview" className="space-y-5">
-          <DetailGroup title="Identity">
-            <DetailField label="Name" value={item.name} />
-            <DetailField label="Description" value={item.description ?? "—"} wide />
-            <DetailField label="Category" value={item.categoryName ?? "—"} />
-            <DetailField label="Quantity" value={`${formatQuantity(item.quantity)}${item.unit ? ` ${item.unit}` : ""}`} />
-            <DetailField label="Condition" value={itemConditionLabel(item.condition)} />
-            <DetailField label="Status" value={itemStatusLabel(item.status)} />
-            <DetailField label="Tags" value={item.tags.length > 0 ? item.tags.join(", ") : "—"} wide />
-          </DetailGroup>
+        <TabsContent value="overview">
+          <div className="grid items-start gap-4 lg:grid-cols-2">
+            {hasIdentity ? (
+              <DetailGroup title="Identity">
+                {hasValue(item.description) ? (
+                  <DetailField label="Description" value={item.description} wide />
+                ) : null}
+                {hasValue(item.categoryName) ? (
+                  <DetailField label="Category" value={item.categoryName} />
+                ) : null}
+                {showQuantity ? (
+                  <DetailField
+                    label="Quantity"
+                    value={`${formatQuantity(item.quantity)}${item.unit ? ` ${item.unit}` : ""}`}
+                  />
+                ) : null}
+                {item.tags.length > 0 ? (
+                  <DetailField label="Tags" value={item.tags.join(", ")} wide />
+                ) : null}
+              </DetailGroup>
+            ) : null}
 
-          <DetailGroup title="Identifiers">
-            <DetailField
-              label="Asset tag"
-              value={item.assetTag ?? "—"}
-              copyLabel={item.assetTag ? "Asset tag" : undefined}
-              onCopy={copy}
-            />
-            <DetailField
-              label="Serial number"
-              value={item.serialNumber ?? "—"}
-              copyLabel={item.serialNumber ? "Serial number" : undefined}
-              onCopy={copy}
-            />
-            <DetailField
-              label="SKU"
-              value={item.sku ?? "—"}
-              copyLabel={item.sku ? "SKU" : undefined}
-              onCopy={copy}
-            />
-            <DetailField label="Barcode" value={item.barcode ?? "—"} />
-            <DetailField label="Brand" value={item.brand ?? "—"} />
-            <DetailField label="Manufacturer" value={item.manufacturer ?? "—"} />
-            <DetailField label="Model" value={item.model ?? "—"} />
-            <DetailField label="Model year" value={item.modelYear ? String(item.modelYear) : "—"} />
-            <DetailField label="External ID" value={item.externalId ?? "—"} />
-          </DetailGroup>
+            {hasIdentifiers ? (
+              <DetailGroup title="Identifiers">
+                {hasValue(item.serialNumber) ? (
+                  <DetailField
+                    label="Serial number"
+                    value={item.serialNumber}
+                    copyLabel="Serial number"
+                    onCopy={copy}
+                  />
+                ) : null}
+                {hasValue(item.sku) ? (
+                  <DetailField
+                    label="SKU"
+                    value={item.sku}
+                    copyLabel="SKU"
+                    onCopy={copy}
+                  />
+                ) : null}
+                {hasValue(item.barcode) ? (
+                  <DetailField label="Barcode" value={item.barcode} />
+                ) : null}
+                {hasValue(item.brand) ? <DetailField label="Brand" value={item.brand} /> : null}
+                {hasValue(item.manufacturer) ? (
+                  <DetailField label="Manufacturer" value={item.manufacturer} />
+                ) : null}
+                {hasValue(item.model) ? <DetailField label="Model" value={item.model} /> : null}
+                {item.modelYear !== null && item.modelYear !== undefined ? (
+                  <DetailField label="Model year" value={String(item.modelYear)} />
+                ) : null}
+                {hasValue(item.externalId) ? (
+                  <DetailField label="External ID" value={item.externalId} />
+                ) : null}
+              </DetailGroup>
+            ) : null}
 
-          <DetailGroup title="Location and containment">
-            <DetailField label="Location" value={item.locationLabel ?? "—"} />
-            <DetailField
-              label="Inside"
-              value={
-                item.parentItemId && item.parentItemName ? (
-                  <Link
-                    href={`/p/${propertySlug}/inventory/items/${item.parentItemId}`}
-                    className="text-primary underline underline-offset-4 hover:text-primary/80"
-                  >
-                    {item.parentItemName}
-                  </Link>
-                ) : (
-                  "—"
-                )
-              }
-            />
-          </DetailGroup>
+            {hasLocation ? (
+              <DetailGroup title="Location and containment">
+                {hasValue(item.locationLabel) ? (
+                  <DetailField label="Location" value={item.locationLabel} />
+                ) : null}
+                {hasContainer && item.parentItemId ? (
+                  <DetailField
+                    label="Inside"
+                    value={
+                      <Link
+                        href={`/p/${propertySlug}/inventory/items/${item.parentItemId}`}
+                        className="text-primary underline underline-offset-4 hover:text-primary/80"
+                      >
+                        {item.parentItemName}
+                      </Link>
+                    }
+                  />
+                ) : null}
+              </DetailGroup>
+            ) : null}
 
-          <DetailGroup title="Money">
-            <DetailField label="Purchase date" value={formatDate(item.purchaseDate)} />
-            <DetailField label="Purchase cost" value={formatMoney(item.purchaseCostCents, currency)} />
-            <DetailField label="Bought from" value={item.purchaseVendor ?? "—"} />
-            <DetailField label="Receipt number" value={item.receiptNumber ?? "—"} />
-            <DetailField label="Current value" value={formatMoney(item.currentValueCents, currency)} />
-            <DetailField label="Value dated" value={formatDate(item.valuationDate)} />
-            <DetailField label="Replacement cost" value={formatMoney(item.replacementCostCents, currency)} />
-            <DetailField label="Insured value" value={formatMoney(item.insuredValueCents, currency)} />
-          </DetailGroup>
+            {hasMoney ? (
+              <DetailGroup title="Money">
+                {hasValue(item.purchaseDate) ? (
+                  <DetailField label="Purchase date" value={formatDate(item.purchaseDate)} />
+                ) : null}
+                {hasValue(item.purchaseCostCents) ? (
+                  <DetailField
+                    label="Purchase cost"
+                    value={formatMoney(item.purchaseCostCents, currency)}
+                  />
+                ) : null}
+                {hasValue(item.purchaseVendor) ? (
+                  <DetailField label="Bought from" value={item.purchaseVendor} />
+                ) : null}
+                {hasValue(item.receiptNumber) ? (
+                  <DetailField label="Receipt number" value={item.receiptNumber} />
+                ) : null}
+                {hasValue(item.currentValueCents) ? (
+                  <DetailField
+                    label="Current value"
+                    value={formatMoney(item.currentValueCents, currency)}
+                  />
+                ) : null}
+                {hasValue(item.valuationDate) ? (
+                  <DetailField label="Value dated" value={formatDate(item.valuationDate)} />
+                ) : null}
+                {hasValue(item.replacementCostCents) ? (
+                  <DetailField
+                    label="Replacement cost"
+                    value={formatMoney(item.replacementCostCents, currency)}
+                  />
+                ) : null}
+                {hasValue(item.insuredValueCents) ? (
+                  <DetailField
+                    label="Insured value"
+                    value={formatMoney(item.insuredValueCents, currency)}
+                  />
+                ) : null}
+              </DetailGroup>
+            ) : null}
 
-          <DetailGroup title="Warranty and expiry">
-            <DetailField
-              label="Warranty expires"
-              value={
-                item.warrantyExpiresOn ? (
-                  <span className="inline-flex items-center gap-2">
-                    {formatDate(item.warrantyExpiresOn)}
-                    {warranty.tone !== "none" ? (
-                      <Badge variant={dateToneVariant(warranty.tone)}>{warranty.label}</Badge>
-                    ) : null}
-                  </span>
-                ) : (
-                  "—"
-                )
-              }
-            />
-            <DetailField label="Warranty provider" value={item.warrantyProvider ?? "—"} />
-            <DetailField label="Warranty notes" value={item.warrantyNotes ?? "—"} wide />
-            <DetailField
-              label="Expires on"
-              value={
-                item.expiresOn ? (
-                  <span className="inline-flex items-center gap-2">
-                    {formatDate(item.expiresOn)}
-                    {expiry.tone !== "none" ? (
-                      <Badge variant={dateToneVariant(expiry.tone)}>
-                        {expiry.tone === "overdue" ? "Expired" : expiry.label}
-                      </Badge>
-                    ) : null}
-                  </span>
-                ) : (
-                  "—"
-                )
-              }
-            />
-          </DetailGroup>
+            {hasWarranty ? (
+              <DetailGroup title="Warranty and expiry">
+                {hasValue(item.warrantyExpiresOn) ? (
+                  <DetailField
+                    label="Warranty expires"
+                    value={
+                      <span className="inline-flex items-center gap-2">
+                        {formatDate(item.warrantyExpiresOn)}
+                        {warranty.tone !== "none" ? (
+                          <Badge variant={dateToneVariant(warranty.tone)}>{warranty.label}</Badge>
+                        ) : null}
+                      </span>
+                    }
+                  />
+                ) : null}
+                {hasValue(item.warrantyProvider) ? (
+                  <DetailField label="Warranty provider" value={item.warrantyProvider} />
+                ) : null}
+                {hasValue(item.warrantyNotes) ? (
+                  <DetailField label="Warranty notes" value={item.warrantyNotes} wide />
+                ) : null}
+                {hasValue(item.expiresOn) ? (
+                  <DetailField
+                    label="Expires on"
+                    value={
+                      <span className="inline-flex items-center gap-2">
+                        {formatDate(item.expiresOn)}
+                        {expiry.tone !== "none" ? (
+                          <Badge variant={dateToneVariant(expiry.tone)}>
+                            {expiry.tone === "overdue" ? "Expired" : expiry.label}
+                          </Badge>
+                        ) : null}
+                      </span>
+                    }
+                  />
+                ) : null}
+              </DetailGroup>
+            ) : null}
 
-          <DetailGroup title="Stock">
-            <DetailField
-              label="Reorder point"
-              value={item.reorderPoint !== null ? formatQuantity(item.reorderPoint) : "Not tracked"}
-            />
-          </DetailGroup>
+            {hasStock ? (
+              <DetailGroup title="Stock">
+                <DetailField label="Reorder point" value={formatQuantity(item.reorderPoint)} />
+              </DetailGroup>
+            ) : null}
 
-          {definitions.length > 0 ? (
-            <DetailGroup title="Custom fields">
-              {definitions.map((definition) => (
-                <DetailField
-                  key={definition.id}
-                  label={definition.label}
-                  value={customValueLabel(item.customFields?.[definition.key])}
-                />
-              ))}
-            </DetailGroup>
-          ) : null}
+            {filledDefinitions.length > 0 ? (
+              <DetailGroup title="Custom fields" className="lg:col-span-2">
+                {filledDefinitions.map((definition) => (
+                  <DetailField
+                    key={definition.id}
+                    label={definition.label}
+                    value={customValueLabel(item.customFields?.[definition.key])}
+                  />
+                ))}
+              </DetailGroup>
+            ) : null}
 
-          <DetailGroup title="Notes">
-            <DetailField label="Notes" value={item.notes ?? "—"} wide />
-          </DetailGroup>
+            {hasNotes ? (
+              <DetailGroup title="Notes" className="lg:col-span-2">
+                <DetailField label="Notes" value={item.notes} wide />
+              </DetailGroup>
+            ) : null}
+          </div>
         </TabsContent>
 
         <TabsContent value="files">
@@ -587,11 +698,19 @@ export function ItemDetail({
   );
 }
 
-function DetailGroup({ title, children }: { title: string; children: React.ReactNode }) {
+function DetailGroup({
+  title,
+  children,
+  className,
+}: {
+  title: string;
+  children: React.ReactNode;
+  className?: string;
+}) {
   return (
-    <section className="rounded-[1rem] bg-card p-5 ring-1 ring-foreground/10">
+    <section className={`rounded-[1rem] bg-card p-4 ring-1 ring-foreground/10${className ? ` ${className}` : ""}`}>
       <h2 className="font-heading text-base font-semibold text-foreground">{title}</h2>
-      <dl className="mt-3 grid gap-x-8 gap-y-4 sm:grid-cols-2">{children}</dl>
+      <dl className="mt-3 grid gap-x-6 gap-y-3 sm:grid-cols-2">{children}</dl>
     </section>
   );
 }

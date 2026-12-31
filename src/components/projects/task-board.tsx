@@ -29,13 +29,13 @@ import {
 } from "@/lib/items";
 import {
   TASK_STATUS_OPTIONS,
-  TASK_STATUSES,
   groupTasksByStatus,
   taskStatusBadgeVariant,
   taskStatusLabel,
   type ProjectTaskRow,
   type TaskStatus,
 } from "@/lib/projects";
+import { populatedTaskStatuses } from "@/lib/detail-display";
 import { TaskActions, TaskList, isTaskOverdue } from "./task-list";
 
 export interface TaskAssigneeOption {
@@ -294,6 +294,7 @@ export function TaskBoard({
   const [notice, setNotice] = useState("");
 
   const groups = groupTasksByStatus(tasks);
+  const boardStatuses = populatedTaskStatuses(tasks);
   const doneCount = groups.done.length;
 
   function openCreate() {
@@ -449,13 +450,23 @@ export function TaskBoard({
           onChangeStatus={(task, status) => void changeStatus(task, status)}
         />
       ) : (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-          {TASK_STATUSES.map((status) => {
+        <div
+          className={`grid gap-4 ${
+            boardStatuses.length === 1
+              ? "grid-cols-1"
+              : boardStatuses.length === 2
+                ? "md:grid-cols-2"
+                : boardStatuses.length === 3
+                  ? "md:grid-cols-3"
+                  : "md:grid-cols-2 xl:grid-cols-4"
+          }`}
+        >
+          {boardStatuses.map((status) => {
             const columnTasks = groups[status];
             return (
               <section
                 key={status}
-                className="flex min-h-[180px] flex-col gap-3 rounded-[1rem] bg-card/70 p-3 ring-1 ring-foreground/10"
+                className="flex flex-col gap-3 rounded-[1rem] bg-card/70 p-3 ring-1 ring-foreground/10"
                 aria-label={taskStatusLabel(status)}
               >
                 <header className="flex items-center justify-between gap-2 px-1 pt-1">
@@ -470,60 +481,54 @@ export function TaskBoard({
                   {COLUMN_COPY[status]}
                 </p>
                 <div className="flex flex-col gap-2.5">
-                  {columnTasks.length === 0 ? (
-                    <p className="rounded-[0.75rem] border border-dashed border-border/70 px-3 py-4 text-center text-xs text-muted-foreground">
-                      Nothing here
-                    </p>
-                  ) : (
-                    columnTasks.map((task) => {
-                      const overdue = isTaskOverdue(task);
-                      return (
-                        <article
-                          key={task.id}
-                          className="rounded-[0.75rem] bg-card p-3.5 ring-1 ring-foreground/10 shadow-[0_1px_2px_-1px_oklch(0.26_0.025_55/0.08)]"
-                        >
-                          <div className="flex items-start justify-between gap-2">
-                            <h3 className="text-sm font-medium leading-snug text-foreground">
-                              {task.title}
-                            </h3>
-                            <TaskActions
-                              task={task}
-                              canWrite={canWrite}
-                              onEdit={openEdit}
-                              onArchive={(target) => {
-                                setError("");
-                                setArchiveTarget(target);
-                              }}
-                              onChangeStatus={(target, next) => void changeStatus(target, next)}
-                            />
-                          </div>
-                          {task.description ? (
-                            <p className="mt-1 line-clamp-2 text-xs leading-5 text-muted-foreground">
-                              {task.description}
-                            </p>
+                  {columnTasks.map((task) => {
+                    const overdue = isTaskOverdue(task);
+                    return (
+                      <article
+                        key={task.id}
+                        className="rounded-[0.75rem] bg-card p-3.5 ring-1 ring-foreground/10 shadow-[0_1px_2px_-1px_oklch(0.26_0.025_55/0.08)]"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <h3 className="text-sm font-medium leading-snug text-foreground">
+                            {task.title}
+                          </h3>
+                          <TaskActions
+                            task={task}
+                            canWrite={canWrite}
+                            onEdit={openEdit}
+                            onArchive={(target) => {
+                              setError("");
+                              setArchiveTarget(target);
+                            }}
+                            onChangeStatus={(target, next) => void changeStatus(target, next)}
+                          />
+                        </div>
+                        {task.description ? (
+                          <p className="mt-1 line-clamp-2 text-xs leading-5 text-muted-foreground">
+                            {task.description}
+                          </p>
+                        ) : null}
+                        <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                          <span>{task.assigneeName ?? "Unassigned"}</span>
+                          {task.dueDate ? (
+                            <span className="inline-flex items-center gap-1">
+                              · {formatDate(task.dueDate)}
+                              {overdue ? (
+                                <Badge variant="destructive" className="h-4 px-1.5 text-[10px]">
+                                  Overdue
+                                </Badge>
+                              ) : null}
+                            </span>
                           ) : null}
-                          <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                            <span>{task.assigneeName ?? "Unassigned"}</span>
-                            {task.dueDate ? (
-                              <span className="inline-flex items-center gap-1">
-                                · {formatDate(task.dueDate)}
-                                {overdue ? (
-                                  <Badge variant="destructive" className="h-4 px-1.5 text-[10px]">
-                                    Overdue
-                                  </Badge>
-                                ) : null}
-                              </span>
-                            ) : null}
-                            {task.estimatedCostCents !== null ? (
-                              <span className="tabular-nums">
-                                · {formatMoney(task.estimatedCostCents, currency)}
-                              </span>
-                            ) : null}
-                          </div>
-                        </article>
-                      );
-                    })
-                  )}
+                          {task.estimatedCostCents !== null ? (
+                            <span className="tabular-nums">
+                              · {formatMoney(task.estimatedCostCents, currency)}
+                            </span>
+                          ) : null}
+                        </div>
+                      </article>
+                    );
+                  })}
                 </div>
               </section>
             );

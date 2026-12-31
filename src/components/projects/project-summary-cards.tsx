@@ -79,20 +79,25 @@ export function ProjectSummaryCards({
   currency,
 }: ProjectSummaryCardsProps) {
   const hasBudget = budgetCents !== null && budgetCents > 0;
+  const hasSpending = actualCents > 0;
+  if (!hasBudget && !hasSpending) return null;
+
   const state = budgetState(budgetCents ?? 0, actualCents);
   const overBy = hasBudget && remainingCents < 0 ? Math.abs(remainingCents) : 0;
 
   return (
     <section className="space-y-4">
       <div className="grid gap-4 sm:grid-cols-3">
-        <article className="rounded-[1rem] bg-card p-5 ring-1 ring-foreground/10">
-          <p className="text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground">
-            Budget
-          </p>
-          <p className="mt-2 font-heading text-2xl font-semibold tabular-nums text-foreground">
-            {hasBudget ? formatMoney(budgetCents, currency) : "Not set"}
-          </p>
-        </article>
+        {hasBudget ? (
+          <article className="rounded-[1rem] bg-card p-5 ring-1 ring-foreground/10">
+            <p className="text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground">
+              Budget
+            </p>
+            <p className="mt-2 font-heading text-2xl font-semibold tabular-nums text-foreground">
+              {formatMoney(budgetCents, currency)}
+            </p>
+          </article>
+        ) : null}
         <article className="rounded-[1rem] bg-card p-5 ring-1 ring-foreground/10">
           <p className="text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground">
             Spent
@@ -101,35 +106,35 @@ export function ProjectSummaryCards({
             {formatMoney(actualCents, currency)}
           </p>
         </article>
-        <article className="rounded-[1rem] bg-card p-5 ring-1 ring-foreground/10">
-          <p className="text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground">
-            {overBy > 0 ? "Over budget by" : "Remaining"}
-          </p>
-          <p
-            className={`mt-2 font-heading text-2xl font-semibold tabular-nums ${
-              overBy > 0 ? "text-destructive" : "text-foreground"
-            }`}
-          >
-            {overBy > 0
-              ? formatMoney(overBy, currency)
-              : hasBudget
-                ? formatMoney(Math.max(remainingCents, 0), currency)
-                : "—"}
-          </p>
-        </article>
+        {hasBudget ? (
+          <article className="rounded-[1rem] bg-card p-5 ring-1 ring-foreground/10">
+            <p className="text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground">
+              {overBy > 0 ? "Over budget by" : "Remaining"}
+            </p>
+            <p
+              className={`mt-2 font-heading text-2xl font-semibold tabular-nums ${
+                overBy > 0 ? "text-destructive" : "text-foreground"
+              }`}
+            >
+              {overBy > 0
+                ? formatMoney(overBy, currency)
+                : formatMoney(Math.max(remainingCents, 0), currency)}
+            </p>
+          </article>
+        ) : null}
       </div>
 
-      <div className="rounded-[1rem] bg-card p-5 ring-1 ring-foreground/10">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-heading text-base font-semibold text-foreground">Budget progress</h2>
-          {budgetCents !== null && budgetCents > 0 ? (
+      {hasBudget ? (
+        <div className="rounded-[1rem] bg-card p-5 ring-1 ring-foreground/10">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-heading text-base font-semibold text-foreground">Budget progress</h2>
             <span className="text-xs text-muted-foreground tabular-nums">
               {state.percent}% used
             </span>
-          ) : null}
+          </div>
+          <BudgetBar budgetCents={budgetCents} actualCents={actualCents} currency={currency} />
         </div>
-        <BudgetBar budgetCents={budgetCents} actualCents={actualCents} currency={currency} />
-      </div>
+      ) : null}
     </section>
   );
 }
