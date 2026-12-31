@@ -37,6 +37,15 @@ export type AttachmentEntityType =
   | "task"
   | "project_expense"
   | "metric"
-  | "dataset_row";
+  | "dataset_row"
+  | "room"
+  | "room_change";
 
-export type AttachmentKind = "photo" | "receipt" | "manual" | "warranty" | "invoice" | "other";
+export type AttachmentKind =
+  | "photo"
+  | "inspiration"
+  | "receipt"
+  | "manual"
+  | "warranty"
+  | "invoice"
+  | "other";

@@ -15,6 +15,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { user } from "./auth";
 import { properties } from "./properties";
+import { rooms } from "./rooms";
 
 export const locations = pgTable(
   "locations",
@@ -64,6 +65,7 @@ export const items = pgTable(
       .notNull()
       .references(() => properties.id, { onDelete: "cascade" }),
     locationId: uuid("location_id").references(() => locations.id, { onDelete: "set null" }),
+    roomId: uuid("room_id").references(() => rooms.id, { onDelete: "set null" }),
     parentItemId: uuid("parent_item_id").references((): AnyPgColumn => items.id, {
       onDelete: "set null",
     }),
@@ -107,6 +109,7 @@ export const items = pgTable(
   },
   (table) => [
     index("items_property_idx").on(table.propertyId),
+    index("items_room_idx").on(table.roomId),
     uniqueIndex("items_property_asset_tag_unique").on(table.propertyId, table.assetTag),
     uniqueIndex("items_property_external_id_unique")
       .on(table.propertyId, table.externalId)

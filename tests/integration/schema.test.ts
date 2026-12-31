@@ -20,9 +20,10 @@ it("creates every domain and auth table", async () => {
       'invitations','api_tokens','audit_events','locations','item_categories',
       'items','item_field_definitions','maintenance_plans','maintenance_logs',
       'item_loans','item_links','projects','tasks','project_expenses','metrics',
-      'metric_readings','datasets','dataset_rows','attachments')`);
+      'metric_readings','datasets','dataset_rows','attachments','rooms',
+      'room_projects','room_changes')`);
   const rows = result.rows as { n: number }[];
-  expect(rows[0]?.n).toBe(25);
+  expect(rows[0]?.n).toBe(28);
 });
 
 it("enforces unique property slugs", async () => {

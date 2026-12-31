@@ -24,6 +24,14 @@ const ACTION_LABELS: Record<string, string> = {
   "metric_reading.create": "Reading added",
   "metric_reading.update": "Reading updated",
   "metric_reading.delete": "Reading removed",
+  "room.create": "Room designed",
+  "room.update": "Room details updated",
+  "room.archive": "Room archived",
+  "room_project.create": "Project linked to room",
+  "room_project.delete": "Project unlinked from room",
+  "room_change.create": "Room change dreamed",
+  "room_change.update": "Room change updated",
+  "room_change.archive": "Room change removed",
 };
 
 export function auditActionLabel(action: string): string {

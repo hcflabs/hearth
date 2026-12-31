@@ -6,6 +6,7 @@ import { datasetRows } from "@/server/db/schema/datasets";
 import { items, itemLoans, maintenanceLogs } from "@/server/db/schema/inventory";
 import { metrics } from "@/server/db/schema/metrics";
 import { projects, projectExpenses, tasks } from "@/server/db/schema/projects";
+import { roomChanges, rooms } from "@/server/db/schema/rooms";
 import type { Actor } from "@/server/auth/types";
 import { config } from "@/server/config";
 import { NotFoundError, ValidationError } from "@/server/http/errors";
@@ -67,10 +68,13 @@ export const ATTACHMENT_ENTITY_TYPES: readonly AttachmentEntityType[] = [
   "project_expense",
   "metric",
   "dataset_row",
+  "room",
+  "room_change",
 ];
 
 export const ATTACHMENT_KINDS: readonly AttachmentKind[] = [
   "photo",
+  "inspiration",
   "receipt",
   "manual",
   "warranty",
@@ -221,6 +225,22 @@ async function lookupEntityProperty(
         .select({ propertyId: datasetRows.propertyId })
         .from(datasetRows)
         .where(eq(datasetRows.id, entityId))
+        .limit(1);
+      return rows[0]?.propertyId ?? null;
+    }
+    case "room": {
+      const rows = await db
+        .select({ propertyId: rooms.propertyId })
+        .from(rooms)
+        .where(eq(rooms.id, entityId))
+        .limit(1);
+      return rows[0]?.propertyId ?? null;
+    }
+    case "room_change": {
+      const rows = await db
+        .select({ propertyId: roomChanges.propertyId })
+        .from(roomChanges)
+        .where(eq(roomChanges.id, entityId))
         .limit(1);
       return rows[0]?.propertyId ?? null;
     }

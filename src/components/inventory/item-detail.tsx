@@ -62,6 +62,7 @@ export interface ItemDetailAuditEvent {
 export interface ItemDetailData extends ItemFormExisting {
   categoryName: string | null;
   locationLabel: string | null;
+  roomName: string | null;
   parentItemName: string | null;
   parentItemAssetTag: string | null;
   attachmentCount: number;
@@ -75,6 +76,7 @@ interface ItemDetailProps {
   currency: string;
   item: ItemDetailData;
   locations: ItemFormOption[];
+  rooms: ItemFormOption[];
   categories: ItemFormOption[];
   definitions: ItemFormDefinition[];
   parentOptions: ItemFormOption[];
@@ -121,6 +123,7 @@ export function ItemDetail({
   currency,
   item,
   locations,
+  rooms,
   categories,
   definitions,
   parentOptions,
@@ -170,7 +173,7 @@ export function ItemDetail({
     (item.modelYear !== null && item.modelYear !== undefined) ||
     hasValue(item.externalId);
   const hasContainer = Boolean(item.parentItemId && item.parentItemName);
-  const hasLocation = hasValue(item.locationLabel) || hasContainer;
+  const hasLocation = hasValue(item.locationLabel) || hasValue(item.roomName) || hasContainer;
   const hasMoney =
     hasValue(item.purchaseDate) ||
     hasValue(item.purchaseCostCents) ||
@@ -431,6 +434,19 @@ export function ItemDetail({
                 {hasValue(item.locationLabel) ? (
                   <DetailField label="Location" value={item.locationLabel} />
                 ) : null}
+                {hasValue(item.roomName) && item.roomId ? (
+                  <DetailField
+                    label="Room"
+                    value={
+                      <Link
+                        href={`/p/${propertySlug}/rooms/${item.roomId}`}
+                        className="text-primary underline underline-offset-4 hover:text-primary/80"
+                      >
+                        {item.roomName}
+                      </Link>
+                    }
+                  />
+                ) : null}
                 {hasContainer && item.parentItemId ? (
                   <DetailField
                     label="Inside"
@@ -649,6 +665,7 @@ export function ItemDetail({
             propertySlug={propertySlug}
             currency={currency}
             locations={locations}
+            rooms={rooms}
             categories={categories}
             definitions={definitions}
             parentOptions={parentOptions}

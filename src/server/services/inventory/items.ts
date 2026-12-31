@@ -27,6 +27,7 @@ import {
   type ItemCondition,
   type ItemStatus,
 } from "@/server/db/schema/inventory";
+import { rooms } from "@/server/db/schema/rooms";
 import type { Actor } from "@/server/auth/types";
 import { config } from "@/server/config";
 import {
@@ -97,6 +98,7 @@ export interface CreateItemInput {
   customFields?: Record<string, unknown> | null;
   externalId?: string | null;
   locationId?: string | null;
+  roomId?: string | null;
   parentItemId?: string | null;
   categoryId?: string | null;
 }
@@ -292,6 +294,20 @@ async function assertCategoryInProperty(propertyId: string, categoryId: string):
   if (!rows[0] || rows[0].propertyId !== propertyId) {
     throw new ValidationError("Choose a category from this property.", {
       categoryId: ["That category isn't part of this property."],
+    });
+  }
+}
+
+async function assertRoomInProperty(propertyId: string, roomId: string): Promise<void> {
+  const rows = await db
+    .select({ propertyId: rooms.propertyId, archivedAt: rooms.archivedAt })
+    .from(rooms)
+    .where(eq(rooms.id, roomId))
+    .limit(1);
+  const room = rows[0];
+  if (!room || room.archivedAt || room.propertyId !== propertyId) {
+    throw new ValidationError("Choose a room from this property.", {
+      roomId: ["That room isn't part of this property."],
     });
   }
 }
@@ -664,6 +680,7 @@ export async function createItem(
   }
 
   if (input.locationId) await assertLocationInProperty(propertyId, input.locationId);
+  if (input.roomId) await assertRoomInProperty(propertyId, input.roomId);
   if (input.categoryId) await assertCategoryInProperty(propertyId, input.categoryId);
   if (input.parentItemId) await assertParentItem(propertyId, input.parentItemId, null);
 
@@ -683,6 +700,7 @@ export async function createItem(
 
   const values = buildInsertValues(actor, propertyId, input, assetTag, customFields);
   values.locationId = input.locationId ?? null;
+  values.roomId = input.roomId ?? null;
   values.categoryId = input.categoryId ?? null;
   values.parentItemId = input.parentItemId ?? null;
 
@@ -844,6 +862,14 @@ export async function updateItem(
     if (locationId !== existing.locationId) {
       updates.locationId = locationId;
       diff.locationId = { from: existing.locationId, to: locationId };
+    }
+  }
+  if (input.roomId !== undefined) {
+    const roomId = input.roomId ?? null;
+    if (roomId) await assertRoomInProperty(existing.propertyId, roomId);
+    if (roomId !== existing.roomId) {
+      updates.roomId = roomId;
+      diff.roomId = { from: existing.roomId, to: roomId };
     }
   }
   if (input.categoryId !== undefined) {

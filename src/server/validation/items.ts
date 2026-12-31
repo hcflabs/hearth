@@ -71,6 +71,7 @@ const baseFields = {
   customFields: z.union([customFieldsSchema, z.null()]).optional(),
   externalId: nullableText,
   locationId: optionalUuid,
+  roomId: optionalUuid,
   parentItemId: optionalUuid,
   categoryId: optionalUuid,
 };

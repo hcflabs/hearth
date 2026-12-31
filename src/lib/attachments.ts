@@ -14,9 +14,18 @@ export type AttachmentEntityType =
   | "task"
   | "project_expense"
   | "metric"
-  | "dataset_row";
+  | "dataset_row"
+  | "room"
+  | "room_change";
 
-export type AttachmentKind = "photo" | "receipt" | "manual" | "warranty" | "invoice" | "other";
+export type AttachmentKind =
+  | "photo"
+  | "inspiration"
+  | "receipt"
+  | "manual"
+  | "warranty"
+  | "invoice"
+  | "other";
 
 export interface AttachmentView {
   id: string;
@@ -49,6 +58,7 @@ export const ALLOWED_UPLOAD_MIME_TYPES = [
 
 export const ATTACHMENT_KIND_OPTIONS: { value: AttachmentKind; label: string }[] = [
   { value: "photo", label: "Photo" },
+  { value: "inspiration", label: "Inspiration" },
   { value: "receipt", label: "Receipt" },
   { value: "manual", label: "Manual" },
   { value: "warranty", label: "Warranty" },
@@ -58,6 +68,7 @@ export const ATTACHMENT_KIND_OPTIONS: { value: AttachmentKind; label: string }[]
 
 const KIND_LABELS: Record<AttachmentKind, string> = {
   photo: "Photo",
+  inspiration: "Inspiration",
   receipt: "Receipt",
   manual: "Manual",
   warranty: "Warranty",
@@ -73,6 +84,8 @@ export function attachmentKindBadgeVariant(kind: string): AttachmentBadgeVariant
   switch (kind) {
     case "photo":
       return "default";
+    case "inspiration":
+      return "info";
     case "receipt":
       return "warning";
     case "warranty":

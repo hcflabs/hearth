@@ -24,6 +24,7 @@ import {
   isImageMime,
   isPdfMime,
   type AttachmentEntityType,
+  type AttachmentKind,
   type AttachmentView,
 } from "@/lib/attachments";
 import { cn } from "@/lib/utils";
@@ -34,6 +35,13 @@ interface AttachmentGalleryProps {
   entityId: string;
   initialAttachments?: AttachmentView[];
   canWrite?: boolean;
+  /** Restrict the gallery to specific attachment kinds (e.g. inspiration only). */
+  kinds?: AttachmentKind[];
+  defaultKind?: AttachmentKind;
+  heading?: string;
+  description?: string;
+  emptyText?: string;
+  emptyHint?: string;
   className?: string;
 }
 
@@ -61,6 +69,12 @@ export function AttachmentGallery({
   entityId,
   initialAttachments,
   canWrite = false,
+  kinds,
+  defaultKind = "photo",
+  heading = "Photos and files",
+  description = "Photos, receipts, and manuals kept with this record.",
+  emptyText = "Nothing attached yet",
+  emptyHint = "Photos, receipts, and manuals attached here will appear in this gallery.",
   className,
 }: AttachmentGalleryProps) {
   const [attachments, setAttachments] = useState<AttachmentView[]>(initialAttachments ?? []);
@@ -101,8 +115,11 @@ export function AttachmentGallery({
   }, [propertyId, entityType, entityId, initialAttachments]);
 
   const ordered = useMemo(
-    () => [...attachments].sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary)),
-    [attachments],
+    () =>
+      [...attachments]
+        .filter((attachment) => !kinds || kinds.includes(attachment.kind))
+        .sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary)),
+    [attachments, kinds],
   );
 
   function handleUploaded(attachment: AttachmentView) {
@@ -184,20 +201,27 @@ export function AttachmentGallery({
   }
 
   return (
-    <section className={cn("space-y-5", className)} aria-label="Photos and files">
+    <section className={cn("space-y-5", className)} aria-label={heading}>
       {canWrite ? (
         <UploadDropzone
           propertyId={propertyId}
           entityType={entityType}
           entityId={entityId}
+          defaultKind={defaultKind}
+          allowedKinds={kinds}
+          heading={heading}
+          description={description}
+          emptyHint={
+            kinds && kinds.length === 1
+              ? "Images, PDF, TXT, CSV, or JSON. Files stay private to this home."
+              : emptyHint
+          }
           onUploaded={handleUploaded}
         />
       ) : (
         <div className="space-y-1">
-          <h3 className="font-heading text-lg font-semibold text-foreground">Photos and files</h3>
-          <p className="text-sm text-muted-foreground">
-            Photos, receipts, and manuals kept with this record.
-          </p>
+          <h3 className="font-heading text-lg font-semibold text-foreground">{heading}</h3>
+          <p className="text-sm text-muted-foreground">{description}</p>
         </div>
       )}
 
@@ -230,11 +254,9 @@ export function AttachmentGallery({
               <ImageIcon className="size-4" strokeWidth={1.5} aria-hidden />
             </div>
             <p className="mt-3 font-heading text-base font-semibold text-foreground">
-              Nothing attached yet
+              {emptyText}
             </p>
-            <p className="mt-1 max-w-sm text-sm text-muted-foreground">
-              Photos, receipts, and manuals attached here will appear in this gallery.
-            </p>
+            <p className="mt-1 max-w-sm text-sm text-muted-foreground">{emptyHint}</p>
           </div>
         )
       ) : (

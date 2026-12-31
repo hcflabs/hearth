@@ -26,6 +26,11 @@ interface UploadDropzoneProps {
   entityType: AttachmentEntityType;
   entityId: string;
   defaultKind?: AttachmentKind;
+  /** Restrict the kind picker to these values (e.g. only inspiration pins). */
+  allowedKinds?: AttachmentKind[];
+  heading?: string;
+  description?: string;
+  emptyHint?: string;
   onUploaded?: (attachment: AttachmentView) => void;
 }
 
@@ -53,6 +58,10 @@ export function UploadDropzone({
   entityType,
   entityId,
   defaultKind = "photo",
+  allowedKinds,
+  heading = "Photos and files",
+  description = "Keep receipts, manuals, and photos together with this record.",
+  emptyHint = "Images, PDF, TXT, CSV, or JSON. Files stay private to this home.",
   onUploaded,
 }: UploadDropzoneProps) {
   const inputId = useId();
@@ -61,6 +70,13 @@ export function UploadDropzone({
   const [uploads, setUploads] = useState<UploadEntry[]>([]);
   const [dragging, setDragging] = useState(false);
   const [announcement, setAnnouncement] = useState("");
+
+  const kindOptions = allowedKinds
+    ? ATTACHMENT_KIND_OPTIONS.filter((option) => allowedKinds.includes(option.value))
+    : ATTACHMENT_KIND_OPTIONS;
+  const effectiveKind = kindOptions.some((option) => option.value === kind)
+    ? kind
+    : (kindOptions[0]?.value ?? defaultKind);
 
   function updateEntry(id: string, patch: Partial<UploadEntry>) {
     setUploads((current) =>
@@ -80,7 +96,7 @@ export function UploadDropzone({
     form.append("propertyId", propertyId);
     form.append("entityType", entityType);
     form.append("entityId", entityId);
-    form.append("kind", kind);
+    form.append("kind", effectiveKind);
     form.append("file", file);
 
     const xhr = new XMLHttpRequest();
@@ -151,36 +167,36 @@ export function UploadDropzone({
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="space-y-1">
           <h3 id={`${inputId}-heading`} className="font-heading text-lg font-semibold text-foreground">
-            Photos and files
+            {heading}
           </h3>
-          <p className="text-sm text-muted-foreground">
-            Keep receipts, manuals, and photos together with this record.
-          </p>
+          <p className="text-sm text-muted-foreground">{description}</p>
         </div>
         <div className="flex items-end gap-2">
-          <div className="space-y-1">
-            <Label htmlFor={`${inputId}-kind`} className="text-xs text-muted-foreground">
-              File type
-            </Label>
-            <Select
-              items={ATTACHMENT_KIND_OPTIONS}
-              value={kind}
-              onValueChange={(value) => {
-                if (typeof value === "string") setKind(value as AttachmentKind);
-              }}
-            >
-              <SelectTrigger id={`${inputId}-kind`} size="sm" className="w-[7.5rem]" aria-label="File type">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {ATTACHMENT_KIND_OPTIONS.map((option) => (
-                  <SelectItem key={option.value} value={option.value}>
-                    {option.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+          {kindOptions.length > 1 ? (
+            <div className="space-y-1">
+              <Label htmlFor={`${inputId}-kind`} className="text-xs text-muted-foreground">
+                File type
+              </Label>
+              <Select
+                items={kindOptions}
+                value={effectiveKind}
+                onValueChange={(value) => {
+                  if (typeof value === "string") setKind(value as AttachmentKind);
+                }}
+              >
+                <SelectTrigger id={`${inputId}-kind`} size="sm" className="w-[7.5rem]" aria-label="File type">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {kindOptions.map((option) => (
+                    <SelectItem key={option.value} value={option.value}>
+                      {option.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          ) : null}
           <Button type="button" variant="default" size="sm" onClick={() => inputRef.current?.click()}>
             <Upload aria-hidden />
             Add files
@@ -224,9 +240,7 @@ export function UploadDropzone({
           </button>
           .
         </p>
-        <p className="mt-1 text-xs text-muted-foreground">
-          Images, PDF, TXT, CSV, or JSON. Files stay private to this home.
-        </p>
+        <p className="mt-1 text-xs text-muted-foreground">{emptyHint}</p>
       </div>
 
       {uploads.length > 0 ? (
@@ -241,7 +255,7 @@ export function UploadDropzone({
                   <div className="flex items-center justify-between gap-2">
                     <span className="truncate text-sm text-foreground">{entry.name}</span>
                     <span className="shrink-0 text-xs text-muted-foreground">
-                      {attachmentKindLabel(kind)}
+                      {attachmentKindLabel(effectiveKind)}
                     </span>
                   </div>
                   {entry.error ? (

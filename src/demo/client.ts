@@ -5,6 +5,7 @@ import {
   DEMO_METRIC_IDS,
   DEMO_PROPERTIES,
   DEMO_PROJECT_IDS,
+  DEMO_ROOM_IDS,
   DEMO_SESSION_ID,
 } from "@/demo/constants";
 
@@ -206,6 +207,53 @@ async function routeApi(method: string, path: string, search: string, body: Json
   if (path.startsWith("/api/v1/items/")) {
     const itemId = path.split("/")[4] ?? "";
     return jsonResponse({ item: { id: itemId }, ok: true });
+  }
+
+  // Rooms, their projects, and dreamed changes.
+  if (/\/api\/v1\/properties\/[^/]+\/rooms$/.test(path) && method === "POST") {
+    const propertyId = path.split("/")[4] ?? "";
+    return jsonResponse({ room: { id: idForProperty(propertyId, DEMO_ROOM_IDS, 0) } }, 201);
+  }
+  if (/\/api\/v1\/rooms\/[^/]+\/projects$/.test(path) && method === "POST") {
+    return jsonResponse(
+      {
+        link: {
+          linkId: "91000000-0000-4000-8000-000000000001",
+          projectId: body.projectId ?? "",
+          projectStatus: "planned",
+          projectPriority: "medium",
+          targetDate: null,
+        },
+      },
+      201,
+    );
+  }
+  if (/\/api\/v1\/rooms\/[^/]+\/projects\/[^/]+$/.test(path) && method === "DELETE") {
+    return jsonResponse({ ok: true });
+  }
+  if (/\/api\/v1\/rooms\/[^/]+\/changes$/.test(path) && method === "POST") {
+    return jsonResponse(
+      {
+        change: {
+          id: "92000000-0000-4000-8000-000000000001",
+          roomId: path.split("/")[4] ?? "",
+          title: body.title ?? "New idea",
+          description: body.description ?? null,
+          status: body.status ?? "dreaming",
+          projectId: body.projectId ?? null,
+        },
+      },
+      201,
+    );
+  }
+  if (/\/api\/v1\/rooms\/[^/]+\/changes\/[^/]+$/.test(path)) {
+    return jsonResponse({
+      change: { id: path.split("/")[6] ?? "", ok: true },
+      ok: true,
+    });
+  }
+  if (/\/api\/v1\/rooms\/[^/]+$/.test(path)) {
+    return jsonResponse({ room: { id: path.split("/")[4] ?? "", ok: true }, ok: true });
   }
 
   // Projects, tasks, expenses.

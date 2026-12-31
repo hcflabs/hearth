@@ -15,6 +15,7 @@ import { getEffectiveRole } from "@/server/services/authorization";
 import { listLocations } from "@/server/services/inventory/locations";
 import { listCategories } from "@/server/services/inventory/categories";
 import { listFieldDefinitions } from "@/server/services/inventory/fieldDefinitions";
+import { listRooms } from "@/server/services/rooms";
 
 export const metadata = {
   title: `New item · ${process.env.NEXT_PUBLIC_APP_NAME || "Hearth"}`,
@@ -49,7 +50,7 @@ async function Content({ params }: PageProps) {
   const role = await getEffectiveRole(actor, property.id);
   const canManage = role === "admin" || role === "editor" || role === "owner";
 
-  const [locations, categories, definitions, parentItems] = await Promise.all([
+  const [locations, categories, definitions, parentItems, rooms] = await Promise.all([
     listLocations(actor, property.id),
     listCategories(actor, property.id),
     listFieldDefinitions(actor, property.id),
@@ -59,6 +60,7 @@ async function Content({ params }: PageProps) {
       .where(and(eq(items.propertyId, property.id), isNull(items.archivedAt)))
       .orderBy(asc(items.name))
       .limit(200),
+    listRooms(actor, property.id),
   ]);
 
   return (
@@ -93,6 +95,7 @@ async function Content({ params }: PageProps) {
             propertySlug={property.slug}
             currency={property.currency}
             locations={locations.map((location) => ({ id: location.id, name: location.name }))}
+            rooms={rooms.map((room) => ({ id: room.id, name: room.name }))}
             categories={categories.map((category) => ({ id: category.id, name: category.name }))}
             definitions={definitions.map((definition) => ({
               id: definition.id,

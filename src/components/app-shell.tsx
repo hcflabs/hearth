@@ -69,6 +69,7 @@ interface AppShellProps {
 
 const MODULE_LABELS: Record<string, string> = {
   inventory: "Inventory",
+  rooms: "Rooms",
   projects: "Projects",
   metrics: "Metrics",
   datasets: "Datasets",
@@ -100,8 +101,9 @@ function buildCrumbs(pathname: string, properties: PropertyOption[]): Crumb[] {
       });
       const detail = rest.slice(1).filter((part) => part !== "items");
       for (const part of detail) {
+        const isRoomRecord = moduleKey === "rooms" && /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(part);
         crumbs.push({
-          label: prettifySegment(part),
+          label: isRoomRecord ? "Room" : prettifySegment(part),
         });
       }
     }

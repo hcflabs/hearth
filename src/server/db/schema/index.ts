@@ -1,6 +1,7 @@
 export * from "./auth";
 export * from "./properties";
 export * from "./inventory";
+export * from "./rooms";
 export * from "./projects";
 export * from "./metrics";
 export * from "./datasets";

@@ -31,9 +31,10 @@ it("hides Admin from non-admins", () => {
 
 it("lists primary navigation in the spec order", () => {
   const labels = visibleNav(false).map((n) => n.label);
-  expect(labels.slice(0, 7)).toEqual([
+  expect(labels.slice(0, 8)).toEqual([
     "Overview",
     "Inventory",
+    "Rooms",
     "Projects",
     "Metrics",
     "Datasets",

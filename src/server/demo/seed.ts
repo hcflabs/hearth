@@ -25,6 +25,7 @@ import {
   propertyMembers,
 } from "@/server/db/schema/properties";
 import { projectExpenses, projects, tasks } from "@/server/db/schema/projects";
+import { roomChanges, roomProjects, rooms } from "@/server/db/schema/rooms";
 import {
   DEMO_ADMIN,
   DEMO_DATASET_IDS,
@@ -33,6 +34,7 @@ import {
   DEMO_METRIC_IDS,
   DEMO_PROJECT_IDS,
   DEMO_PROPERTIES,
+  DEMO_ROOM_IDS,
   DEMO_SESSION_ID,
 } from "@/demo/constants";
 
@@ -47,6 +49,10 @@ const CABIN_AXE_ID = DEMO_ITEM_IDS["blue-pine"]![1]!;
 
 const P1 = DEMO_PROPERTIES[0].id;
 const P2 = DEMO_PROPERTIES[1].id;
+
+const GUEST_ROOM_ID = DEMO_ROOM_IDS["willow-creek"]![0]!;
+const KITCHEN_ROOM_ID = DEMO_ROOM_IDS["willow-creek"]![1]!;
+const CABIN_ROOM_ID = DEMO_ROOM_IDS["blue-pine"]![0]!;
 
 function dateOnly(offsetDays: number): string {
   const date = new Date();
@@ -181,6 +187,55 @@ export async function seedDemoData(db: PgliteDatabase<typeof schema>): Promise<v
     { id: "21000000-0000-4000-8000-000000000006", propertyId: P2, name: "Wood shed", kind: "storage", sortOrder: 1 },
   ]);
 
+  // --- Room design catalog ---------------------------------------------------
+  await db.insert(rooms).values([
+    {
+      id: GUEST_ROOM_ID,
+      propertyId: P1,
+      name: "Guest room",
+      roomType: "bedroom",
+      notes: "A calm spare room for visitors. We are dreaming about a built-in window seat.",
+      paintColor: "Sage Smoke",
+      paintColorHex: "#A7B39A",
+      paintBrand: "Benjamin Moore",
+      paintFinish: "Eggshell",
+      paintCode: "OC-14",
+      sortOrder: 0,
+      createdBy: DEMO_ADMIN.id,
+      createdAt: ago(40 * DAY),
+    },
+    {
+      id: KITCHEN_ROOM_ID,
+      propertyId: P1,
+      name: "Kitchen",
+      roomType: "kitchen",
+      notes: "Sunny gathering place. Eventually want more storage and softer lighting.",
+      paintColor: "Warm Cream",
+      paintColorHex: "#EFE2CE",
+      paintBrand: "Sherwin-Williams",
+      paintFinish: "Satin",
+      paintCode: "SW 6386",
+      sortOrder: 1,
+      createdBy: DEMO_ADMIN.id,
+      createdAt: ago(35 * DAY),
+    },
+    {
+      id: CABIN_ROOM_ID,
+      propertyId: P2,
+      name: "Main room",
+      roomType: "living_room",
+      notes: "Keep the cabin feeling warm and layered.",
+      paintColor: "Cabin Pine",
+      paintColorHex: "#8C6A4F",
+      paintBrand: "Benjamin Moore",
+      paintFinish: "Matte",
+      paintCode: "2145-30",
+      sortOrder: 0,
+      createdBy: DEMO_ADMIN.id,
+      createdAt: ago(30 * DAY),
+    },
+  ]);
+
   await db.insert(itemFieldDefinitions).values([
     {
       id: "22000000-0000-4000-8000-000000000001",
@@ -226,6 +281,7 @@ export async function seedDemoData(db: PgliteDatabase<typeof schema>): Promise<v
     {
       id: SKILLET_ID,
       propertyId: P1,
+      roomId: KITCHEN_ROOM_ID,
       locationId: "21000000-0000-4000-8000-000000000003",
       categoryId: "40000000-0000-4000-8000-000000000002",
       name: "Cast iron skillet",
@@ -286,6 +342,7 @@ export async function seedDemoData(db: PgliteDatabase<typeof schema>): Promise<v
     {
       id: MIXER_ID,
       propertyId: P1,
+      roomId: KITCHEN_ROOM_ID,
       locationId: "21000000-0000-4000-8000-000000000003",
       categoryId: "40000000-0000-4000-8000-000000000002",
       name: "Stand mixer",
@@ -307,6 +364,7 @@ export async function seedDemoData(db: PgliteDatabase<typeof schema>): Promise<v
     {
       id: DETECTOR_ID,
       propertyId: P1,
+      roomId: GUEST_ROOM_ID,
       locationId: "21000000-0000-4000-8000-000000000004",
       categoryId: "40000000-0000-4000-8000-000000000004",
       name: "Smoke detector",
@@ -327,6 +385,7 @@ export async function seedDemoData(db: PgliteDatabase<typeof schema>): Promise<v
     {
       id: CABIN_STOVE_ID,
       propertyId: P2,
+      roomId: CABIN_ROOM_ID,
       locationId: "21000000-0000-4000-8000-000000000005",
       categoryId: "40000000-0000-4000-8000-000000000005",
       name: "Wood stove",
@@ -489,6 +548,95 @@ export async function seedDemoData(db: PgliteDatabase<typeof schema>): Promise<v
       category: "permits",
       createdBy: DEMO_ADMIN.id,
       createdAt: ago(15 * DAY),
+    },
+  ]);
+
+  // --- Room projects and dreamed changes ------------------------------------
+  await db.insert(roomProjects).values([
+    {
+      id: "91000000-0000-4000-8000-000000000001",
+      propertyId: P1,
+      roomId: GUEST_ROOM_ID,
+      projectId: BASEMENT_ID,
+      createdBy: DEMO_ADMIN.id,
+      createdAt: ago(12 * DAY),
+    },
+    {
+      id: "91000000-0000-4000-8000-000000000002",
+      propertyId: P2,
+      roomId: CABIN_ROOM_ID,
+      projectId: WINTERIZE_ID,
+      createdBy: DEMO_ADMIN.id,
+      createdAt: ago(9 * DAY),
+    },
+  ]);
+
+  await db.insert(roomChanges).values([
+    {
+      id: "92000000-0000-4000-8000-000000000001",
+      propertyId: P1,
+      roomId: GUEST_ROOM_ID,
+      title: "Built-in window seat",
+      description: "Cedar trim, storage underneath, linen cushion.",
+      status: "dreaming",
+      projectId: BASEMENT_ID,
+      createdBy: DEMO_ADMIN.id,
+      createdAt: ago(20 * DAY),
+    },
+    {
+      id: "92000000-0000-4000-8000-000000000002",
+      propertyId: P1,
+      roomId: GUEST_ROOM_ID,
+      title: "Fresh coat of Sage Smoke",
+      description: "Repaint the north wall once the trim is patched.",
+      status: "planned",
+      projectId: null,
+      createdBy: DEMO_ADMIN.id,
+      createdAt: ago(15 * DAY),
+    },
+    {
+      id: "92000000-0000-4000-8000-000000000003",
+      propertyId: P1,
+      roomId: GUEST_ROOM_ID,
+      title: "Replace the ceiling light",
+      description: "Warm dimmable fixture with a linen shade.",
+      status: "done",
+      projectId: null,
+      createdBy: DEMO_ADMIN.id,
+      createdAt: ago(28 * DAY),
+    },
+    {
+      id: "92000000-0000-4000-8000-000000000004",
+      propertyId: P1,
+      roomId: KITCHEN_ROOM_ID,
+      title: "Open shelving on the north wall",
+      description: "Simple oak shelves for everyday dishes.",
+      status: "planned",
+      projectId: null,
+      createdBy: DEMO_ADMIN.id,
+      createdAt: ago(18 * DAY),
+    },
+    {
+      id: "92000000-0000-4000-8000-000000000005",
+      propertyId: P1,
+      roomId: KITCHEN_ROOM_ID,
+      title: "Pendant lights over the island",
+      description: "Two warm pendants on a dimmer.",
+      status: "dreaming",
+      projectId: null,
+      createdBy: DEMO_ADMIN.id,
+      createdAt: ago(11 * DAY),
+    },
+    {
+      id: "92000000-0000-4000-8000-000000000101",
+      propertyId: P2,
+      roomId: CABIN_ROOM_ID,
+      title: "Insulate the window wall",
+      description: "Keep the main room cosy through deep winter.",
+      status: "in_progress",
+      projectId: WINTERIZE_ID,
+      createdBy: DEMO_ADMIN.id,
+      createdAt: ago(8 * DAY),
     },
   ]);
 
@@ -783,6 +931,57 @@ export async function seedDemoData(db: PgliteDatabase<typeof schema>): Promise<v
       uploadedBy: DEMO_ADMIN.id,
       createdAt: ago(60 * DAY),
     },
+    {
+      id: "84000000-0000-4000-8000-000000000101",
+      propertyId: P1,
+      entityType: "room",
+      entityId: GUEST_ROOM_ID,
+      kind: "inspiration",
+      filename: "window-seat-mood.svg",
+      caption: "Window seat with linen cushions and cedar trim",
+      mimeType: "image/svg+xml",
+      sizeBytes: 5100,
+      storageKey: "demo/attachments/room-guest-inspiration.svg",
+      thumbnailStorageKey: "demo/attachments/room-guest-inspiration.svg",
+      isPrimary: false,
+      sortOrder: 0,
+      uploadedBy: DEMO_ADMIN.id,
+      createdAt: ago(18 * DAY),
+    },
+    {
+      id: "84000000-0000-4000-8000-000000000102",
+      propertyId: P1,
+      entityType: "room",
+      entityId: GUEST_ROOM_ID,
+      kind: "photo",
+      filename: "guest-room-corner.svg",
+      caption: "The corner by the window today",
+      mimeType: "image/svg+xml",
+      sizeBytes: 4400,
+      storageKey: "demo/attachments/room-guest-photo.svg",
+      thumbnailStorageKey: "demo/attachments/room-guest-photo.svg",
+      isPrimary: false,
+      sortOrder: 1,
+      uploadedBy: DEMO_ADMIN.id,
+      createdAt: ago(22 * DAY),
+    },
+    {
+      id: "84000000-0000-4000-8000-000000000103",
+      propertyId: P1,
+      entityType: "room",
+      entityId: KITCHEN_ROOM_ID,
+      kind: "inspiration",
+      filename: "open-oak-shelves.svg",
+      caption: "Open oak shelves with warm dishware",
+      mimeType: "image/svg+xml",
+      sizeBytes: 4800,
+      storageKey: "demo/attachments/room-kitchen-inspiration.svg",
+      thumbnailStorageKey: "demo/attachments/room-kitchen-inspiration.svg",
+      isPrimary: false,
+      sortOrder: 0,
+      uploadedBy: DEMO_ADMIN.id,
+      createdAt: ago(17 * DAY),
+    },
   ]);
 
   // --- Audit trail -----------------------------------------------------------
@@ -793,5 +992,7 @@ export async function seedDemoData(db: PgliteDatabase<typeof schema>): Promise<v
     { id: "86000000-0000-4000-8000-000000000004", propertyId: P1, actorId: DEMO_ADMIN.id, action: "metric_reading.create", entityType: "metric", entityId: ELECTRICITY_ID, diff: { value: 12.4 }, createdAt: ago(4 * DAY) },
     { id: "86000000-0000-4000-8000-000000000005", propertyId: P1, actorId: DEMO_ADMIN.id, action: "dataset.create", entityType: "dataset", entityId: DEMO_DATASET_IDS["willow-creek"][0]!, diff: { name: "Bookshelf catalog" }, createdAt: ago(6 * DAY) },
     { id: "86000000-0000-4000-8000-000000000006", propertyId: P2, actorId: DEMO_ADMIN.id, action: "property.update", entityType: "property", entityId: P2, diff: { notes: { from: null, to: "Weekend cabin." } }, createdAt: ago(8 * DAY) },
+    { id: "86000000-0000-4000-8000-000000000007", propertyId: P1, actorId: DEMO_ADMIN.id, action: "room.create", entityType: "room", entityId: GUEST_ROOM_ID, diff: { name: "Guest room", roomType: "bedroom" }, createdAt: ago(40 * DAY) },
+    { id: "86000000-0000-4000-8000-000000000008", propertyId: P1, actorId: DEMO_ADMIN.id, action: "room_change.create", entityType: "room_change", entityId: "92000000-0000-4000-8000-000000000001", diff: { roomId: GUEST_ROOM_ID, title: "Built-in window seat", status: "dreaming" }, createdAt: ago(20 * DAY) },
   ]);
 }

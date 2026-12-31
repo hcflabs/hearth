@@ -24,6 +24,7 @@ import { listAttachments } from "@/server/services/inventory/attachments";
 import { listPlans, listRecentLogs } from "@/server/services/inventory/maintenance";
 import { listLoans } from "@/server/services/inventory/loans";
 import { listLinks } from "@/server/services/inventory/links";
+import { listRooms } from "@/server/services/rooms";
 import { locationPath } from "@/lib/items";
 import type { AttachmentView } from "@/lib/attachments";
 import type { MaintenanceDueState } from "@/lib/maintenance";
@@ -93,6 +94,7 @@ async function Content({ params }: PageProps) {
     loanRows,
     linkRows,
     childRows,
+    rooms,
   ] =
     await Promise.all([
       listLocations(actor, property.id),
@@ -148,6 +150,7 @@ async function Content({ params }: PageProps) {
         )
         .orderBy(asc(items.name))
         .limit(200),
+      listRooms(actor, property.id),
     ]);
 
   let parentItemName: string | null = null;
@@ -284,10 +287,12 @@ async function Content({ params }: PageProps) {
     customFields: item.customFields ?? null,
     externalId: item.externalId,
     locationId: item.locationId,
+    roomId: item.roomId,
     parentItemId: item.parentItemId,
     categoryId: item.categoryId,
     categoryName: categories.find((category) => category.id === item.categoryId)?.name ?? null,
     locationLabel: locationPath(locations, item.locationId),
+    roomName: rooms.find((room) => room.id === item.roomId)?.name ?? null,
     parentItemName,
     parentItemAssetTag,
     attachmentCount: attachmentViews.length,
@@ -302,6 +307,7 @@ async function Content({ params }: PageProps) {
       currency={property.currency}
       item={detailItem}
       locations={locations.map((location) => ({ id: location.id, name: location.name }))}
+      rooms={rooms.map((room) => ({ id: room.id, name: room.name }))}
       categories={categories.map((category) => ({ id: category.id, name: category.name }))}
       definitions={definitions.map((definition) => ({
         id: definition.id,

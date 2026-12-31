@@ -69,6 +69,7 @@ export interface ItemFormExisting {
   customFields: Record<string, unknown> | null;
   externalId: string | null;
   locationId: string | null;
+  roomId: string | null;
   parentItemId: string | null;
   categoryId: string | null;
 }
@@ -79,6 +80,7 @@ interface ItemFormProps {
   propertySlug: string;
   currency: string;
   locations: ItemFormOption[];
+  rooms?: ItemFormOption[];
   categories: ItemFormOption[];
   definitions: ItemFormDefinition[];
   parentOptions?: ItemFormOption[];
@@ -119,6 +121,7 @@ interface FormState {
   tags: string;
   externalId: string;
   locationId: string;
+  roomId: string;
   parentItemId: string;
   categoryId: string;
   customFields: Record<string, string | boolean>;
@@ -188,6 +191,7 @@ function initialState(item: ItemFormExisting | undefined, definitions: ItemFormD
       tags: "",
       externalId: "",
       locationId: NONE_VALUE,
+      roomId: NONE_VALUE,
       parentItemId: NONE_VALUE,
       categoryId: NONE_VALUE,
       customFields,
@@ -225,6 +229,7 @@ function initialState(item: ItemFormExisting | undefined, definitions: ItemFormD
     tags: item.tags.join(", "),
     externalId: item.externalId ?? "",
     locationId: item.locationId ?? NONE_VALUE,
+    roomId: item.roomId ?? NONE_VALUE,
     parentItemId: item.parentItemId ?? NONE_VALUE,
     categoryId: item.categoryId ?? NONE_VALUE,
     customFields,
@@ -249,6 +254,7 @@ export function ItemForm({
   propertySlug,
   currency,
   locations,
+  rooms = [],
   categories,
   definitions,
   parentOptions = [],
@@ -265,6 +271,13 @@ export function ItemForm({
   const locationItems = useMemo(
     () => [{ value: NONE_VALUE, label: "No location yet" }, ...locations.map((location) => ({ value: location.id, label: location.name }))],
     [locations],
+  );
+  const roomItems = useMemo(
+    () => [
+      { value: NONE_VALUE, label: "No room yet" },
+      ...rooms.map((room) => ({ value: room.id, label: room.name })),
+    ],
+    [rooms],
   );
   const categoryItems = useMemo(
     () => [
@@ -344,6 +357,7 @@ export function ItemForm({
       customFields,
       externalId: form.externalId.trim() || null,
       locationId: form.locationId === NONE_VALUE ? null : form.locationId,
+      roomId: form.roomId === NONE_VALUE ? null : form.roomId,
       parentItemId: form.parentItemId === NONE_VALUE ? null : form.parentItemId,
       categoryId: form.categoryId === NONE_VALUE ? null : form.categoryId,
     };
@@ -572,6 +586,30 @@ export function ItemForm({
               ))}
             </SelectContent>
           </Select>
+        </div>
+        <div>
+          <Label htmlFor="item-room">Room</Label>
+          <Select
+            items={roomItems}
+            value={form.roomId}
+            onValueChange={(value) => {
+              if (typeof value === "string") update("roomId", value);
+            }}
+          >
+            <SelectTrigger id="item-room" className="mt-1.5 h-9 w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {roomItems.map((option) => (
+                <SelectItem key={option.value} value={option.value}>
+                  {option.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Tie this item to a room from your design catalog.
+          </p>
         </div>
         <div className="sm:col-span-2">
           <Label htmlFor="item-parent">Inside another item</Label>

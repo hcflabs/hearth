@@ -1,5 +1,6 @@
 import type { ComponentType } from "react";
 import {
+  Armchair,
   Database,
   FolderKanban,
   Home,
@@ -21,6 +22,7 @@ type NavIconComponent = ComponentType<{
 export const NAV_ICONS: Record<NavIcon, NavIconComponent> = {
   overview: LayoutDashboard,
   inventory: Package,
+  rooms: Armchair,
   projects: FolderKanban,
   metrics: Ruler,
   datasets: Database,
