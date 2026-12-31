@@ -13,6 +13,7 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "mcp": "tsx src/server/mcp/main.ts",
+    "mcp:smoke": "bash scripts/mcp_smoke.sh",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/server/db/migrate.ts"
   },
