@@ -8,7 +8,65 @@ resources.
 - Kubernetes 1.25+ (uses `networking.k8s.io/v1` Ingress and `autoscaling/v2` HPA)
 - Helm 3
 
-## Install
+## Install from the published OCI registry (GHCR)
+
+Released charts are published to GitHub Container Registry as OCI artifacts at
+`oci://ghcr.io/hcflabs/charts/hearth`. Each GitHub Release also carries the
+packaged `hearth-<version>.tgz` chart archive and its `.sha256` checksum.
+
+The package is private/internal to the `hcflabs` organization, so authenticate
+first with a GitHub token that has `read:packages`:
+
+```bash
+echo "$GH_TOKEN" | helm registry login ghcr.io --username <github-user> --password-stdin
+```
+
+(If the package visibility is changed to public, anonymous pulls work without
+`helm registry login`.)
+
+Show metadata or pull the exact released version:
+
+```bash
+helm show chart oci://ghcr.io/hcflabs/charts/hearth --version 0.2.0
+helm pull oci://ghcr.io/hcflabs/charts/hearth --version 0.2.0
+```
+
+Install or upgrade the exact released version. `helm repo add` does not support
+OCI registries, so reference the chart directly with its `oci://` URL:
+
+```bash
+helm upgrade --install hearth oci://ghcr.io/hcflabs/charts/hearth \
+  --version 0.2.0 \
+  --namespace hearth \
+  --create-namespace \
+  -f charts/hearth/values-prod.yaml
+```
+
+Without the production overlay:
+
+```bash
+helm upgrade --install hearth oci://ghcr.io/hcflabs/charts/hearth \
+  --version 0.2.0 \
+  --namespace hearth \
+  --create-namespace
+```
+
+Download the GitHub Release artifact instead of pulling from OCI:
+
+```bash
+curl -fsSL -O https://github.com/hcflabs/hearth/releases/download/chart-hearth-v0.2.0/hearth-0.2.0.tgz
+curl -fsSL -O https://github.com/hcflabs/hearth/releases/download/chart-hearth-v0.2.0/hearth-0.2.0.tgz.sha256
+sha256sum -c hearth-0.2.0.tgz.sha256
+helm upgrade --install hearth ./hearth-0.2.0.tgz \
+  --namespace hearth --create-namespace -f charts/hearth/values-prod.yaml
+```
+
+Replace `0.2.0` with the desired published version. A classic `helm repo add`
+repository is not used for releases; the packaged chart can be indexed with
+`helm repo index` and self-hosted if an HTTP repository is required (see the CI
+smoke test in `scripts/chart-smoke.mjs`).
+
+## Install from a local checkout
 
 ```bash
 helm upgrade --install hearth charts/hearth \
@@ -207,8 +265,11 @@ Merging a `feat:`/`fix:`/breaking commit bumps `Chart.yaml` (`version` and
 `appVersion`) and prepares `chart-hearth-vX.Y.Z`; a maintainer approves the
 production release with
 `gh workflow run release.yaml --ref main -f dry_run=false`, which tags the
-release and creates the GitHub Release. See `docs/release-automation.md` for
-the version policy, workflow jobs, token permissions, and dry-run commands.
+release, creates the GitHub Release, publishes the chart to
+`oci://ghcr.io/hcflabs/charts/hearth`, attaches `hearth-X.Y.Z.tgz` plus
+`.sha256` to the Release, and runs OCI/repository smoke checks. See
+`docs/release-automation.md` for the version policy, workflow jobs, token
+permissions, and dry-run commands.
 
 ## Rendering and validation
 

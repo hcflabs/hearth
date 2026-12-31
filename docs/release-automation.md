@@ -23,9 +23,17 @@ We use an in-repository Node script instead of `semantic-release`,
    GitHub Release titled `hearth vX.Y.Z (production)`, marked **latest**,
    containing generated release notes grouped into Breaking Changes /
    Features / Bug Fixes / Other Changes.
-3. Re-running is idempotent: an existing bump in `Chart.yaml` is detected
-   (`already_bumped=true`), existing remote tags/releases are skipped, and a
-   tagged `HEAD` without a Release is backfilled with `--generate-notes`.
+3. After the release job succeeds, the `publish` job (same approved
+   `production` environment, `workflow_dispatch` with `dry_run=false` on
+   `main`) packages the chart and publishes it to
+   `oci://ghcr.io/hcflabs/charts/hearth`, verifies the published artifact,
+   attaches `hearth-X.Y.Z.tgz` plus `hearth-X.Y.Z.tgz.sha256` to the GitHub
+   Release, and runs the OCI / repository smoke checks.
+4. Re-running is idempotent: an existing bump in `Chart.yaml` is detected
+   (`already_bumped=true`), existing remote tags/releases are skipped, a
+   tagged `HEAD` without a Release is backfilled with `--generate-notes`, an
+   already-published identical chart version is skipped without error, and the
+   Release assets are re-uploaded with `--clobber`.
 
 Why this approach instead of a release PR: Hearth is a private repository on
 the GitHub Team plan, where the GitHub API rejects environment protection
@@ -73,14 +81,19 @@ fails loudly.
 - `pull_request` to `main` -> **validate** job only (read-only):
   `helm lint --strict` (default + `values-prod.yaml`), `helm template`
   (default, ingress+HPA, prod) piped into
-  `kubeconform -strict -kubernetes-version 1.30.0`, and a dry-run print of the
-  next chart version computed from `origin/main..HEAD`. Nothing is published.
+  `kubeconform -strict -kubernetes-version 1.30.0`, a dry-run print of the
+  next chart version computed from `origin/main..HEAD`, and a packaged-chart
+  smoke test (`helm package` -> `helm repo index` -> loopback HTTP repository
+  -> `helm repo add` / `helm search repo` / `helm pull` / `helm template`).
+  Nothing is published.
 - `push` to `main` -> **validate**, then **release**: prepare the `Chart.yaml`
   bump commit and report that production approval is required.
 - `workflow_dispatch` -> defaults to `dry_run=true`, which runs **validate**
   including the version preview on the selected branch/tag and skips
-  **release**. With `dry_run=false` on `main`, **release** runs the approved
-  tag/Release publication (the production approval action).
+  **release** and **publish**. With `dry_run=false` on `main`, **release**
+  runs the approved tag/Release publication, then **publish** runs because
+  the release job succeeded, the release tag exists at `HEAD`, and the
+  `production` environment gate passed.
 
 The **validate** job is the PR check to mark as required in branch protection
 (`chart lint + template + kubeconform`).
@@ -137,6 +150,43 @@ gh api --method PUT repos/hcflabs/hearth/environments/production \
 JSON
 ```
 
+## Chart distribution channel: GHCR OCI + GitHub Release assets
+
+The chosen channel is an OCI registry, because the organization already stores
+container packages under `ghcr.io/hcflabs/charts/*` and OCI needs no
+`gh-pages` branch or hosted `index.yaml`. `Chart.yaml` also sets `home` and
+`sources` to the repository.
+
+- Registry ref: `oci://ghcr.io/hcflabs/charts/hearth`
+- GitHub Environment: `production` (same approval/branch policy as `release`)
+- Trigger gate: `workflow_dispatch` with `dry_run=false` on `main`, after the
+  `release` job succeeds, with `chart-hearth-vX.Y.Z` existing on `origin` and
+  pointing at `HEAD`, and the GitHub Release existing for that tag.
+- `scripts/chart-publish.mjs` packages `charts/hearth` and pushes it. If the
+  tag is absent it pushes, pulls the artifact back, and compares Chart content
+  digests (file contents, independent of tar/gzip mtimes).
+  - Identical existing version: exits 0 with `status=already-published`
+    (idempotent workflow re-runs, no overwrite).
+  - Same version with different content: fails loudly and leaves the published
+    artifact untouched; bump `charts/hearth/Chart.yaml` version before
+    publishing. Every publish never silently overwrites a version.
+- Release assets: `hearth-X.Y.Z.tgz` and `hearth-X.Y.Z.tgz.sha256` are uploaded
+  to the GitHub Release with `gh release upload --clobber` (idempotent).
+- Smoke checks in CI:
+  - `scripts/chart-smoke.mjs repo` runs `helm package` -> `helm repo index` ->
+    loopback HTTP chart repository -> `helm repo add` -> `helm search repo` ->
+    `helm pull` -> `helm template`, verifying the pulled tarball digest. It runs
+    in **validate** on every PR and again in **publish** against the artifact
+    downloaded from the GitHub Release.
+  - `scripts/chart-smoke.mjs oci` runs `helm pull oci://...`, `helm show chart
+    oci://...`, and `helm template` against the published OCI artifact.
+- Consumer usage is documented in `charts/hearth/README.md`
+  (`helm registry login ghcr.io`, `helm pull oci://...`, exact
+  `helm upgrade --install ... --version X.Y.Z`). GHCR packages created from
+  this private repository default to private/internal, so consumers need a
+  GitHub token with `read:packages`; making the package public removes the
+  login requirement.
+
 ## Token permissions (least privilege)
 
 | Scope | Permissions |
@@ -144,7 +194,7 @@ JSON
 | workflow default | `contents: read` |
 | `validate` job | `contents: read` |
 | `release` job | `contents: write` (push bump commit, create tag and GitHub Release) |
-| publish job (follow-up) | `contents: read`, `packages: write` (GHCR OCI push only) |
+| `publish` job | `contents: write` (attach/download chart assets on the GitHub Release), `packages: write` (GHCR OCI push) |
 
 All authentication uses the ephemeral `GITHUB_TOKEN` (`secrets.GITHUB_TOKEN`);
 no personal access tokens or repository secrets are required. No job requests
@@ -191,8 +241,25 @@ gh workflow run release.yaml --ref <branch-or-tag> -f dry_run=true
 Unit/integration coverage for the bump logic lives in
 `tests/unit/chart-release.test.ts` (feat/fix/perf/breaking/chore, chart-touching
 chore, first release, rerun idempotency, pending-bump superseding, `--base`
-preview, drift failure). Run it with
-`npx vitest run tests/unit/chart-release.test.ts`.
+preview, drift failure). Publish-policy coverage lives in
+`tests/unit/chart-publish.test.ts` (content digest across mtime/gzip/PAX,
+tag mismatch/missing/behind-HEAD rejection, push + pull-back verification,
+idempotent identical republish, loud failure on conflicting content, auth
+errors, post-push digest mismatch). Run them with
+`npx vitest run tests/unit/chart-release.test.ts tests/unit/chart-publish.test.ts`.
+
+Local packaging/publish checks:
+
+```bash
+# Classic repo smoke (helm package + helm repo index + repo add/search/pull)
+helm package charts/hearth --destination dist/chart
+node scripts/chart-smoke.mjs repo --tgz dist/chart/hearth-0.2.0.tgz
+
+# Publish to a local OCI registry (e.g. distribution registry on localhost)
+helm registry login ghcr.io --username <user> --password-stdin <<< "$GH_TOKEN"
+node scripts/chart-publish.mjs --registry oci://ghcr.io/hcflabs/charts --tag chart-hearth-v0.2.0
+node scripts/chart-smoke.mjs oci --registry oci://ghcr.io/hcflabs/charts --version 0.2.0
+```
 
 Lint the workflow with `actionlint .github/workflows/release.yaml`.
 
@@ -209,9 +276,8 @@ Lint the workflow with `actionlint .github/workflows/release.yaml`.
 
 - Chart validation hardening (`helm unittest` golden files, `ct`, caching):
   `.github/workflows/chart-ci.yaml`.
-- Chart publication to a `helm repo add`-consumable registry (GHCR OCI):
-  adds the `publish` job with `packages: write`, gated on the same
-  `production` environment and release tag.
+- Optionally make the `hcflabs/charts/hearth` GHCR package public to drop the
+  consumer `helm registry login` step.
 - Branch protection: require the `chart lint + template + kubeconform` check
   on `main`, and add required reviewers to the `production` environment once
   the plan supports it.

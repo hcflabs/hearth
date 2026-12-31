@@ -19,9 +19,11 @@ name: Chart Release
 # * Dry run: workflow_dispatch defaults to dry_run=true, which runs only the
 #   read-only validation and version preview on the chosen branch/tag.
 #
-# Token model (least privilege): read-only by default; only the release job can
-# write contents. Chart publication to GHCR (follow-up task) adds
-# `packages: write` to its own publish job and must stay gated the same way.
+# Token model (least privilege): read-only by default; the release job writes
+# contents (bump commit, tag, GitHub Release); the publish job needs
+# `contents: write` to attach the packaged chart to the GitHub Release and
+# `packages: write` for the GHCR OCI push, and is bound to the same approved
+# `production` environment and release tag.
 #
 # See docs/release-automation.md for the full policy.
 
@@ -100,6 +102,11 @@ jobs:
           else
             node scripts/chart-release.mjs --dry-run
           fi
+
+      - name: Packaged chart and classic chart repo smoke test
+        run: |
+          set -euo pipefail
+          node scripts/chart-smoke.mjs repo --chart charts/hearth
 
   release:
     name: production release
@@ -217,3 +224,124 @@ jobs:
             echo "gh workflow run release.yaml --ref main -f dry_run=false"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+  publish:
+    name: publish chart to GHCR and attach release artifact
+    needs: [validate, release]
+    if: >-
+      always() &&
+      github.event_name == 'workflow_dispatch' &&
+      inputs.dry_run != 'true' &&
+      github.ref == 'refs/heads/main' &&
+      needs.validate.result == 'success' &&
+      needs.release.result == 'success'
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://github.com/hcflabs/hearth/pkgs/container/charts%2Fhearth
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - name: Checkout main with tags
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Install Helm
+        uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v3.22.2
+
+      - name: Verify release tag and GitHub Release exist
+        id: release_info
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          version="$(awk '/^version:/ {print $2; exit}' charts/hearth/Chart.yaml | tr -d '"')"
+          if [ -z "${version}" ]; then
+            echo "::error::could not read version from charts/hearth/Chart.yaml"
+            exit 1
+          fi
+          tag="chart-hearth-v${version}"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+          git fetch --tags --force origin >/dev/null 2>&1 || true
+          if ! git ls-remote --exit-code --tags origin "refs/tags/${tag}" >/dev/null 2>&1; then
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "Release tag ${tag} does not exist on origin; nothing to publish." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if [ "$(git rev-parse "${tag}^{commit}")" != "$(git rev-parse HEAD)" ]; then
+            echo "::error::Release tag ${tag} exists but does not point at HEAD ($(git rev-parse HEAD)); refusing to publish."
+            exit 1
+          fi
+          if ! gh release view "${tag}" >/dev/null 2>&1; then
+            echo "::error::GitHub Release for ${tag} does not exist; run the approved release first."
+            exit 1
+          fi
+          echo "enabled=true" >> "$GITHUB_OUTPUT"
+
+      - name: Skip notice when no release tag is present
+        if: steps.release_info.outputs.enabled != 'true'
+        run: |
+          echo "No release tag at HEAD; chart publish skipped." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Log in to GHCR
+        if: steps.release_info.outputs.enabled == 'true'
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$GHCR_TOKEN" | helm registry login ghcr.io \
+            --username "${{ github.actor }}" --password-stdin
+
+      - name: Package and publish chart to GHCR (OCI)
+        id: publish
+        if: steps.release_info.outputs.enabled == 'true'
+        env:
+          TAG: ${{ steps.release_info.outputs.tag }}
+        run: |
+          set -euo pipefail
+          node scripts/chart-publish.mjs \
+            --registry oci://ghcr.io/hcflabs/charts \
+            --tag "$TAG" \
+            --dist dist/chart
+
+      - name: Attach packaged chart and checksum to GitHub Release
+        if: steps.release_info.outputs.enabled == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.release_info.outputs.tag }}
+          TGZ: ${{ steps.publish.outputs.tgz }}
+        run: |
+          set -euo pipefail
+          test -f "$TGZ"
+          cd "$(dirname "$TGZ")"
+          base="$(basename "$TGZ")"
+          sha256sum "$base" > "${base}.sha256"
+          gh release upload "$TAG" "$base" "${base}.sha256" --clobber
+
+      - name: Smoke test published OCI artifact and release asset
+        if: steps.release_info.outputs.enabled == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.release_info.outputs.tag }}
+          VERSION: ${{ steps.publish.outputs.version }}
+        run: |
+          set -euo pipefail
+          node scripts/chart-smoke.mjs oci \
+            --registry oci://ghcr.io/hcflabs/charts \
+            --chart charts/hearth \
+            --version "$VERSION"
+          mkdir -p dist/release-artifact
+          gh release download "$TAG" \
+            --pattern "hearth-${VERSION}.tgz" \
+            --pattern "hearth-${VERSION}.tgz.sha256" \
+            --dir dist/release-artifact \
+            --clobber
+          cd dist/release-artifact
+          sha256sum -c "hearth-${VERSION}.tgz.sha256"
+          node ../../scripts/chart-smoke.mjs repo --tgz "hearth-${VERSION}.tgz"
