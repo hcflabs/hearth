@@ -1,5 +1,0 @@
-# Accepted base-image finding: Alpine busybox 1.38.0-r9 shipped in the
-# node:22-alpine runtime image has a fix available (1.38.0-r12). Remove this
-# exception once the base image is refreshed or the Dockerfile runs
-# `apk upgrade`.
-CVE-2026-124747

@@ -50,7 +50,8 @@ RUN npm run build
 # ---- runner: minimal production image ----------------------------------------
 FROM node:22.22-alpine AS runner
 WORKDIR /app
-RUN apk add --no-cache libc6-compat \
+RUN apk upgrade --no-cache \
+  && apk add --no-cache libc6-compat \
   && addgroup --system --gid 1001 hearth \
   && adduser --system --uid 1001 --ingroup hearth --home /app hearth \
   && mkdir -p /data/uploads \
