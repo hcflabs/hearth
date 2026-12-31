@@ -94,6 +94,123 @@ Register these redirect URIs with each provider, using your `APP_URL` (or
 - GitHub: `${APP_URL}/api/auth/callback/github`
 - Microsoft: `${APP_URL}/api/auth/callback/microsoft`
 
+## Container image
+
+Prebuilt production images are published to GitHub Container Registry:
+**[hcflabs/hearth](https://github.com/hcflabs/hearth/pkgs/container/hearth)**.
+`.github/workflows/hearth-image.yml` builds, scans, and pushes them; pull
+requests build and scan only.
+
+Supported platform: `linux/amd64` (single architecture). The image runs as the
+unprivileged `hearth` user (UID/GID 1001), listens on port 3000, and stores
+uploads under `/data/uploads`. Host prerequisites:
+
+- Docker Engine 20.10+ or Docker Desktop with Linux containers
+- A reachable PostgreSQL 16 database (the example below starts one)
+- A host port for the web UI (3000 by default) and a persistent volume for
+  uploads
+- `openssl` to generate secrets (standard on Linux and macOS)
+
+```bash
+docker pull ghcr.io/hcflabs/hearth:sha-a0f4b677559b928ebf5c48dcf2bf8ed4ecb2ccf5143f66f1d33435c5c1eea441
+```
+
+### Run the image with Docker
+
+This starts a Postgres 16 container on a private Docker network, waits for it
+to accept connections, then starts Hearth. Secrets are generated once into
+`hearth.env` (mode 0600) so restarts reuse the same values.
+
+```bash
+(umask 077 && {
+  printf 'POSTGRES_PASSWORD=%s\n' "$(openssl rand -hex 16)"
+  printf 'BETTER_AUTH_SECRET=%s\n' "$(openssl rand -hex 32)"
+  printf 'INITIAL_ADMIN_PASSWORD=%s\n' "$(openssl rand -hex 16)"
+} > hearth.env)
+set -a; . ./hearth.env; set +a
+
+docker network create hearth-net
+docker volume create hearth-pgdata
+docker volume create hearth-uploads
+
+docker run -d --name hearth-db --restart unless-stopped --network hearth-net \
+  -e POSTGRES_USER=hearth \
+  -e POSTGRES_PASSWORD="$POSTGRES_PASSWORD" \
+  -e POSTGRES_DB=hearth \
+  -v hearth-pgdata:/var/lib/postgresql/data \
+  postgres:16-alpine
+
+until docker run --rm --network hearth-net postgres:16-alpine \
+  pg_isready -h hearth-db -U hearth -d hearth >/dev/null 2>&1; do sleep 1; done
+
+docker run -d --name hearth --restart unless-stopped --network hearth-net \
+  -p 3000:3000 \
+  -e DATABASE_URL="postgresql://hearth:${POSTGRES_PASSWORD}@hearth-db:5432/hearth" \
+  -e BETTER_AUTH_SECRET="$BETTER_AUTH_SECRET" \
+  -e BETTER_AUTH_URL="http://localhost:3000" \
+  -e APP_URL="http://localhost:3000" \
+  -e ALLOW_SIGNUP=false \
+  -e INITIAL_ADMIN_EMAIL="admin@hearth.test" \
+  -e INITIAL_ADMIN_PASSWORD="$INITIAL_ADMIN_PASSWORD" \
+  -v hearth-uploads:/data/uploads \
+  ghcr.io/hcflabs/hearth:sha-a0f4b677559b928ebf5c48dcf2bf8ed4ecb2ccf5143f66f1d33435c5c1eea441
+```
+
+Wait for the health check and open <http://localhost:3000>. Sign in as
+`admin@hearth.test` with `INITIAL_ADMIN_PASSWORD` from `hearth.env`:
+
+```bash
+until curl -fsS http://localhost:3000/api/health; do sleep 2; done
+```
+
+The entrypoint applies pending Drizzle migrations on every start. Add any
+optional settings from `.env.example` (OAuth providers, SMTP, upload limits) as
+extra `-e` flags. `BETTER_AUTH_SECRET` must be at least 32 characters and must
+stay stable across container recreations or sessions are invalidated.
+`BETTER_AUTH_URL` and `APP_URL` must be the URLs users actually visit — use
+`https://` behind a TLS reverse proxy. If the database or uploads directory is
+bind-mounted instead of on named volumes, make it writable by UID 1001. On ARM
+hosts add `--platform linux/amd64` to the `docker pull` and `docker run`
+commands.
+
+To stop and remove the containers (named volumes keep the data):
+
+```bash
+docker rm -f hearth hearth-db
+```
+
+### Image tags
+
+| Tag | Type | When pushed |
+| --- | --- | --- |
+| `sha-<full git SHA>` | immutable | every push to `main` |
+| `X.Y.Z` | immutable | stable release tag (`vX.Y.Z` or `chart-hearth-vX.Y.Z`) |
+| `X.Y` | moving | updated on each stable release within that minor line |
+| `X` | moving | updated on each stable release within that major line |
+| `X.Y.Z-pre` | immutable | prerelease tags get only their exact version tag |
+
+There is no `latest` tag. Pin deployments to `sha-<full git SHA>`, a semver
+tag, or the manifest digest:
+
+```bash
+docker pull ghcr.io/hcflabs/hearth@sha256:a8c9cd82e12f5330809f4d94ab9744d3eb63bf8e5d973962de907a1af6bec932
+```
+
+### Build the image locally
+
+Contributors can build from a clean checkout; the build needs no secrets or
+`.env` file:
+
+```bash
+docker build -t hearth:dev .
+# or build and start the full stack (Postgres + Hearth):
+docker compose up -d --build
+```
+
+Use `hearth:dev` in place of the GHCR reference in the `docker run` example
+above. See `Dockerfile` and `docker-compose.yml` for the build stages and
+runtime configuration.
+
 ## Docker Compose (self-hosted production)
 
 The Compose stack runs Postgres 16 (`db`) and the Hearth app (`app`). The app
