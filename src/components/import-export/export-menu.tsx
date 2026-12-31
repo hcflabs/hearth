@@ -7,6 +7,7 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
@@ -27,15 +28,18 @@ interface ExportMenuProps {
  * endpoint so the browser saves the file without leaving the page.
  */
 export function ExportMenu({ propertyId, options, datasetId, label = "Export" }: ExportMenuProps) {
-  function download(module: string) {
-    const query = datasetId ? `?datasetId=${encodeURIComponent(datasetId)}` : "";
-    const href = `/api/v1/export/${propertyId}/csv/${module}${query}`;
+  function downloadHref(href: string) {
     const anchor = document.createElement("a");
     anchor.href = href;
     anchor.download = "";
     document.body.appendChild(anchor);
     anchor.click();
     anchor.remove();
+  }
+
+  function download(module: string) {
+    const query = datasetId ? `?datasetId=${encodeURIComponent(datasetId)}` : "";
+    downloadHref(`/api/v1/export/${propertyId}/csv/${module}${query}`);
   }
 
   return (
@@ -48,13 +52,23 @@ export function ExportMenu({ propertyId, options, datasetId, label = "Export" }:
           </Button>
         }
       />
-      <DropdownMenuContent align="end" className="w-56">
+      <DropdownMenuContent align="end" className="w-60">
         <DropdownMenuLabel>Save a CSV copy</DropdownMenuLabel>
         {options.map((option) => (
           <DropdownMenuItem key={option.module} onClick={() => download(option.module)}>
             {option.label}
           </DropdownMenuItem>
         ))}
+        <DropdownMenuSeparator />
+        <DropdownMenuLabel>Full property backup</DropdownMenuLabel>
+        <DropdownMenuItem onClick={() => downloadHref(`/api/v1/export/${propertyId}`)}>
+          Everything as JSON
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          onClick={() => downloadHref(`/api/v1/export/${propertyId}?attachments=zip`)}
+        >
+          Everything with files (zip)
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );

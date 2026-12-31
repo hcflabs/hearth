@@ -2,6 +2,7 @@ import { getActor } from "@/server/auth/actor";
 import { AppError } from "@/server/http/errors";
 import { jsonError, jsonOk, requireActor } from "@/server/http/response";
 import { commitImport, dryRunImport } from "@/server/services/importExport/import";
+import { importBundle, type Bundle } from "@/server/services/importExport/bundle";
 import { importRequestSchema } from "@/server/validation/import";
 import { parseBody, readJson } from "@/server/validation/properties";
 
@@ -15,6 +16,29 @@ export async function POST(request: Request, context: RouteContext) {
     requireActor(actor);
     const { propertyId } = await context.params;
     const body = await readJson(request);
+    const url = new URL(request.url);
+
+    if (
+      body &&
+      typeof body === "object" &&
+      !Array.isArray(body) &&
+      ("schemaVersion" in body || "bundle" in body)
+    ) {
+      const raw = body as Record<string, unknown>;
+      const bundle = ("bundle" in raw ? raw.bundle : raw) as Bundle;
+      const updateProperty =
+        raw.updateProperty === true || url.searchParams.get("updateProperty") === "true";
+      const onConflict =
+        raw.onConflict === "update" || url.searchParams.get("onConflict") === "update"
+          ? "update"
+          : "skip";
+      const result = await importBundle(actor, propertyId, bundle, {
+        updateProperty,
+        onConflict,
+      });
+      return jsonOk(result);
+    }
+
     const input = parseBody(importRequestSchema, body);
 
     if (input.previewToken) {
