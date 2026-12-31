@@ -38,7 +38,11 @@ const nextConfig: NextConfig = {
         // answers client fetches.
         pageExtensions: ["tsx"],
       }
-    : {}),
+    : {
+        // Server builds emit a minimal standalone bundle for the production
+        // container: .next/standalone/server.js plus only traced runtime deps.
+        output: "standalone" as const,
+      }),
   turbopack: {
     rules: {
       "*.css": {

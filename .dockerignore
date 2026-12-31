@@ -1,17 +1,40 @@
+# Version control
+.git
+.gitignore
+
+# Dependencies and build output
 node_modules
+.venv
+venv
 .next
 out
 build
 coverage
-.git
-.gitignore
+*.tsbuildinfo
+next-env.d.ts
+
+# Tests, fixtures, and test reports
+tests
+playwright-report
+test-results
+
+# Local environment files and secrets
 .env
 .env.*
 !.env.example
+*.pem
+
+# Local data, backups, and logs
 data
 backups
-docs
-tests
-charts
 *.log
+
+# CI, docs, and cluster charts are not needed in the image
+.github
+docs
+charts
+
+# OS/editor noise
 .DS_Store
+.vscode
+.idea
