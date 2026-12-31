@@ -57,16 +57,3 @@ export function groupAlertsBySeverity<T extends { severity: string }>(
   }
   return { overdue, warning };
 }
-
-export function portfolioCurrencyTotals<T extends { currency: string; currentValueCents: number }>(
-  properties: T[],
-): Record<string, { currentValueCents: number; propertyCount: number }> {
-  const totals: Record<string, { currentValueCents: number; propertyCount: number }> = {};
-  for (const property of properties) {
-    const bucket = totals[property.currency] ?? { currentValueCents: 0, propertyCount: 0 };
-    bucket.currentValueCents += property.currentValueCents;
-    bucket.propertyCount += 1;
-    totals[property.currency] = bucket;
-  }
-  return totals;
-}
