@@ -1,0 +1,215 @@
+name: Chart Release
+
+# Versioning and release automation for charts/hearth.
+#
+# * Pull requests: lint, template and kubeconform the chart (read-only) and
+#   print a dry-run preview of the next chart version. Nothing is published.
+# * Push to the default branch: derive the next semver from Conventional
+#   Commits since the newest chart-hearth-vX.Y.Z tag, rewrite Chart.yaml
+#   (version + appVersion), and commit the bump back to main with [skip ci].
+#   The bump is prepared but not tagged yet.
+# * Production approval: a maintainer approves the prepared release by
+#   dispatching this workflow on main with dry_run=false. The release job then
+#   tags chart-hearth-vX.Y.Z and creates the GitHub Release marked as latest
+#   (production). Because this private Team-plan repository cannot enable
+#   environment required-reviewer rules (GitHub API returns HTTP 422), the
+#   explicit approval dispatch is the mandatory human gate; the release job
+#   also targets the `production` GitHub Environment (main-only branch policy)
+#   so required reviewers can be added later without workflow changes.
+# * Dry run: workflow_dispatch defaults to dry_run=true, which runs only the
+#   read-only validation and version preview on the chosen branch/tag.
+#
+# Token model (least privilege): read-only by default; only the release job can
+# write contents. Chart publication to GHCR (follow-up task) adds
+# `packages: write` to its own publish job and must stay gated the same way.
+#
+# See docs/release-automation.md for the full policy.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Preview only (true) or approve and publish the prepared production release (false)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  validate:
+    name: chart lint + template + kubeconform
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Install Helm
+        uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v3.22.2
+
+      - name: Install kubeconform
+        run: |
+          set -euo pipefail
+          version="v0.8.0"
+          sha256="9bc2bffbf71f261128533edaf912153948b7ff238f9a531ae6d34466ec287883"
+          tmp="$(mktemp -d)"
+          curl -fsSL -o "${tmp}/kubeconform-linux-amd64.tar.gz" \
+            "https://github.com/yannh/kubeconform/releases/download/${version}/kubeconform-linux-amd64.tar.gz"
+          echo "${sha256}  ${tmp}/kubeconform-linux-amd64.tar.gz" | sha256sum -c -
+          tar -xzf "${tmp}/kubeconform-linux-amd64.tar.gz" -C "${tmp}" kubeconform
+          sudo install -m 0755 "${tmp}/kubeconform" /usr/local/bin/kubeconform
+          kubeconform -v
+
+      - name: helm lint (default and production values)
+        run: |
+          set -euo pipefail
+          helm lint --strict charts/hearth
+          helm lint --strict charts/hearth -f charts/hearth/values-prod.yaml
+
+      - name: helm template + kubeconform
+        run: |
+          set -euo pipefail
+          helm template hearth charts/hearth --namespace hearth \
+            | kubeconform -strict -kubernetes-version 1.30.0 -summary
+          helm template hearth charts/hearth --namespace hearth \
+            --set ingress.enabled=true --set hpa.enabled=true \
+            | kubeconform -strict -kubernetes-version 1.30.0 -summary
+          helm template hearth charts/hearth --namespace hearth \
+            -f charts/hearth/values-prod.yaml \
+            | kubeconform -strict -kubernetes-version 1.30.0 -summary
+
+      - name: Preview next chart version (dry run)
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            node scripts/chart-release.mjs --dry-run --base origin/main
+          else
+            node scripts/chart-release.mjs --dry-run
+          fi
+
+  release:
+    name: production release
+    needs: validate
+    if: >-
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_dispatch' && inputs.dry_run != 'true')
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: ${{ github.server_url }}/${{ github.repository }}/releases
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout default branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Configure git identity
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Compute next chart version
+        id: version
+        run: node scripts/chart-release.mjs --write --notes-file release-notes.md
+
+      - name: Commit Chart.yaml bump to main
+        if: steps.version.outputs.release == 'true' && steps.version.outputs.already_bumped != 'true'
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          set -euo pipefail
+          git add charts/hearth/Chart.yaml
+          git commit -m "chore(release): ${TAG} [skip ci]"
+          git push origin HEAD:main
+
+      - name: Tag and create production GitHub Release
+        id: release
+        if: >-
+          steps.version.outputs.release == 'true' &&
+          github.event_name == 'workflow_dispatch' &&
+          inputs.dry_run != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          if git ls-remote --exit-code --tags origin "refs/tags/${TAG}" >/dev/null 2>&1; then
+            echo "Tag ${TAG} already exists on origin."
+          else
+            git tag -a "${TAG}" -m "Production release ${TAG}" HEAD
+            git push origin "refs/tags/${TAG}"
+          fi
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            echo "Release ${TAG} already exists."
+          else
+            gh release create "${TAG}" \
+              --title "hearth v${VERSION} (production)" \
+              --notes-file release-notes.md \
+              --verify-tag \
+              --latest
+          fi
+          url="$(gh release view "${TAG}" --json url --jq .url)"
+          echo "html_url=${url}" >> "$GITHUB_OUTPUT"
+          echo "Production release ${TAG}: ${url}" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Backfill GitHub Release for an already-tagged HEAD
+        if: >-
+          steps.version.outputs.release != 'true' &&
+          github.event_name == 'workflow_dispatch' &&
+          inputs.dry_run != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          tag="$(git tag --points-at HEAD --list 'chart-hearth-v*' | head -n 1 || true)"
+          if [ -z "${tag}" ]; then
+            echo "No releasable commits since the last chart tag; nothing to release."
+            exit 0
+          fi
+          if gh release view "${tag}" >/dev/null 2>&1; then
+            echo "Release ${tag} already exists."
+            exit 0
+          fi
+          version="${tag#chart-hearth-v}"
+          gh release create "${tag}" \
+            --title "hearth v${version} (production)" \
+            --generate-notes \
+            --verify-tag \
+            --latest
+
+      - name: Release approval status
+        if: >-
+          steps.version.outputs.release == 'true' &&
+          github.event_name == 'push'
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          {
+            echo "### Production approval required"
+            echo
+            echo "Chart release \`${TAG}\` is prepared on main and waiting for production approval."
+            echo "A maintainer approves and publishes it with:"
+            echo '```bash'
+            echo "gh workflow run release.yaml --ref main -f dry_run=false"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
