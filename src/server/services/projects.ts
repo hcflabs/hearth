@@ -327,14 +327,24 @@ async function sumProjectExpenses(projectId: string): Promise<number> {
   return Number.isFinite(total) ? total : 0;
 }
 
-export async function listProjects(
-  actor: Actor,
-  propertyId: string,
-  query: ListProjectsQuery = {},
-): Promise<ProjectView[]> {
-  await requirePropertyAccess(actor, propertyId, "viewer", "read");
+export interface ProjectListResult {
+  projects: ProjectView[];
+  total: number;
+}
 
-  const conditions: SQL[] = [eq(projects.propertyId, propertyId)];
+/**
+ * Lists projects across one or more already-authorized property IDs. Callers
+ * are responsible for authorizing every ID; this helper performs no access
+ * checks so global views can aggregate in a single query.
+ */
+export async function listProjectsForProperties(
+  propertyIds: string[],
+  query: ListProjectsQuery = {},
+  limit?: number,
+): Promise<ProjectListResult> {
+  if (propertyIds.length === 0) return { projects: [], total: 0 };
+
+  const conditions: SQL[] = [inArray(projects.propertyId, propertyIds)];
   if (!query.includeArchived) conditions.push(isNull(projects.archivedAt));
   if (query.status) conditions.push(eq(projects.status, parseProjectStatus(query.status)));
   if (query.priority) {
@@ -350,13 +360,21 @@ export async function listProjects(
     if (searchFilter) conditions.push(searchFilter);
   }
 
-  const rows = await db
+  const where = and(...conditions);
+  const countRows = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(projects)
+    .where(where);
+  const total = countRows[0]?.n ?? 0;
+
+  const baseQuery = db
     .select()
     .from(projects)
-    .where(and(...conditions))
-    .orderBy(desc(projects.createdAt));
+    .where(where)
+    .orderBy(desc(projects.createdAt), asc(projects.id));
+  const rows = limit === undefined ? await baseQuery : await baseQuery.limit(limit);
 
-  if (rows.length === 0) return [];
+  if (rows.length === 0) return { projects: [], total };
 
   const totals = await db
     .select({
@@ -373,10 +391,23 @@ export async function listProjects(
     .groupBy(projectExpenses.projectId);
   const totalsByProject = new Map(totals.map((row) => [row.projectId, Number(row.total) || 0]));
 
-  return rows.map((project) => ({
-    ...project,
-    ...buildSummary(project.budgetCents ?? 0, totalsByProject.get(project.id) ?? 0),
-  }));
+  return {
+    projects: rows.map((project) => ({
+      ...project,
+      ...buildSummary(project.budgetCents ?? 0, totalsByProject.get(project.id) ?? 0),
+    })),
+    total,
+  };
+}
+
+export async function listProjects(
+  actor: Actor,
+  propertyId: string,
+  query: ListProjectsQuery = {},
+): Promise<ProjectView[]> {
+  await requirePropertyAccess(actor, propertyId, "viewer", "read");
+  const result = await listProjectsForProperties([propertyId], query);
+  return result.projects;
 }
 
 export async function getProject(actor: Actor, projectId: string): Promise<ProjectView> {

@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, isNull, lte, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, lte, sql, type SQL } from "drizzle-orm";
 import { db } from "@/server/db";
 import {
   metricReadings,
@@ -351,17 +351,47 @@ async function latestReadingsFor(
   return new Map(rows.map((row) => [row.metricId, { value: row.value, recordedOn: row.recordedOn }]));
 }
 
-export async function listMetrics(actor: Actor, propertyId: string): Promise<MetricView[]> {
-  await requirePropertyAccess(actor, propertyId, "viewer", "read");
+export interface MetricListResult {
+  metrics: MetricView[];
+  total: number;
+}
 
-  const rows = await db
+/**
+ * Lists metrics across one or more already-authorized property IDs. Callers
+ * are responsible for authorizing every ID; this helper performs no access
+ * checks so global views can aggregate in a single query.
+ */
+export async function listMetricsForProperties(
+  propertyIds: string[],
+  limit?: number,
+): Promise<MetricListResult> {
+  if (propertyIds.length === 0) return { metrics: [], total: 0 };
+
+  const where = and(inArray(metrics.propertyId, propertyIds), isNull(metrics.archivedAt));
+  const countRows = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(metrics)
+    .where(where);
+  const total = countRows[0]?.n ?? 0;
+
+  const baseQuery = db
     .select()
     .from(metrics)
-    .where(and(eq(metrics.propertyId, propertyId), isNull(metrics.archivedAt)))
-    .orderBy(desc(metrics.createdAt));
+    .where(where)
+    .orderBy(desc(metrics.createdAt), asc(metrics.id));
+  const rows = limit === undefined ? await baseQuery : await baseQuery.limit(limit);
 
   const latestByMetric = await latestReadingsFor(rows.map((row) => row.id));
-  return rows.map((row) => toMetricView(row, latestByMetric.get(row.id) ?? null));
+  return {
+    metrics: rows.map((row) => toMetricView(row, latestByMetric.get(row.id) ?? null)),
+    total,
+  };
+}
+
+export async function listMetrics(actor: Actor, propertyId: string): Promise<MetricView[]> {
+  await requirePropertyAccess(actor, propertyId, "viewer", "read");
+  const result = await listMetricsForProperties([propertyId]);
+  return result.metrics;
 }
 
 export async function getMetric(actor: Actor, metricId: string): Promise<MetricView> {
