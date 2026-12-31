@@ -22,18 +22,21 @@ We use an in-repository Node script instead of `semantic-release`,
    The release job then creates the annotated tag `chart-hearth-vX.Y.Z` and the
    GitHub Release titled `hearth vX.Y.Z (production)`, marked **latest**,
    containing generated release notes grouped into Breaking Changes /
-   Features / Bug Fixes / Other Changes.
+   Features / Bug Fixes / Other Changes. The packaged `hearth-X.Y.Z.tgz` and
+   `hearth-X.Y.Z.tgz.sha256` are attached **at release creation**, because
+   GitHub releases in this repository are immutable and reject asset uploads
+   after publication.
 3. After the release job succeeds, the `publish` job (same approved
    `production` environment, `workflow_dispatch` with `dry_run=false` on
-   `main`) packages the chart and publishes it to
-   `oci://ghcr.io/hcflabs/charts/hearth`, verifies the published artifact,
-   attaches `hearth-X.Y.Z.tgz` plus `hearth-X.Y.Z.tgz.sha256` to the GitHub
-   Release, and runs the OCI / repository smoke checks.
+   `main`) packages the chart, publishes it to
+   `oci://ghcr.io/hcflabs/charts/hearth`, verifies the published artifact, and
+   runs the OCI / repository smoke checks including downloading and verifying
+   the GitHub Release assets.
 4. Re-running is idempotent: an existing bump in `Chart.yaml` is detected
    (`already_bumped=true`), existing remote tags/releases are skipped, a
-   tagged `HEAD` without a Release is backfilled with `--generate-notes`, an
-   already-published identical chart version is skipped without error, and the
-   Release assets are re-uploaded with `--clobber`.
+   tagged `HEAD` without a Release is backfilled with `--generate-notes` plus
+   the packaged chart assets, and an already-published identical chart version
+   is skipped without error.
 
 Why this approach instead of a release PR: Hearth is a private repository on
 the GitHub Team plan, where the GitHub API rejects environment protection
@@ -91,9 +94,10 @@ fails loudly.
 - `workflow_dispatch` -> defaults to `dry_run=true`, which runs **validate**
   including the version preview on the selected branch/tag and skips
   **release** and **publish**. With `dry_run=false` on `main`, **release**
-  runs the approved tag/Release publication, then **publish** runs because
-  the release job succeeded, the release tag exists at `HEAD`, and the
-  `production` environment gate passed.
+  runs the approved tag/Release publication (including packaged chart assets),
+  then **publish** runs because the release job succeeded, the release tag
+  exists at `HEAD` with release assets, and the `production` environment gate
+  passed.
 
 The **validate** job is the PR check to mark as required in branch protection
 (`chart lint + template + kubeconform`).
@@ -170,8 +174,11 @@ container packages under `ghcr.io/hcflabs/charts/*` and OCI needs no
   - Same version with different content: fails loudly and leaves the published
     artifact untouched; bump `charts/hearth/Chart.yaml` version before
     publishing. Every publish never silently overwrites a version.
-- Release assets: `hearth-X.Y.Z.tgz` and `hearth-X.Y.Z.tgz.sha256` are uploaded
-  to the GitHub Release with `gh release upload --clobber` (idempotent).
+- Release assets: the **release** job attaches `hearth-X.Y.Z.tgz` and
+  `hearth-X.Y.Z.tgz.sha256` in the same `gh release create` call (GitHub
+  releases here are immutable, so assets cannot be uploaded afterwards). The
+  **publish** job verifies and downloads them from the Release and checks the
+  checksum.
 - Smoke checks in CI:
   - `scripts/chart-smoke.mjs repo` runs `helm package` -> `helm repo index` ->
     loopback HTTP chart repository -> `helm repo add` -> `helm search repo` ->
@@ -193,8 +200,8 @@ container packages under `ghcr.io/hcflabs/charts/*` and OCI needs no
 | --- | --- |
 | workflow default | `contents: read` |
 | `validate` job | `contents: read` |
-| `release` job | `contents: write` (push bump commit, create tag and GitHub Release) |
-| `publish` job | `contents: write` (attach/download chart assets on the GitHub Release), `packages: write` (GHCR OCI push) |
+| `release` job | `contents: write` (push bump commit, package chart, create tag and GitHub Release with chart assets) |
+| `publish` job | `contents: read` (verify/download release assets), `packages: write` (GHCR OCI push) |
 
 All authentication uses the ephemeral `GITHUB_TOKEN` (`secrets.GITHUB_TOKEN`);
 no personal access tokens or repository secrets are required. No job requests
