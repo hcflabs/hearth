@@ -1,0 +1,59 @@
+{
+  "kind": "hearth.share-booklet",
+  "manifest": {
+    "bookletId": "7a2e4c6d-3f5b-4a8c-9d1e-2b3c4d5e6f70",
+    "title": "Maple Street room notes",
+    "createdAt": "2026-12-31T18:00:00.000Z",
+    "locale": "en-US",
+    "sourceProperty": {
+      "name": "Maple Street House",
+      "kind": "primary_residence",
+      "addressLine1": "41 Maple Street",
+      "addressLine2": null,
+      "city": "Springfield",
+      "region": "IL",
+      "postalCode": "62704",
+      "country": "US",
+      "timezone": "America/Chicago",
+      "currency": "USD"
+    },
+    "selection": {
+      "roomCount": 1,
+      "metricCount": 0,
+      "roomDesignFields": [],
+      "includeOwnerNotes": false
+    },
+    "redaction": {
+      "policyVersion": "1",
+      "mode": "omit",
+      "excludedCategories": [
+        "account_identity",
+        "credentials_and_tokens",
+        "memberships_and_invitations",
+        "audit_and_security_logs",
+        "internal_identifiers",
+        "source_timestamps_and_ownership",
+        "attachment_storage",
+        "private_inventory_and_finance",
+        "projects_and_datasets",
+        "raw_property_notes"
+      ]
+    }
+  },
+  "rooms": [
+    {
+      "ref": "room-attic",
+      "name": "Attic",
+      "roomType": "attic"
+    }
+  ],
+  "metrics": [],
+  "exportMetadata": {
+    "format": "json",
+    "exportedAt": "2026-12-31T18:05:00.000Z",
+    "generator": {
+      "name": "hearth",
+      "version": "0.1.0"
+    }
+  }
+}

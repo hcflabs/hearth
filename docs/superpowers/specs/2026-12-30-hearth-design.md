@@ -787,6 +787,14 @@ never pure `#000` or `#fff`.
     allows common aliases and reports unmapped headers. JSON accepts the
     export bundle shape.
   - Datasets have their own CSV import/export using their column definitions.
+- **Moving share booklet**
+  - A narrower, redacted handover format for when owners move: selected
+    rooms, selected room-design page fields, selected metrics, and owner notes,
+    exported as schema-versioned JSON for import as a new house or rendered as
+    a printable PDF.
+  - The v1 contract, shareable vs private field classification, validation
+    rules, fixtures, and import mapping live in
+    `docs/share-booklet-schema.md` and `docs/schemas/share-booklet.v1.schema.json`.
 
 ## Configuration
 
