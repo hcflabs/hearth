@@ -6,7 +6,7 @@ name: Chart Release
 #   print a dry-run preview of the next chart version. Nothing is published.
 # * Push to the default branch: derive the next semver from Conventional
 #   Commits since the newest chart-hearth-vX.Y.Z tag, rewrite Chart.yaml
-#   (version + appVersion), and commit the bump back to main with [skip ci].
+#   (version + appVersion), and commit the bump back to main.
 #   The bump is prepared but not tagged yet.
 # * Production approval: a maintainer approves the prepared release by
 #   dispatching this workflow on main with dry_run=false. The release job then
@@ -131,6 +131,10 @@ jobs:
         id: version
         run: node scripts/chart-release.mjs --write --notes-file release-notes.md
 
+      # No skip-CI marker in the bump commit: pushes made with GITHUB_TOKEN do
+      # not trigger workflow runs, and the bump is idempotent if a run does
+      # happen. A skip-CI token quoted in a merged PR body would otherwise
+      # suppress the push-to-main release run for that merge.
       - name: Commit Chart.yaml bump to main
         if: steps.version.outputs.release == 'true' && steps.version.outputs.already_bumped != 'true'
         env:
@@ -138,7 +142,7 @@ jobs:
         run: |
           set -euo pipefail
           git add charts/hearth/Chart.yaml
-          git commit -m "chore(release): ${TAG} [skip ci]"
+          git commit -m "chore(release): ${TAG}"
           git push origin HEAD:main
 
       - name: Tag and create production GitHub Release
