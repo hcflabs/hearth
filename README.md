@@ -268,6 +268,17 @@ short:
 - Errors use `{ "error": { "code": "...", "message": "..." } }` with
   `x-request-id` on every response.
 
+## MCP server (AI clients)
+
+A read-only MCP server exposes Hearth's household data to local AI clients
+over stdio. It uses 16 read-only tools and 2 resources, authenticates with a
+`read`-scoped Hearth API token, and supports property-bound tokens. See
+[`docs/mcp-server.md`](docs/mcp-server.md) for setup, client configuration
+snippets, every environment variable, and troubleshooting; the tool contracts
+are in [`docs/mcp-server-spec.md`](docs/mcp-server-spec.md). After setup,
+validate the connection with
+[`scripts/mcp_smoke.sh`](scripts/mcp_smoke.sh).
+
 ## Tests and checks
 
 ```bash
