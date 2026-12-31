@@ -224,19 +224,19 @@ export function AttachmentGallery({
           ))}
         </div>
       ) : ordered.length === 0 ? (
-        <div className="flex flex-col items-center justify-center rounded-[1rem] border border-border bg-card px-6 py-12 text-center">
-          <div className="flex size-12 items-center justify-center rounded-full bg-accent text-accent-foreground">
-            <ImageIcon className="size-5" strokeWidth={1.5} aria-hidden />
+        canWrite ? null : (
+          <div className="flex flex-col items-center justify-center rounded-[1rem] border border-border bg-card px-6 py-8 text-center">
+            <div className="flex size-10 items-center justify-center rounded-full bg-accent text-accent-foreground">
+              <ImageIcon className="size-4" strokeWidth={1.5} aria-hidden />
+            </div>
+            <p className="mt-3 font-heading text-base font-semibold text-foreground">
+              Nothing attached yet
+            </p>
+            <p className="mt-1 max-w-sm text-sm text-muted-foreground">
+              Photos, receipts, and manuals attached here will appear in this gallery.
+            </p>
           </div>
-          <p className="mt-4 font-heading text-lg font-semibold text-foreground">
-            Nothing attached yet
-          </p>
-          <p className="mt-1 max-w-sm text-sm text-muted-foreground">
-            {canWrite
-              ? "Add a photo, receipt, or manual above and it will show up here."
-              : "Photos, receipts, and manuals attached here will appear in this gallery."}
-          </p>
-        </div>
+        )
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {ordered.map((attachment) => {

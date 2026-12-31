@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Box, Link2, Plus, X } from "lucide-react";
+import { Box, Plus, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -172,7 +172,8 @@ export function RelatedItems({
         </p>
       ) : null}
 
-      <section className="rounded-[1rem] bg-card p-5 ring-1 ring-foreground/10">
+      {container || childItems.length > 0 ? (
+        <section className="rounded-[1rem] bg-card p-5 ring-1 ring-foreground/10">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
@@ -254,7 +255,8 @@ export function RelatedItems({
             </ul>
           </div>
         ) : null}
-      </section>
+        </section>
+      ) : null}
 
       <section className="space-y-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -285,35 +287,11 @@ export function RelatedItems({
         </div>
 
         {links.length === 0 ? (
-          <div className="rounded-[1rem] bg-card p-8 text-center ring-1 ring-foreground/10">
-            <div className="mx-auto flex size-12 items-center justify-center rounded-full bg-accent text-accent-foreground">
-              <Link2 className="size-5" strokeWidth={1.5} aria-hidden />
-            </div>
-            <h3 className="mt-4 font-heading text-lg font-semibold text-foreground">
-              No linked items yet
-            </h3>
-            <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-muted-foreground">
-              Connect this item to its accessories, spare parts, or anything else that belongs with
-              it so the whole set stays easy to find.
-            </p>
-            {canWrite ? (
-              <Button
-                type="button"
-                className="mt-5 h-9 gap-1.5 px-4"
-                onClick={() => {
-                  setError("");
-                  setNotice("");
-                  setRelatedItemId("");
-                  setRelation("related");
-                  setLinkNotes("");
-                  setLinkOpen(true);
-                }}
-              >
-                <Plus className="size-4" aria-hidden />
-                Add a link
-              </Button>
-            ) : null}
-          </div>
+          <p className="rounded-[0.75rem] border border-dashed border-border/70 px-4 py-3 text-sm text-muted-foreground">
+            {canWrite
+              ? "No linked items yet. Use Link an item to add one."
+              : "No linked items yet."}
+          </p>
         ) : (
           <ul className="space-y-2">
             {links.map((link) => (

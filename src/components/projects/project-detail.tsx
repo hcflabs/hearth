@@ -19,6 +19,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { AttachmentView } from "@/lib/attachments";
 import { formatDate } from "@/lib/items";
 import { formatUtcDateTime } from "@/lib/date-format";
+import { hasValue, visibleProjectTabs } from "@/lib/detail-display";
 import {
   projectPriorityBadgeVariant,
   projectPriorityLabel,
@@ -116,6 +117,22 @@ export function ProjectDetail({
     kind: attachment.kind,
   }));
 
+  const hasAbout =
+    hasValue(project.description) ||
+    hasValue(project.startDate) ||
+    hasValue(project.targetDate) ||
+    hasValue(project.completedAt) ||
+    project.tags.length > 0 ||
+    hasValue(project.externalId);
+  const tabs = visibleProjectTabs({
+    tasks: tasks.length,
+    expenses: expenses.length,
+    attachments: attachments.length,
+    history: history.length,
+    canWrite,
+    activeTab: tab,
+  });
+
   async function confirmArchive() {
     setPending(true);
     setError("");
@@ -140,8 +157,8 @@ export function ProjectDetail({
   }
 
   return (
-    <div className="mx-auto w-full max-w-[1200px] px-6 py-10 sm:px-8">
-      <div className="mb-6">
+    <div className="mx-auto w-full max-w-[1200px] px-6 py-8 sm:px-8">
+      <div className="mb-4">
         <Link
           href={`/p/${propertySlug}/projects`}
           className="text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground"
@@ -150,7 +167,7 @@ export function ProjectDetail({
         </Link>
       </div>
 
-      <header className="flex flex-col gap-6 rounded-[1rem] bg-card p-6 ring-1 ring-foreground/10 sm:flex-row sm:items-start sm:justify-between">
+      <header className="flex flex-col gap-4 rounded-[1rem] bg-card p-5 ring-1 ring-foreground/10 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex min-w-0 items-start gap-4">
           <div className="flex size-16 shrink-0 items-center justify-center rounded-[1rem] bg-gradient-to-br from-accent/70 via-muted/60 to-secondary/60">
             <FolderKanban className="size-7 text-muted-foreground/60" strokeWidth={1.5} aria-hidden />
@@ -218,20 +235,24 @@ export function ProjectDetail({
         </p>
       ) : null}
 
-      <div className="mt-8">
-        <Tabs value={tab} onValueChange={setTab} className="gap-6">
+      <div className="mt-6">
+        <Tabs value={tab} onValueChange={setTab} className="gap-5">
           <TabsList
             variant="line"
             className="justify-start gap-5 overflow-x-auto border-b border-border p-0"
           >
             <TabsTrigger value="overview">Overview</TabsTrigger>
-            <TabsTrigger value="tasks">Tasks</TabsTrigger>
-            <TabsTrigger value="expenses">Expenses</TabsTrigger>
-            <TabsTrigger value="files">Files</TabsTrigger>
-            <TabsTrigger value="history">History</TabsTrigger>
+            {tabs.includes("tasks") ? <TabsTrigger value="tasks">Tasks</TabsTrigger> : null}
+            {tabs.includes("expenses") ? (
+              <TabsTrigger value="expenses">Expenses</TabsTrigger>
+            ) : null}
+            {tabs.includes("files") ? <TabsTrigger value="files">Files</TabsTrigger> : null}
+            {tabs.includes("history") ? (
+              <TabsTrigger value="history">History</TabsTrigger>
+            ) : null}
           </TabsList>
 
-          <TabsContent value="overview" className="space-y-5">
+          <TabsContent value="overview" className="space-y-4">
             <ProjectSummaryCards
               budgetCents={project.budgetCents}
               actualCents={project.actualCents}
@@ -239,22 +260,28 @@ export function ProjectDetail({
               currency={currency}
             />
 
-            <DetailGroup title="About this project">
-              <DetailField label="Description" value={project.description ?? "—"} wide />
-              <DetailField label="Status" value={projectStatusLabel(project.status)} />
-              <DetailField label="Priority" value={projectPriorityLabel(project.priority)} />
-              <DetailField label="Start date" value={formatDate(project.startDate)} />
-              <DetailField label="Target date" value={formatDate(project.targetDate)} />
-              <DetailField label="Completed on" value={formatTimestamp(project.completedAt)} />
-              <DetailField
-                label="Tags"
-                value={project.tags.length > 0 ? project.tags.join(", ") : "—"}
-                wide
-              />
-              <DetailField label="External ID" value={project.externalId ?? "—"} />
-              <DetailField label="Created" value={formatTimestamp(project.createdAt)} />
-              <DetailField label="Last updated" value={formatTimestamp(project.updatedAt)} />
-            </DetailGroup>
+            {hasAbout ? (
+              <DetailGroup title="About this project">
+                {hasValue(project.description) ? (
+                  <DetailField label="Description" value={project.description} wide />
+                ) : null}
+                {hasValue(project.startDate) ? (
+                  <DetailField label="Start date" value={formatDate(project.startDate)} />
+                ) : null}
+                {hasValue(project.targetDate) ? (
+                  <DetailField label="Target date" value={formatDate(project.targetDate)} />
+                ) : null}
+                {hasValue(project.completedAt) ? (
+                  <DetailField label="Completed on" value={formatTimestamp(project.completedAt)} />
+                ) : null}
+                {project.tags.length > 0 ? (
+                  <DetailField label="Tags" value={project.tags.join(", ")} wide />
+                ) : null}
+                {hasValue(project.externalId) ? (
+                  <DetailField label="External ID" value={project.externalId} />
+                ) : null}
+              </DetailGroup>
+            ) : null}
           </TabsContent>
 
           <TabsContent value="tasks">
@@ -392,9 +419,9 @@ export function ProjectDetail({
 
 function DetailGroup({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="rounded-[1rem] bg-card p-5 ring-1 ring-foreground/10">
+    <section className="rounded-[1rem] bg-card p-4 ring-1 ring-foreground/10">
       <h2 className="font-heading text-base font-semibold text-foreground">{title}</h2>
-      <dl className="mt-3 grid gap-x-8 gap-y-4 sm:grid-cols-2">{children}</dl>
+      <dl className="mt-3 grid gap-x-6 gap-y-3 sm:grid-cols-2">{children}</dl>
     </section>
   );
 }
