@@ -278,6 +278,14 @@ Lint the workflow with `actionlint .github/workflows/release.yaml`.
   into Breaking Changes / Features / Bug Fixes / Other Changes.
 - Bump commits land on `main` as
   `chore(release): chart-hearth-vX.Y.Z`.
+- GitHub Releases in this repository are **immutable**: attachments must be
+  passed to `gh release create` (the `release` job does this) and published
+  assets/notes cannot be edited afterwards. The org tag rules also reject
+  re-creating a deleted production tag (`GH013: Cannot create ref due to
+  creations being restricted`), so if a published tag must be rolled back, cut
+  a new patch version instead of deleting and reusing the same tag name.
+- Pre-release tags such as `chart-hearth-vX.Y.Z-rcN` participate in the bump
+  calculation using their `X.Y.Z` base version; use them only deliberately.
 
 ## Related follow-up work
 
