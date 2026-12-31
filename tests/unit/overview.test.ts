@@ -12,6 +12,7 @@ import {
   alertSeverityLabel,
   alertSummary,
   groupAlertsBySeverity,
+  overviewShortcuts,
 } from "@/lib/overview";
 import { auditActionLabel } from "@/components/overview/recent-activity";
 
@@ -76,5 +77,37 @@ describe("overview presentation helpers", () => {
   it("turns audit actions into human labels", () => {
     expect(auditActionLabel("metric_reading.create")).toBe("Reading added");
     expect(auditActionLabel("custom.event")).toBe("custom event");
+  });
+
+  it("links inventory and projects directly from compact shortcut counts", () => {
+    const shortcuts = overviewShortcuts("oak", {
+      inventoryCount: 12,
+      activeProjects: 2,
+      overdueTasks: 1,
+      maintenanceDue: 1,
+      warrantiesExpiring: 1,
+      expiringItems: 0,
+      lowStock: 1,
+    });
+    expect(shortcuts.map((shortcut) => ({ label: shortcut.label, href: shortcut.href }))).toEqual([
+      { label: "Inventory", href: "/p/oak/inventory" },
+      { label: "Projects", href: "/p/oak/projects" },
+    ]);
+    expect(shortcuts[0]?.count).toBe(12);
+    expect(shortcuts[0]?.hint).toBe("things tracked · 3 to look at");
+    expect(shortcuts[1]?.count).toBe(2);
+    expect(shortcuts[1]?.hint).toBe("active projects · 1 task overdue");
+
+    const calm = overviewShortcuts("oak", {
+      inventoryCount: 1,
+      activeProjects: 0,
+      overdueTasks: 0,
+      maintenanceDue: 0,
+      warrantiesExpiring: 0,
+      expiringItems: 0,
+      lowStock: 0,
+    });
+    expect(calm[0]?.hint).toBe("thing tracked");
+    expect(calm[1]?.hint).toBe("active projects · nothing overdue");
   });
 });

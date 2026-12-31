@@ -46,6 +46,61 @@ export function alertSummary(count: number): string {
   return `${count} things need a little attention`;
 }
 
+export interface OverviewShortcutCounts {
+  inventoryCount: number;
+  activeProjects: number;
+  overdueTasks: number;
+  maintenanceDue: number;
+  warrantiesExpiring: number;
+  expiringItems: number;
+  lowStock: number;
+}
+
+export interface OverviewShortcut {
+  key: "inventory" | "projects";
+  label: string;
+  href: string;
+  count: number;
+  hint: string;
+}
+
+/**
+ * One-click overview shortcuts into inventory and projects. Hrefs are built
+ * from the active property slug and counts come from lightweight aggregates.
+ */
+export function overviewShortcuts(
+  propertySlug: string,
+  counts: OverviewShortcutCounts,
+): OverviewShortcut[] {
+  const inventoryAttention =
+    counts.maintenanceDue + counts.warrantiesExpiring + counts.expiringItems + counts.lowStock;
+  const inventoryHint = `${counts.inventoryCount === 1 ? "thing" : "things"} tracked${
+    inventoryAttention > 0 ? ` · ${inventoryAttention} to look at` : ""
+  }`;
+  const projectsHint = `${counts.activeProjects === 1 ? "active project" : "active projects"} · ${
+    counts.overdueTasks > 0
+      ? `${counts.overdueTasks} ${counts.overdueTasks === 1 ? "task" : "tasks"} overdue`
+      : "nothing overdue"
+  }`;
+
+  return [
+    {
+      key: "inventory",
+      label: "Inventory",
+      href: `/p/${propertySlug}/inventory`,
+      count: counts.inventoryCount,
+      hint: inventoryHint,
+    },
+    {
+      key: "projects",
+      label: "Projects",
+      href: `/p/${propertySlug}/projects`,
+      count: counts.activeProjects,
+      hint: projectsHint,
+    },
+  ];
+}
+
 export function groupAlertsBySeverity<T extends { severity: string }>(
   alerts: T[],
 ): { overdue: T[]; warning: T[] } {
