@@ -9,8 +9,12 @@ import { projects, tasks } from "@/server/db/schema/projects";
 import { properties, propertyMembers } from "@/server/db/schema/properties";
 import type { Actor } from "@/server/auth/types";
 import { ForbiddenError } from "@/server/http/errors";
-import { addMember, createProperty, type Property } from "@/server/services/properties";
-import { getOverview, getPortfolioOverview } from "@/server/services/overview";
+import { addMember, createProperty, listPropertySummaries, type Property } from "@/server/services/properties";
+import { getOverview, getPortfolioOverview, getPropertyValue } from "@/server/services/overview";
+import { createTokenKey } from "@/server/services/tokens";
+import { GET as propertyValueRoute } from "@/app/api/v1/properties/[propertyId]/value/route";
+import { GET as propertyOverviewRoute } from "@/app/api/v1/properties/[propertyId]/overview/route";
+import { GET as portfolioOverviewRoute } from "@/app/api/v1/overview/route";
 
 interface TestUser {
   id: string;
@@ -240,6 +244,126 @@ describe("portfolio overview", () => {
     const portfolio = await getPortfolioOverview(outsider.actor);
     expect(portfolio.properties).toHaveLength(0);
     expect(portfolio.alerts).toHaveLength(0);
+  });
+});
+
+describe("total property value API", () => {
+  it("returns the total property value in one call without item rows", async () => {
+    const key = await createTokenKey(editor.actor, {
+      name: "Value read key",
+      scopes: ["read"],
+      propertyId: propertyA.id,
+    });
+    const res = await propertyValueRoute(
+      new Request(`http://localhost/api/v1/properties/${propertyA.id}/value`, {
+        headers: { authorization: `Bearer ${key.token}` },
+      }),
+      { params: Promise.resolve({ propertyId: propertyA.id }) },
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers.get("x-request-id")).toBeTruthy();
+    const body = (await res.json()) as {
+      value: { propertyId: string; currency: string; totalValueCents: number; itemCount: number };
+    };
+    expect(body.value).toEqual({
+      propertyId: propertyA.id,
+      currency: "USD",
+      totalValueCents: 10000,
+      itemCount: 1,
+    });
+  });
+
+  it("keeps the total aligned with the overview definition and excludes archived items", async () => {
+    await db.insert(items).values({
+      propertyId: propertyA.id,
+      name: "Archived sofa",
+      currentValueCents: 99999,
+      archivedAt: new Date(),
+    });
+
+    const value = await getPropertyValue(editor.actor, propertyA.id);
+    expect(value.totalValueCents).toBe(10000);
+    expect(value.itemCount).toBe(1);
+
+    const overview = await getOverview(viewer.actor, propertyA.id);
+    expect(overview.currency).toBe("USD");
+    expect(overview.totalValueCents).toBe(10000);
+    expect(overview.totalValueCents).toBe(overview.totalsByCurrency.USD.currentValueCents);
+  });
+
+  it("exposes the total on the house and portfolio overview endpoints", async () => {
+    const key = await createTokenKey(editor.actor, { name: "Overview read key", scopes: ["read"] });
+
+    const houseRes = await propertyOverviewRoute(
+      new Request(`http://localhost/api/v1/properties/${propertyA.id}/overview`, {
+        headers: { authorization: `Bearer ${key.token}` },
+      }),
+      { params: Promise.resolve({ propertyId: propertyA.id }) },
+    );
+    expect(houseRes.status).toBe(200);
+    const houseBody = (await houseRes.json()) as {
+      overview: { currency: string; totalValueCents: number; inventoryCount: number };
+    };
+    expect(houseBody.overview.currency).toBe("USD");
+    expect(houseBody.overview.totalValueCents).toBe(10000);
+    expect(houseBody.overview.inventoryCount).toBe(1);
+
+    const portfolioRes = await portfolioOverviewRoute(
+      new Request("http://localhost/api/v1/overview", {
+        headers: { authorization: `Bearer ${key.token}` },
+      }),
+    );
+    expect(portfolioRes.status).toBe(200);
+    const portfolioBody = (await portfolioRes.json()) as {
+      overview: {
+        properties: Array<{ id: string; totalValueCents: number }>;
+        totalsByCurrency: Record<string, { currentValueCents: number }>;
+      };
+    };
+    expect(
+      portfolioBody.overview.properties.find((property) => property.id === propertyA.id)
+        ?.totalValueCents,
+    ).toBe(10000);
+    expect(
+      portfolioBody.overview.properties.find((property) => property.id === propertyB.id)
+        ?.totalValueCents,
+    ).toBe(50000);
+    expect(portfolioBody.overview.totalsByCurrency.USD.currentValueCents).toBe(10000);
+    expect(portfolioBody.overview.totalsByCurrency.EUR.currentValueCents).toBe(50000);
+  });
+
+  it("includes totalValueCents on property summaries", async () => {
+    const summaries = await listPropertySummaries(editor.actor);
+    const summaryA = summaries.find((summary) => summary.property.id === propertyA.id);
+    const summaryB = summaries.find((summary) => summary.property.id === propertyB.id);
+    expect(summaryA?.totalValueCents).toBe(10000);
+    expect(summaryA?.itemCount).toBe(1);
+    expect(summaryB?.totalValueCents).toBe(50000);
+  });
+
+  it("enforces property access and token scope on the value endpoint", async () => {
+    const wrongPropertyKey = await createTokenKey(editor.actor, {
+      name: "Other property key",
+      scopes: ["read"],
+      propertyId: propertyB.id,
+    });
+    const forbidden = await propertyValueRoute(
+      new Request(`http://localhost/api/v1/properties/${propertyA.id}/value`, {
+        headers: { authorization: `Bearer ${wrongPropertyKey.token}` },
+      }),
+      { params: Promise.resolve({ propertyId: propertyA.id }) },
+    );
+    expect(forbidden.status).toBe(403);
+    const forbiddenBody = (await forbidden.json()) as { error: { code: string } };
+    expect(forbiddenBody.error.code).toBe("forbidden");
+
+    const anonymous = await propertyValueRoute(
+      new Request(`http://localhost/api/v1/properties/${propertyA.id}/value`),
+      { params: Promise.resolve({ propertyId: propertyA.id }) },
+    );
+    expect(anonymous.status).toBe(401);
+
+    await expect(getPropertyValue(outsider.actor, propertyA.id)).rejects.toThrow(ForbiddenError);
   });
 });
 

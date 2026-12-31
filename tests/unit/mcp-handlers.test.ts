@@ -131,9 +131,12 @@ const summaryFixture = {
   role: "owner" as const,
   memberCount: 2,
   itemCount: 3,
+  totalValueCents: 45000,
 };
 const overviewFixture = {
   inventoryCount: 3,
+  currency: "USD",
+  totalValueCents: 45000,
   totalsByCurrency: {},
   activeProjects: 1,
   overdueTasks: 0,
@@ -358,7 +361,13 @@ const CASES: ToolCase[] = [
     expectHappy: (result) => {
       expect(result).toEqual({
         properties: [
-          { ...propertyFixture, role: "owner", memberCount: 2, itemCount: 3 },
+          {
+            ...propertyFixture,
+            role: "owner",
+            memberCount: 2,
+            itemCount: 3,
+            totalValueCents: 45000,
+          },
         ],
       });
       expect(mocks.listScopedPropertySummaries).toHaveBeenCalledWith(adminActor);

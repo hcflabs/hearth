@@ -49,6 +49,9 @@ export interface OverviewAuditEvent {
 
 export interface Overview {
   inventoryCount: number;
+  currency: string;
+  /** Total current value of active inventory, in the property's currency. */
+  totalValueCents: number;
   totalsByCurrency: Record<string, CurrencyOverviewTotals>;
   activeProjects: number;
   overdueTasks: number;
@@ -70,7 +73,16 @@ export interface PropertyPortfolioSummary {
   inventoryCount: number;
   activeProjects: number;
   openAlertCount: number;
+  /** Total current value of active inventory, in this property's currency. */
+  totalValueCents: number;
   totalsByCurrency: Record<string, { currentValueCents: number; count: number }>;
+}
+
+export interface PropertyValueSummary {
+  propertyId: string;
+  currency: string;
+  totalValueCents: number;
+  itemCount: number;
 }
 
 export interface PortfolioTotals {
@@ -395,6 +407,8 @@ export async function getOverview(actor: Actor, propertyId: string): Promise<Ove
 
   return {
     inventoryCount: inventory.count,
+    currency: property.currency,
+    totalValueCents: inventory.currentValueCents,
     totalsByCurrency: {
       [property.currency]: {
         count: inventory.count,
@@ -411,6 +425,39 @@ export async function getOverview(actor: Actor, propertyId: string): Promise<Ove
     openLoans,
     alerts: alertsWithProperty,
     recentAudit,
+  };
+}
+
+/**
+ * Current total value of a property's active inventory, in the property's
+ * currency. Uses one indexed aggregate query (`items_property_idx`) so callers
+ * can fetch just the total without loading the overview alerts or item rows.
+ */
+export async function getPropertyValue(
+  actor: Actor,
+  propertyId: string,
+): Promise<PropertyValueSummary> {
+  if (!propertyId || !UUID_PATTERN.test(propertyId)) {
+    throw new NotFoundError("We couldn't find that property.");
+  }
+  await requirePropertyAccess(actor, propertyId, "viewer", "read");
+
+  const propertyRows = await db
+    .select({ id: properties.id, currency: properties.currency, archivedAt: properties.archivedAt })
+    .from(properties)
+    .where(eq(properties.id, propertyId))
+    .limit(1);
+  const property = propertyRows[0];
+  if (!property || property.archivedAt) {
+    throw new NotFoundError("We couldn't find that property.");
+  }
+
+  const inventory = await inventoryTotals(propertyId);
+  return {
+    propertyId,
+    currency: property.currency,
+    totalValueCents: inventory.currentValueCents,
+    itemCount: inventory.count,
   };
 }
 
@@ -464,6 +511,7 @@ export async function getPortfolioOverview(actor: Actor): Promise<PortfolioOverv
       inventoryCount: inventory.count,
       activeProjects,
       openAlertCount: alerts.length,
+      totalValueCents: inventory.currentValueCents,
       totalsByCurrency,
     });
 
