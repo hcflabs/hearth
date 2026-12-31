@@ -105,6 +105,7 @@ full environment reference, OAuth callback URLs, and backups/restore.
 | [API guide](https://hcflabs.github.io/hearth/docs/api/) | HTTP API conventions and endpoints (also served at `/docs/api` on a running instance) |
 | [Release automation](docs/release-automation.md) · [Helm chart](charts/hearth/README.md) | Chart versioning, release approval and publication, and Kubernetes installation |
 | [Development guide](docs/development.md) · [AGENTS.md](AGENTS.md) | Repository layout, tests and checks, static demo build, and project conventions |
+| [Share booklet schema](docs/share-booklet-schema.md) · [JSON Schema](docs/schemas/share-booklet.v1.schema.json) | Versioned moving share booklet contract, shareable vs private field rules, validation, fixtures, and import mapping |
 | [Design spec](docs/superpowers/specs/2026-12-30-hearth-design.md) · [Implementation plan](docs/superpowers/plans/2026-12-30-hearth-implementation.md) | Product goals, data model, interface direction, and delivery plan |
 | [Security policy](SECURITY.md) | Supported versions and how to report a vulnerability privately |
 

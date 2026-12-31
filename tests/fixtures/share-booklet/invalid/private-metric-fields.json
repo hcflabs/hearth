@@ -1,0 +1,140 @@
+{
+  "schemaVersion": 1,
+  "kind": "hearth.share-booklet",
+  "manifest": {
+    "bookletId": "5f0c9d2e-1b7a-4c3d-9e2f-8a1b2c3d4e5f",
+    "title": "Maple Street house handbook",
+    "createdAt": "2026-12-31T18:00:00.000Z",
+    "locale": "en-US",
+    "sourceProperty": {
+      "name": "Maple Street House",
+      "kind": "primary_residence",
+      "addressLine1": "41 Maple Street",
+      "addressLine2": null,
+      "city": "Springfield",
+      "region": "IL",
+      "postalCode": "62704",
+      "country": "US",
+      "timezone": "America/Chicago",
+      "currency": "USD"
+    },
+    "selection": {
+      "roomCount": 2,
+      "metricCount": 1,
+      "roomDesignFields": [
+        "notes",
+        "paintColor",
+        "paintColorHex",
+        "paintBrand",
+        "paintFinish",
+        "paintCode",
+        "changes"
+      ],
+      "includeOwnerNotes": true
+    },
+    "redaction": {
+      "policyVersion": "1",
+      "mode": "omit",
+      "excludedCategories": [
+        "account_identity",
+        "credentials_and_tokens",
+        "memberships_and_invitations",
+        "audit_and_security_logs",
+        "internal_identifiers",
+        "source_timestamps_and_ownership",
+        "attachment_storage",
+        "private_inventory_and_finance",
+        "projects_and_datasets",
+        "raw_property_notes"
+      ]
+    }
+  },
+  "rooms": [
+    {
+      "ref": "room-kitchen",
+      "name": "Kitchen",
+      "roomType": "kitchen",
+      "design": {
+        "notes": "South-facing window over the sink. Outlet left of the pantry is on the GFCI circuit.",
+        "paintColor": "Sage",
+        "paintColorHex": "#A7B39A",
+        "paintBrand": "Benjamin Moore",
+        "paintFinish": "Eggshell",
+        "paintCode": "OC-123",
+        "changes": [
+          {
+            "title": "Repaint upper cabinets",
+            "description": "Cream lacquer with soft-close hinges.",
+            "status": "planned"
+          },
+          {
+            "title": "Install under-cabinet lighting",
+            "description": null,
+            "status": "dreaming"
+          }
+        ]
+      }
+    },
+    {
+      "ref": "room-living",
+      "name": "Living room",
+      "roomType": "living_room",
+      "design": {
+        "notes": "Wood stove insert warms the room quickly; flue key hangs beside the fireplace.",
+        "paintColor": "Warm White",
+        "paintColorHex": "#F4EFE3",
+        "paintBrand": "Sherwin-Williams",
+        "paintFinish": "Matte",
+        "paintCode": "SW 7008",
+        "changes": []
+      }
+    }
+  ],
+  "metrics": [
+    {
+      "ref": "metric-electricity",
+      "name": "Electricity use",
+      "description": "Monthly meter reading in kilowatt-hours.",
+      "kind": "measurement",
+      "unit": "kWh",
+      "category": "Utilities",
+      "aggregation": "sum",
+      "targetValue": 900,
+      "readings": [
+        {
+          "recordedOn": "2026-10-01",
+          "value": 712.5,
+          "notes": null
+        },
+        {
+          "recordedOn": "2026-11-01",
+          "value": 845.0,
+          "notes": "A cold snap."
+        }
+      ],
+      "createdBy": "user_123",
+      "propertyId": "22222222-2222-4222-8222-222222222222"
+    }
+  ],
+  "ownerNotes": {
+    "intro": "Thank you for taking care of this house — here is what we wish we had known on day one.",
+    "entries": [
+      {
+        "title": "Trash and recycling",
+        "body": "Collection is Tuesday morning; bins go out Monday night."
+      },
+      {
+        "title": "Drainage",
+        "body": "The basement dehumidifier drains into the laundry sink."
+      }
+    ]
+  },
+  "exportMetadata": {
+    "format": "json",
+    "exportedAt": "2026-12-31T18:05:00.000Z",
+    "generator": {
+      "name": "hearth",
+      "version": "0.1.0"
+    }
+  }
+}

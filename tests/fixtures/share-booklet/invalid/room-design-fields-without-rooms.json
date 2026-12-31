@@ -1,0 +1,72 @@
+{
+  "schemaVersion": 1,
+  "kind": "hearth.share-booklet",
+  "manifest": {
+    "bookletId": "9b4d6f8a-1c3e-4f5a-8b7c-6d5e4f3a2b10",
+    "title": "Maple Street utilities and notes",
+    "createdAt": "2026-12-31T18:00:00.000Z",
+    "locale": "en-US",
+    "sourceProperty": {
+      "name": "Maple Street House",
+      "kind": "primary_residence",
+      "addressLine1": "41 Maple Street",
+      "addressLine2": null,
+      "city": "Springfield",
+      "region": "IL",
+      "postalCode": "62704",
+      "country": "US",
+      "timezone": "America/Chicago",
+      "currency": "USD"
+    },
+    "selection": {
+      "roomCount": 0,
+      "metricCount": 1,
+      "roomDesignFields": [
+        "notes"
+      ],
+      "includeOwnerNotes": true
+    },
+    "redaction": {
+      "policyVersion": "1",
+      "mode": "omit",
+      "excludedCategories": [
+        "account_identity",
+        "credentials_and_tokens",
+        "memberships_and_invitations",
+        "audit_and_security_logs",
+        "internal_identifiers",
+        "source_timestamps_and_ownership",
+        "attachment_storage",
+        "private_inventory_and_finance",
+        "projects_and_datasets",
+        "raw_property_notes"
+      ]
+    }
+  },
+  "rooms": [],
+  "metrics": [
+    {
+      "ref": "metric-water",
+      "name": "Water use",
+      "description": "Quarterly meter reading in cubic metres.",
+      "kind": "measurement",
+      "unit": "m³",
+      "category": null,
+      "aggregation": "last",
+      "targetValue": null,
+      "readings": []
+    }
+  ],
+  "ownerNotes": {
+    "intro": "The utility shutoff is on the north wall of the basement.",
+    "entries": []
+  },
+  "exportMetadata": {
+    "format": "json",
+    "exportedAt": "2026-12-31T18:05:00.000Z",
+    "generator": {
+      "name": "hearth",
+      "version": "0.1.0"
+    }
+  }
+}

@@ -1,0 +1,415 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://hearth.local/schemas/share-booklet.v1.schema.json",
+  "title": "Hearth moving share booklet (schemaVersion 1)",
+  "description": "Structural contract for a redacted moving share booklet. Cross-field selection rules are enforced by the zod schema at src/server/validation/share-booklet.ts (see docs/share-booklet-schema.md).",
+  "$ref": "#/definitions/booklet",
+  "definitions": {
+    "booklet": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "kind",
+        "manifest",
+        "rooms",
+        "metrics",
+        "exportMetadata"
+      ],
+      "properties": {
+        "schemaVersion": { "const": 1 },
+        "kind": { "const": "hearth.share-booklet" },
+        "manifest": { "$ref": "#/definitions/manifest" },
+        "rooms": {
+          "type": "array",
+          "maxItems": 100,
+          "items": { "$ref": "#/definitions/room" }
+        },
+        "metrics": {
+          "type": "array",
+          "maxItems": 100,
+          "items": { "$ref": "#/definitions/metric" }
+        },
+        "ownerNotes": { "$ref": "#/definitions/ownerNotes" },
+        "exportMetadata": { "$ref": "#/definitions/exportMetadata" }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "manifest": {
+                "properties": {
+                  "selection": {
+                    "properties": {
+                      "includeOwnerNotes": { "const": true }
+                    },
+                    "required": ["includeOwnerNotes"]
+                  }
+                },
+                "required": ["selection"]
+              }
+            },
+            "required": ["manifest"]
+          },
+          "then": { "required": ["ownerNotes"] },
+          "else": { "not": { "required": ["ownerNotes"] } }
+        }
+      ],
+      "anyOf": [
+        { "properties": { "rooms": { "minItems": 1 } } },
+        { "properties": { "metrics": { "minItems": 1 } } },
+        { "required": ["ownerNotes"] }
+      ]
+    },
+    "manifest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "bookletId",
+        "title",
+        "createdAt",
+        "locale",
+        "sourceProperty",
+        "selection",
+        "redaction"
+      ],
+      "properties": {
+        "bookletId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "locale": {
+          "type": "string",
+          "pattern": "^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$"
+        },
+        "sourceProperty": { "$ref": "#/definitions/sourceProperty" },
+        "selection": { "$ref": "#/definitions/selection" },
+        "redaction": { "$ref": "#/definitions/redaction" }
+      }
+    },
+    "sourceProperty": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "kind",
+        "addressLine1",
+        "addressLine2",
+        "city",
+        "region",
+        "postalCode",
+        "country",
+        "timezone",
+        "currency"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "kind": {
+          "enum": [
+            "primary_residence",
+            "rental",
+            "secondary",
+            "land",
+            "storage",
+            "vehicle",
+            "other"
+          ]
+        },
+        "addressLine1": { "$ref": "#/definitions/nullableText200" },
+        "addressLine2": { "$ref": "#/definitions/nullableText200" },
+        "city": { "$ref": "#/definitions/nullableText120" },
+        "region": { "$ref": "#/definitions/nullableText120" },
+        "postalCode": { "$ref": "#/definitions/nullableText32" },
+        "country": { "$ref": "#/definitions/nullableText80" },
+        "timezone": { "$ref": "#/definitions/nullableText100" },
+        "currency": {
+          "type": "string",
+          "pattern": "^[A-Z]{3}$"
+        }
+      }
+    },
+    "selection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "roomCount",
+        "metricCount",
+        "roomDesignFields",
+        "includeOwnerNotes"
+      ],
+      "properties": {
+        "roomCount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "metricCount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "roomDesignFields": {
+          "type": "array",
+          "maxItems": 7,
+          "uniqueItems": true,
+          "items": { "$ref": "#/definitions/designField" }
+        },
+        "includeOwnerNotes": { "type": "boolean" }
+      }
+    },
+    "redaction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["policyVersion", "mode", "excludedCategories"],
+      "properties": {
+        "policyVersion": { "const": "1" },
+        "mode": { "const": "omit" },
+        "excludedCategories": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 10,
+          "uniqueItems": true,
+          "items": { "$ref": "#/definitions/excludedCategory" }
+        }
+      }
+    },
+    "designField": {
+      "enum": [
+        "notes",
+        "paintColor",
+        "paintColorHex",
+        "paintBrand",
+        "paintFinish",
+        "paintCode",
+        "changes"
+      ]
+    },
+    "excludedCategory": {
+      "enum": [
+        "account_identity",
+        "credentials_and_tokens",
+        "memberships_and_invitations",
+        "audit_and_security_logs",
+        "internal_identifiers",
+        "source_timestamps_and_ownership",
+        "attachment_storage",
+        "private_inventory_and_finance",
+        "projects_and_datasets",
+        "raw_property_notes"
+      ]
+    },
+    "room": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ref", "name", "roomType"],
+      "properties": {
+        "ref": { "$ref": "#/definitions/ref" },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "roomType": { "$ref": "#/definitions/roomType" },
+        "design": { "$ref": "#/definitions/roomDesign" }
+      }
+    },
+    "roomType": {
+      "enum": [
+        "living_room",
+        "bedroom",
+        "kitchen",
+        "dining_room",
+        "bathroom",
+        "office",
+        "hallway",
+        "laundry",
+        "garage",
+        "basement",
+        "attic",
+        "outdoor",
+        "other"
+      ]
+    },
+    "roomDesign": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "notes": { "type": ["string", "null"], "maxLength": 5000 },
+        "paintColor": { "type": ["string", "null"], "maxLength": 120 },
+        "paintColorHex": {
+          "type": ["string", "null"],
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "paintBrand": { "type": ["string", "null"], "maxLength": 120 },
+        "paintFinish": { "type": ["string", "null"], "maxLength": 120 },
+        "paintCode": { "type": ["string", "null"], "maxLength": 64 },
+        "changes": {
+          "type": "array",
+          "maxItems": 50,
+          "items": { "$ref": "#/definitions/roomChange" }
+        }
+      }
+    },
+    "roomChange": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title", "description", "status"],
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "description": { "type": ["string", "null"], "maxLength": 5000 },
+        "status": { "enum": ["dreaming", "planned", "in_progress", "done"] }
+      }
+    },
+    "metric": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ref",
+        "name",
+        "description",
+        "kind",
+        "unit",
+        "category",
+        "aggregation",
+        "targetValue",
+        "readings"
+      ],
+      "properties": {
+        "ref": { "$ref": "#/definitions/ref" },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "description": { "type": ["string", "null"], "maxLength": 5000 },
+        "kind": { "enum": ["measurement", "currency", "count", "ratio"] },
+        "unit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50
+        },
+        "category": { "type": ["string", "null"], "maxLength": 120 },
+        "aggregation": { "enum": ["sum", "avg", "last", "max", "min"] },
+        "targetValue": {
+          "type": ["number", "null"],
+          "minimum": -1000000000000,
+          "maximum": 1000000000000
+        },
+        "readings": {
+          "type": "array",
+          "maxItems": 2000,
+          "items": { "$ref": "#/definitions/metricReading" }
+        }
+      }
+    },
+    "metricReading": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["recordedOn", "value", "notes"],
+      "properties": {
+        "recordedOn": {
+          "type": "string",
+          "format": "date"
+        },
+        "value": {
+          "type": "number",
+          "minimum": -1000000000000,
+          "maximum": 1000000000000
+        },
+        "notes": { "type": ["string", "null"], "maxLength": 2000 }
+      }
+    },
+    "ownerNotes": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "intro": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 5000
+        },
+        "entries": {
+          "type": "array",
+          "maxItems": 100,
+          "items": { "$ref": "#/definitions/ownerNoteEntry" }
+        }
+      },
+      "anyOf": [
+        { "required": ["intro"] },
+        {
+          "properties": { "entries": { "minItems": 1 } },
+          "required": ["entries"]
+        }
+      ]
+    },
+    "ownerNoteEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title", "body"],
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "body": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 5000
+        }
+      }
+    },
+    "exportMetadata": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["format", "exportedAt", "generator"],
+      "properties": {
+        "format": { "const": "json" },
+        "exportedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "generator": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "version"],
+          "properties": {
+            "name": { "const": "hearth" },
+            "version": {
+              "type": "string",
+              "pattern": "^\\d+\\.\\d+\\.\\d+(?:[-+][0-9A-Za-z.-]+)?$"
+            }
+          }
+        }
+      }
+    },
+    "ref": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+    },
+    "nullableText200": { "type": ["string", "null"], "maxLength": 200 },
+    "nullableText120": { "type": ["string", "null"], "maxLength": 120 },
+    "nullableText100": { "type": ["string", "null"], "maxLength": 100 },
+    "nullableText80": { "type": ["string", "null"], "maxLength": 80 },
+    "nullableText32": { "type": ["string", "null"], "maxLength": 32 }
+  }
+}
