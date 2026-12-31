@@ -20,9 +20,10 @@ name: Chart Release
 #   read-only validation and version preview on the chosen branch/tag.
 #
 # Token model (least privilege): read-only by default; the release job writes
-# contents (bump commit, tag, GitHub Release); the publish job needs
-# `contents: write` to attach the packaged chart to the GitHub Release and
-# `packages: write` for the GHCR OCI push, and is bound to the same approved
+# contents (bump commit, tag, GitHub Release including the packaged chart asset
+# created atomically with the release, since GitHub releases are immutable); the
+# publish job needs `packages: write` for the GHCR OCI push and `contents: read`
+# to verify/download the release assets, and is bound to the same approved
 # `production` environment and release tag.
 #
 # See docs/release-automation.md for the full policy.
@@ -134,6 +135,12 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
+      - name: Install Helm (approved dispatch only)
+        if: github.event_name == 'workflow_dispatch' && inputs.dry_run != 'true'
+        uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v3.22.2
+
       - name: Compute next chart version
         id: version
         run: node scripts/chart-release.mjs --write --notes-file release-notes.md
@@ -173,7 +180,11 @@ jobs:
           if gh release view "${TAG}" >/dev/null 2>&1; then
             echo "Release ${TAG} already exists."
           else
-            gh release create "${TAG}" \
+            mkdir -p dist/chart
+            helm package charts/hearth --destination dist/chart
+            tgz="dist/chart/hearth-${VERSION}.tgz"
+            (cd dist/chart && sha256sum "hearth-${VERSION}.tgz" > "hearth-${VERSION}.tgz.sha256")
+            gh release create "${TAG}" "$tgz" "${tgz}.sha256" \
               --title "hearth v${VERSION} (production)" \
               --notes-file release-notes.md \
               --verify-tag \
@@ -202,7 +213,11 @@ jobs:
             exit 0
           fi
           version="${tag#chart-hearth-v}"
-          gh release create "${tag}" \
+          mkdir -p dist/chart
+          helm package charts/hearth --destination dist/chart
+          tgz="dist/chart/hearth-${version}.tgz"
+          (cd dist/chart && sha256sum "hearth-${version}.tgz" > "hearth-${version}.tgz.sha256")
+          gh release create "${tag}" "$tgz" "${tgz}.sha256" \
             --title "hearth v${version} (production)" \
             --generate-notes \
             --verify-tag \
@@ -240,7 +255,7 @@ jobs:
       name: production
       url: https://github.com/hcflabs/hearth/pkgs/container/charts%2Fhearth
     permissions:
-      contents: write
+      contents: read
       packages: write
     steps:
       - name: Checkout main with tags
@@ -282,6 +297,12 @@ jobs:
             echo "::error::GitHub Release for ${tag} does not exist; run the approved release first."
             exit 1
           fi
+          assets="$(gh release view "${tag}" --json assets --jq '.assets | length')"
+          if [ "${assets}" -eq 0 ]; then
+            echo "::error::GitHub Release ${tag} has no assets; immutable releases require assets to be attached at creation time."
+            exit 1
+          fi
+          echo "Release ${tag} exists with ${assets} asset(s)."
           echo "enabled=true" >> "$GITHUB_OUTPUT"
 
       - name: Skip notice when no release tag is present
@@ -309,20 +330,6 @@ jobs:
             --registry oci://ghcr.io/hcflabs/charts \
             --tag "$TAG" \
             --dist dist/chart
-
-      - name: Attach packaged chart and checksum to GitHub Release
-        if: steps.release_info.outputs.enabled == 'true'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ steps.release_info.outputs.tag }}
-          TGZ: ${{ steps.publish.outputs.tgz }}
-        run: |
-          set -euo pipefail
-          test -f "$TGZ"
-          cd "$(dirname "$TGZ")"
-          base="$(basename "$TGZ")"
-          sha256sum "$base" > "${base}.sha256"
-          gh release upload "$TAG" "$base" "${base}.sha256" --clobber
 
       - name: Smoke test published OCI artifact and release asset
         if: steps.release_info.outputs.enabled == 'true'
