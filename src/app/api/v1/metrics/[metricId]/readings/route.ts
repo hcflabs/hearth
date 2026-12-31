@@ -1,5 +1,6 @@
 import { getActor } from "@/server/auth/actor";
-import { jsonError, jsonOk, requireActor } from "@/server/http/response";
+import { jsonOk, requireActor } from "@/server/http/response";
+import { apiHandler } from "@/server/http/api";
 import { ValidationError } from "@/server/http/errors";
 import {
   addReading,
@@ -21,47 +22,39 @@ function queryObject(url: URL): Record<string, string> {
   return raw;
 }
 
-export async function GET(request: Request, context: RouteContext) {
-  try {
-    const actor = await getActor(request);
-    requireActor(actor);
-    const { metricId } = await context.params;
-    const url = new URL(request.url);
-    const query = parseBody(metricReadingsQuerySchema, queryObject(url));
+export const GET = apiHandler(async (request: Request, context: RouteContext) => {
+  const actor = await getActor(request);
+  requireActor(actor);
+  const { metricId } = await context.params;
+  const url = new URL(request.url);
+  const query = parseBody(metricReadingsQuerySchema, queryObject(url));
 
-    if (query.bucket) {
-      if (!query.from || !query.to) {
-        throw new ValidationError("Choose a start and end date for the series.", {
-          from: ["Pick a start and end date for the series."],
-        });
-      }
-      const series = await getMetricSeries(actor, metricId, {
-        from: query.from,
-        to: query.to,
-        bucket: query.bucket,
+  if (query.bucket) {
+    if (!query.from || !query.to) {
+      throw new ValidationError("Choose a start and end date for the series.", {
+        from: ["Pick a start and end date for the series."],
       });
-      return jsonOk({ series });
     }
-
-    const readings = await listReadings(actor, metricId, {
+    const series = await getMetricSeries(actor, metricId, {
       from: query.from,
       to: query.to,
+      bucket: query.bucket,
     });
-    return jsonOk({ readings });
-  } catch (error) {
-    return jsonError(error);
+    return jsonOk({ series });
   }
-}
 
-export async function POST(request: Request, context: RouteContext) {
-  try {
-    const actor = await getActor(request);
-    requireActor(actor);
-    const { metricId } = await context.params;
-    const input = parseBody(createReadingSchema, await readJson(request));
-    const reading = await addReading(actor, metricId, input);
-    return jsonOk({ reading }, 201);
-  } catch (error) {
-    return jsonError(error);
-  }
-}
+  const readings = await listReadings(actor, metricId, {
+    from: query.from,
+    to: query.to,
+  });
+  return jsonOk({ readings });
+});
+
+export const POST = apiHandler(async (request: Request, context: RouteContext) => {
+  const actor = await getActor(request);
+  requireActor(actor);
+  const { metricId } = await context.params;
+  const input = parseBody(createReadingSchema, await readJson(request));
+  const reading = await addReading(actor, metricId, input);
+  return jsonOk({ reading }, 201);
+});
