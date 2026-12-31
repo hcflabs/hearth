@@ -314,6 +314,69 @@ describe("GET /api/v1/global", () => {
     expect(filteredBody.metrics).toEqual([]);
   });
 
+  it("hides another user's property when it is passed as property_id", async () => {
+    const outsiderKey = await createTokenKey(outsider.actor, {
+      name: "Global outsider read",
+      scopes: ["read"],
+    });
+    const res = await globalRoute(
+      new Request(`http://localhost/api/v1/global?property_id=${propertyA.id}`, {
+        headers: { authorization: `Bearer ${outsiderKey.token}` },
+      }),
+    );
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      properties: unknown[];
+      projects: unknown[];
+      metrics: unknown[];
+      meta: { propertyId: string; projectTotal: number; metricTotal: number };
+    };
+    expect(body.properties).toEqual([]);
+    expect(body.projects).toEqual([]);
+    expect(body.metrics).toEqual([]);
+    expect(body.meta).toMatchObject({
+      propertyId: propertyA.id,
+      projectTotal: 0,
+      metricTotal: 0,
+    });
+  });
+
+  it("restores the full accessible set after a filtered request", async () => {
+    const key = await createTokenKey(owner.actor, {
+      name: "Global filter restore read",
+      scopes: ["read"],
+    });
+    const filteredRes = await globalRoute(
+      new Request(`http://localhost/api/v1/global?property_id=${propertyA.id}`, {
+        headers: { authorization: `Bearer ${key.token}` },
+      }),
+    );
+    expect(filteredRes.status).toBe(200);
+    const filteredBody = (await filteredRes.json()) as { properties: Array<{ id: string }> };
+    expect(filteredBody.properties.map((property) => property.id)).toEqual([propertyA.id]);
+
+    const allRes = await globalRoute(
+      new Request("http://localhost/api/v1/global", {
+        headers: { authorization: `Bearer ${key.token}` },
+      }),
+    );
+    expect(allRes.status).toBe(200);
+    const allBody = (await allRes.json()) as {
+      properties: Array<{ id: string }>;
+      projects: Array<{ id: string }>;
+      metrics: Array<{ id: string }>;
+    };
+    expect(allBody.properties.map((property) => property.id).sort()).toEqual(
+      [propertyA.id, propertyB.id].sort(),
+    );
+    expect(allBody.projects.map((project) => project.id).sort()).toEqual(
+      [projectA1Id, projectA2Id, projectB1Id].sort(),
+    );
+    expect(allBody.metrics.map((metric) => metric.id).sort()).toEqual(
+      [metricA1Id, metricB1Id].sort(),
+    );
+  });
+
   it("returns 400 for invalid query parameters", async () => {
     const key = await createTokenKey(owner.actor, { name: "Global query read", scopes: ["read"] });
     const res = await globalRoute(
