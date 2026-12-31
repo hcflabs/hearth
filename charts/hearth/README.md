@@ -51,11 +51,13 @@ helm upgrade --install hearth oci://ghcr.io/hcflabs/charts/hearth \
   --create-namespace
 ```
 
-Download the GitHub Release artifact instead of pulling from OCI:
+Download the GitHub Release artifact instead of pulling from OCI (`gh`
+supplies authentication for this private repository):
 
 ```bash
-curl -fsSL -O https://github.com/hcflabs/hearth/releases/download/chart-hearth-v0.3.2/hearth-0.3.2.tgz
-curl -fsSL -O https://github.com/hcflabs/hearth/releases/download/chart-hearth-v0.3.2/hearth-0.3.2.tgz.sha256
+gh release download chart-hearth-v0.3.2 --repo hcflabs/hearth \
+  --pattern 'hearth-0.3.2.tgz' \
+  --pattern 'hearth-0.3.2.tgz.sha256'
 sha256sum -c hearth-0.3.2.tgz.sha256
 helm upgrade --install hearth ./hearth-0.3.2.tgz \
   --namespace hearth --create-namespace -f charts/hearth/values-prod.yaml
