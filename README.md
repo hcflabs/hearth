@@ -2,7 +2,7 @@
 
 # Hearth
 
-**A warm, self-hosted household operations hub — inventory, projects, metrics, and datasets in one calm place.**
+**A self-hosted household operations hub — inventory, projects, metrics, and datasets in one place.**
 
 [![CI](https://github.com/hcflabs/hearth/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/hcflabs/hearth/actions/workflows/ci.yml)
 [![Deploy demo](https://github.com/hcflabs/hearth/actions/workflows/deploy-pages.yml/badge.svg?branch=main)](https://github.com/hcflabs/hearth/actions/workflows/deploy-pages.yml)
