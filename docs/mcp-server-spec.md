@@ -178,8 +178,10 @@ Input schema:
 ```
 
 Return: `{ "properties": [ { ...Property, "role": "owner|editor|viewer|admin",
-"memberCount": 0, "itemCount": 0 } ] }`. A property-scoped token is filtered
-before returning; no other property's name/address may leak.
+"memberCount": 0, "itemCount": 0, "totalValueCents": 0 } ] }`. `totalValueCents`
+is the current value of active inventory in the property's currency. A
+property-scoped token is filtered before returning; no other property's
+name/address may leak.
 
 Maps to: `listPropertySummaries(actor)` + new `listScopedPropertySummaries(actor)`
 (token-binding filter; section 7).
@@ -204,11 +206,15 @@ Input schema:
 ```
 
 Return:
-- With `property_id`: `Overview` — `{ inventoryCount, totalsByCurrency,
-  activeProjects, overdueTasks, maintenanceDue, warrantiesExpiring,
-  expiringItems, lowStock, openLoans, alerts, recentAudit }`.
+- With `property_id`: `Overview` — `{ inventoryCount, currency,
+  totalValueCents, totalsByCurrency, activeProjects, overdueTasks,
+  maintenanceDue, warrantiesExpiring, expiringItems, lowStock, openLoans,
+  alerts, recentAudit }`. `totalValueCents` is the current value of active
+  inventory in the property's currency and matches `totalsByCurrency[currency].currentValueCents`.
 - Without `property_id`: `PortfolioOverview` — `{ properties: [
-  PropertyPortfolioSummary ], alerts, totalsByCurrency }`.
+  PropertyPortfolioSummary ], alerts, totalsByCurrency }`. Each property
+  summary carries `totalValueCents` in its own currency; cross-property totals
+  stay grouped by currency.
 
 Maps to: `getOverview(actor, property_id)` or `getPortfolioOverview(actor)`
 (`src/server/services/overview.ts`).

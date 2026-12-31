@@ -145,11 +145,12 @@ export const TOOL_HANDLERS: Readonly<Record<string, ToolHandler>> = {
   list_properties: async (actor) => {
     const summaries = await listScopedPropertySummaries(actor);
     return {
-      properties: summaries.map(({ property, role, memberCount, itemCount }) => ({
+      properties: summaries.map(({ property, role, memberCount, itemCount, totalValueCents }) => ({
         ...property,
         role,
         memberCount,
         itemCount,
+        totalValueCents,
       })),
     };
   },

@@ -18,8 +18,8 @@ supported by the official SDK are negotiated during `initialize`) and exposes
 
 | Tool | Purpose |
 | --- | --- |
-| `list_properties` | List properties the token can access, with role and counts. Use the returned `id` as `property_id`. |
-| `get_overview` | Household or portfolio overview: inventory totals, alerts, overdue tasks, recent audit activity. |
+| `list_properties` | List properties the token can access, with role, counts, and total inventory value. Use the returned `id` as `property_id`. |
+| `get_overview` | Household or portfolio overview: inventory totals (per-property `totalValueCents` and totals by currency), alerts, overdue tasks, recent audit activity. |
 | `search_items` | Search/filter inventory items by text, location, category, status, condition, tag, warranty window, value, and more. |
 | `get_item` | One item with its links, loans, maintenance plans, and 20 most recent maintenance logs. |
 | `list_maintenance` | Maintenance plans for a property, filtered by due state or item. |

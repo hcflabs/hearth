@@ -189,6 +189,8 @@ export interface PropertySummary {
   role: PropertyRole | "admin";
   memberCount: number;
   itemCount: number;
+  /** Total current value of active inventory, in the property's currency. */
+  totalValueCents: number;
 }
 
 /**
@@ -207,14 +209,24 @@ export async function listPropertySummaries(actor: Actor): Promise<PropertySumma
     .where(inArray(propertyMembers.propertyId, ids))
     .groupBy(propertyMembers.propertyId);
 
-  const itemCounts = await db
-    .select({ propertyId: items.propertyId, n: sql<number>`count(*)::int` })
+  const itemTotals = await db
+    .select({
+      propertyId: items.propertyId,
+      n: sql<number>`count(*)::int`,
+      totalValueCents: sql<string>`coalesce(sum(${items.currentValueCents}), 0)::bigint`,
+    })
     .from(items)
     .where(and(inArray(items.propertyId, ids), isNull(items.archivedAt)))
     .groupBy(items.propertyId);
 
   const memberMap = new Map(memberCounts.map((row) => [row.propertyId, row.n]));
-  const itemMap = new Map(itemCounts.map((row) => [row.propertyId, row.n]));
+  const itemCountMap = new Map(itemTotals.map((row) => [row.propertyId, row.n]));
+  const itemValueMap = new Map(
+    itemTotals.map((row) => {
+      const numeric = Number(row.totalValueCents);
+      return [row.propertyId, Number.isFinite(numeric) ? numeric : 0];
+    }),
+  );
 
   const summaries: PropertySummary[] = [];
   for (const property of accessible) {
@@ -224,7 +236,8 @@ export async function listPropertySummaries(actor: Actor): Promise<PropertySumma
       property,
       role,
       memberCount: memberMap.get(property.id) ?? 0,
-      itemCount: itemMap.get(property.id) ?? 0,
+      itemCount: itemCountMap.get(property.id) ?? 0,
+      totalValueCents: itemValueMap.get(property.id) ?? 0,
     });
   }
   return summaries;
