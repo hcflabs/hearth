@@ -11,20 +11,14 @@ name: Chart CI
 # complete well under 5 minutes.
 
 on:
-  # `chart-ci` is a required status check on main, so pull_request runs on
-  # every PR (no path filter) to avoid leaving the check pending on docs-only
-  # PRs. Pushes to main skip docs-only commits via the path allowlist.
+  # No workflow-level `paths` filter: `chart-ci` is a required status check on
+  # main, so the workflow must always run and the `chart-ci` job must always
+  # report a terminal state (success or skipped). The `changes` job classifies
+  # the diff and skips the chart validation jobs for docs-only/unrelated changes.
   pull_request:
     branches: [main]
   push:
     branches: [main]
-    paths:
-      - 'charts/**'
-      - 'scripts/chart-test.mjs'
-      - 'scripts/chart-smoke.mjs'
-      - 'scripts/install-chart-ci-tools.sh'
-      - 'Makefile'
-      - '.github/workflows/chart-ci.yaml'
   workflow_dispatch:
 
 permissions:
@@ -46,8 +40,31 @@ env:
   HELM_UNITTEST_VERSION: v1.3.0
 
 jobs:
+  changes:
+    name: detect changed files
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      chart: ${{ steps.diff.outputs.chart }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Classify changed files
+        id: diff
+        env:
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          GITHUB_BASE_REF: ${{ github.base_ref }}
+          GITHUB_EVENT_BEFORE: ${{ github.event.before }}
+        run: node scripts/ci-changes.mjs
+
   chart-ci:
     name: chart-ci
+    needs: changes
+    if: needs.changes.outputs.chart == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read

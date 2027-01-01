@@ -1,36 +1,37 @@
 name: CI
 
 on:
-  # Path allowlist on push: documentation-only commits do not need a full
-  # lint/typecheck/test/build run. The pull_request trigger intentionally has
-  # no path filter because `quality` is a required status check on main and a
-  # path-filtered workflow that is skipped leaves the check pending.
+  # No workflow-level `paths` filter: `quality` is a required status check on
+  # main, so the workflow must always run and the `quality` job must always
+  # report a terminal state (success or skipped). The `changes` job classifies
+  # the diff and skips `quality` for docs-only/unrelated changes.
   push:
-    paths:
-      - 'src/**'
-      - 'public/**'
-      - 'drizzle/**'
-      - 'tests/**'
-      - 'scripts/**'
-      - 'docker/**'
-      - 'package.json'
-      - 'package-lock.json'
-      - 'next.config.ts'
-      - 'tsconfig.json'
-      - 'postcss.config.mjs'
-      - 'eslint.config.mjs'
-      - 'vitest.config.mts'
-      - 'components.json'
-      - 'drizzle.config.ts'
-      - '.env.example'
-      - 'Dockerfile'
-      - '.dockerignore'
-      - 'docker-compose.yml'
-      - '.github/workflows/**'
+    branches: [main]
   pull_request:
+    branches: [main]
+  workflow_dispatch:
 
 jobs:
+  changes:
+    name: detect changed files
+    runs-on: ubuntu-latest
+    outputs:
+      ci: ${{ steps.diff.outputs.ci }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Classify changed files
+        id: diff
+        env:
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          GITHUB_BASE_REF: ${{ github.base_ref }}
+          GITHUB_EVENT_BEFORE: ${{ github.event.before }}
+        run: node scripts/ci-changes.mjs
+
   quality:
+    needs: changes
+    if: needs.changes.outputs.ci == 'true'
     runs-on: ubuntu-latest
     env:
       DATABASE_URL: postgresql://hearth:hearth@localhost:5432/hearth_test

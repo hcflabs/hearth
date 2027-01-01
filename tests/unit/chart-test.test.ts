@@ -30,6 +30,11 @@ case "$1" in
     exit "\${LINT_EXIT:-0}"
     ;;
   unittest)
+    if [[ "\${UNITTEST_SNAPSHOT:-0}" == "1" ]]; then
+      echo "FAIL golden render snapshots"
+      echo "Expected to match snapshot 1:"
+      exit 1
+    fi
     exit "\${UNITTEST_EXIT:-0}"
     ;;
   template)
@@ -131,7 +136,25 @@ describe("chart-test runner", () => {
     ).toThrow(/helm lint --strict \(default\) failed \(exit 1\)/);
   });
 
-  it("fails when helm unittest reports a snapshot mismatch", () => {
+  it("fails fast on a stale golden snapshot with an actionable update-golden hint", () => {
+    const dir = makeTempDir("chart-test-");
+    const log = join(dir, "calls.log");
+    const helmBin = fakeHelm(dir, log);
+    const kubeconformBin = fakeKubeconform(dir);
+    expect(() =>
+      runChartTests({
+        helmBin,
+        kubeconformBin,
+        chartDir: join(dir, "chart"),
+        env: { ...process.env, UNITTEST_SNAPSHOT: "1" },
+      }),
+    ).toThrow(/helm unittest --strict failed[\s\S]*--update-golden[\s\S]*charts\/hearth\/tests\/__snapshot__/);
+    const calls = readFileSync(log, "utf8").trim().split("\n");
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatch(/^unittest --strict /);
+  });
+
+  it("fails when helm unittest exits non-zero without a snapshot diff", () => {
     const dir = makeTempDir("chart-test-");
     const helmBin = fakeHelm(dir, join(dir, "calls.log"));
     const kubeconformBin = fakeKubeconform(dir);

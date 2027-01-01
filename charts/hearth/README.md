@@ -286,12 +286,21 @@ production), `helm unittest`, `helm template | kubeconform -strict` at the
 target Kubernetes version, negative guard checks, and `ct lint` (plus
 `ct install` when a kind cluster is available).
 
+The validation runner checks `helm unittest --strict` first, so stale golden
+snapshots fail fast with an explicit instruction to run
+`node scripts/chart-test.mjs --update-golden` (also available as
+`npm run chart:update-golden` or `make chart-test-update`). Any pull request
+that changes `charts/**` values or templates must regenerate the snapshots and
+commit the updated `charts/hearth/tests/__snapshot__/*.snap` files.
+
 From the repository root:
 
 ```bash
-make chart-test          # lint, helm unittest, kubeconform, negative guard checks
-make chart-test-update   # regenerate charts/hearth/tests/__snapshot__/*.snap
-make chart-test-ct       # ct lint + ct install on kind when Docker/kind are available
+make chart-test               # unittest snapshots (fail fast), lint, kubeconform, guard checks
+make chart-test-update        # regenerate charts/hearth/tests/__snapshot__/*.snap
+npm run chart:test            # same as make chart-test
+npm run chart:update-golden   # same as make chart-test-update
+make chart-test-ct            # ct lint + ct install on kind when Docker/kind are available
 ```
 
 Manual commands:
