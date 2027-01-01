@@ -2,6 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it } from "vitest";
 import { PetOverview, PET_DETAIL_TABS } from "@/components/pets/pet-detail";
+import { PetsDenseList } from "@/components/pets/pets-list";
 import { _resetDemoPetsForTests, handlePetsApi } from "@/demo/pets";
 import type {
   HandlingInstructionsResponse,
@@ -96,6 +97,40 @@ describe("PetOverview", () => {
     expect(html).toContain("Health records");
     expect(html).not.toContain("storageKey");
     expect(html).not.toContain("thumbnailStorageKey");
+  });
+});
+
+describe("PetsDenseList", () => {
+  it("renders every summary field and links to the pet detail page", () => {
+    const now = "2026-12-31T12:00:00.000Z";
+    const html = renderToStaticMarkup(
+      createElement(PetsDenseList, {
+        pets: [
+          {
+            id: FIRST_PET,
+            name: "Biscuit",
+            species: "dog",
+            breed: "Labrador Retriever",
+            sex: "male",
+            birthDate: "2020-06-01",
+            birthDateIsEstimated: true,
+            age: { years: 6, months: 6, days: 30 },
+            primaryPhoto: null,
+            createdAt: now,
+            updatedAt: now,
+            archivedAt: now,
+          },
+        ],
+      }),
+    );
+    expect(html).toContain(`href="/pets/${FIRST_PET}"`);
+    expect(html).toContain("Biscuit");
+    expect(html).toContain("Dog · Labrador Retriever");
+    expect(html).toContain("~6 yrs 6 mos · Male");
+    expect(html).toContain("Born Jun 1, 2020 (estimated)");
+    expect(html).toContain("Archived");
+    expect(html).toContain("divide-y");
+    expect(html).not.toContain("grid-cols-3");
   });
 });
 

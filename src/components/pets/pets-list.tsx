@@ -29,53 +29,70 @@ import { SectionEmpty, SectionError } from "./ui";
 
 const ALL_SPECIES = "__all__";
 
-export function PetsListGrid({ pets }: { pets: PetSummary[] }) {
+export function PetsDenseList({ pets }: { pets: PetSummary[] }) {
   return (
-    <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+    <ul
+      aria-label="Pets"
+      className="divide-y divide-foreground/10 overflow-hidden rounded-[0.75rem] bg-card ring-1 ring-foreground/10"
+    >
       {pets.map((pet) => {
         const photo = petPhotoSrc(pet.primaryPhoto);
+        const speciesLine = `${prettyToken(pet.species)}${pet.breed ? ` · ${pet.breed}` : ""}`;
+        const ageSexLine = `${formatPetAge(pet.age, pet.birthDateIsEstimated)} · ${petSexLabel(pet.sex)}`;
+        const bornLine = pet.birthDate
+          ? `Born ${formatPetDate(pet.birthDate)}${pet.birthDateIsEstimated ? " (estimated)" : ""}`
+          : null;
         return (
           <li key={pet.id}>
             <Link
               href={`/pets/${pet.id}`}
-              className="group block overflow-hidden rounded-[1rem] bg-card ring-1 ring-foreground/10 transition-colors hover:ring-foreground/25 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring"
+              className="group flex items-center gap-3 px-3 py-2.5 transition-colors hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:px-4"
             >
-              <div className="relative aspect-[4/3] w-full overflow-hidden bg-gradient-to-br from-accent/60 via-muted/50 to-secondary/50">
+              <span className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-[0.5rem] bg-muted/50">
                 {photo ? (
                   // eslint-disable-next-line @next/next/no-img-element -- authenticated pet file bytes cannot use next/image optimizer
-                  <img
-                    src={photo}
-                    alt=""
-                    loading="lazy"
-                    className="h-full w-full object-cover transition-transform duration-150 group-hover:scale-[1.02]"
-                  />
+                  <img src={photo} alt="" loading="lazy" className="h-full w-full object-cover" />
                 ) : (
-                  <div className="flex h-full w-full items-center justify-center">
-                    <PawPrint className="size-10 text-muted-foreground/50" strokeWidth={1.5} aria-hidden />
-                  </div>
+                  <PawPrint className="size-4 text-muted-foreground/60" strokeWidth={1.5} aria-hidden />
                 )}
-                {pet.archivedAt ? (
-                  <Badge variant="secondary" className="absolute top-3 left-3 border-foreground/20 bg-card/95">
-                    Archived
-                  </Badge>
-                ) : null}
-              </div>
-              <div className="space-y-1.5 p-4">
-                <h2 className="font-heading text-lg font-semibold text-foreground">{pet.name}</h2>
-                <p className="text-sm text-muted-foreground">
-                  {prettyToken(pet.species)}
-                  {pet.breed ? ` · ${pet.breed}` : ""}
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  {formatPetAge(pet.age, pet.birthDateIsEstimated)} · {petSexLabel(pet.sex)}
-                </p>
-                {pet.birthDate ? (
-                  <p className="text-xs text-muted-foreground">
-                    Born {formatPetDate(pet.birthDate)}
-                    {pet.birthDateIsEstimated ? " (estimated)" : ""}
-                  </p>
-                ) : null}
-              </div>
+              </span>
+
+              {/* Narrow viewports: compact two-line row */}
+              <span className="min-w-0 flex-1 md:hidden">
+                <span className="flex items-center gap-2">
+                  <span className="truncate font-heading text-base font-semibold text-foreground">
+                    {pet.name}
+                  </span>
+                  {pet.archivedAt ? (
+                    <Badge variant="secondary" className="shrink-0">
+                      Archived
+                    </Badge>
+                  ) : null}
+                </span>
+                <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+                  {speciesLine} · {ageSexLine}
+                  {bornLine ? ` · ${bornLine}` : ""}
+                </span>
+              </span>
+
+              {/* Wider viewports: dense scannable columns */}
+              <span className="hidden min-w-0 flex-1 items-center gap-4 md:grid md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,1fr)]">
+                <span className="flex min-w-0 items-center gap-2">
+                  <span className="truncate font-heading text-base font-semibold text-foreground">
+                    {pet.name}
+                  </span>
+                  {pet.archivedAt ? (
+                    <Badge variant="secondary" className="shrink-0">
+                      Archived
+                    </Badge>
+                  ) : null}
+                </span>
+                <span className="truncate text-sm text-muted-foreground">{speciesLine}</span>
+                <span className="truncate text-sm text-muted-foreground">{ageSexLine}</span>
+                <span className="truncate text-sm text-muted-foreground">
+                  {bornLine ?? "Birth date not provided"}
+                </span>
+              </span>
             </Link>
           </li>
         );
@@ -84,16 +101,19 @@ export function PetsListGrid({ pets }: { pets: PetSummary[] }) {
   );
 }
 
-function PetsLoadingGrid() {
+function PetsLoadingRows() {
   return (
-    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" role="status" aria-label="Loading pets">
-      {[0, 1, 2, 3, 4, 5].map((item) => (
-        <div key={item} className="overflow-hidden rounded-[1rem] bg-card ring-1 ring-foreground/10">
-          <Skeleton className="aspect-[4/3] w-full rounded-none" />
-          <div className="space-y-2 p-4">
-            <Skeleton className="h-5 w-28" />
-            <Skeleton className="h-4 w-36" />
-            <Skeleton className="h-3 w-24" />
+    <div
+      className="divide-y divide-foreground/10 overflow-hidden rounded-[0.75rem] bg-card ring-1 ring-foreground/10"
+      role="status"
+      aria-label="Loading pets"
+    >
+      {[0, 1, 2, 3, 4, 5, 6].map((item) => (
+        <div key={item} className="flex items-center gap-3 px-3 py-2.5 sm:px-4">
+          <Skeleton className="size-9 shrink-0 rounded-[0.5rem]" />
+          <div className="flex-1 space-y-1.5">
+            <Skeleton className="h-4 w-32" />
+            <Skeleton className="h-3 w-48 max-w-full" />
           </div>
         </div>
       ))}
@@ -214,7 +234,7 @@ export function PetsList() {
 
       <div className="mt-8">
         {loading ? (
-          <PetsLoadingGrid />
+          <PetsLoadingRows />
         ) : error ? (
           <SectionError
             title="We couldn't load your pets just now"
@@ -288,7 +308,7 @@ export function PetsList() {
                 </div>
               ) : null}
             </div>
-            <PetsListGrid pets={pets} />
+            <PetsDenseList pets={pets} />
           </>
         )}
       </div>
