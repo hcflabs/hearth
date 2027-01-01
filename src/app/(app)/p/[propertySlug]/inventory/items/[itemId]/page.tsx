@@ -20,6 +20,7 @@ import { listLocations } from "@/server/services/inventory/locations";
 import { listCategories } from "@/server/services/inventory/categories";
 import { listFieldDefinitions } from "@/server/services/inventory/fieldDefinitions";
 import { getItem } from "@/server/services/inventory/items";
+import { listItemRooms } from "@/server/services/inventory/rooms";
 import { listAttachments } from "@/server/services/inventory/attachments";
 import { listPlans, listRecentLogs } from "@/server/services/inventory/maintenance";
 import { listLoans } from "@/server/services/inventory/loans";
@@ -93,6 +94,7 @@ async function Content({ params }: PageProps) {
     loanRows,
     linkRows,
     childRows,
+    roomLinkRows,
   ] =
     await Promise.all([
       listLocations(actor, property.id),
@@ -148,6 +150,7 @@ async function Content({ params }: PageProps) {
         )
         .orderBy(asc(items.name))
         .limit(200),
+      listItemRooms(actor, item.id),
     ]);
 
   let parentItemName: string | null = null;
@@ -250,6 +253,20 @@ async function Content({ params }: PageProps) {
     assetTag: child.assetTag,
   }));
 
+  const rooms = roomLinkRows.map((room) => ({
+    id: room.id,
+    roomId: room.roomId,
+    name: room.name,
+    roomType: room.roomType,
+    paintColor: room.paintColor,
+    paintColorHex: room.paintColorHex,
+    paintBrand: room.paintBrand,
+    paintFinish: room.paintFinish,
+    paintCode: room.paintCode,
+    notes: room.notes,
+    archived: room.archived,
+  }));
+
   const detailItem: ItemDetailData = {
     id: item.id,
     name: item.name,
@@ -312,6 +329,7 @@ async function Content({ params }: PageProps) {
         required: definition.required,
       }))}
       parentOptions={parentItems}
+      rooms={rooms}
       history={history}
       canWrite={canWrite}
       attachments={attachmentViews}

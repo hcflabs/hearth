@@ -147,6 +147,10 @@ export const bulkItemsSchema = z
     }
   });
 
+export const linkItemRoomSchema = z.object({
+  roomId: z.string().trim().uuid("Choose a room from the design catalog."),
+});
+
 export type CreateItemSchemaInput = z.infer<typeof createItemSchema>;
 export type UpdateItemSchemaInput = z.infer<typeof updateItemSchema>;
 export type ItemListQuerySchema = z.infer<typeof itemListQuerySchema>;
