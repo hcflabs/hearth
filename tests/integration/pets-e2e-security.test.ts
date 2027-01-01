@@ -1112,5 +1112,22 @@ describe("pet tracker end-to-end flow", () => {
       expect(Array.isArray(diff.fields)).toBe(true);
       expectNoSensitiveValues(JSON.stringify(diff), `audit ${event.action}`);
     }
+
+    const handoffEmailEvents = petEvents.filter(
+      (event) => event.action === "pet.sitter_handoff.email" && event.entityId === petId,
+    );
+    expect(handoffEmailEvents.length).toBeGreaterThan(0);
+    for (const event of handoffEmailEvents) {
+      expect(event.propertyId).toBeNull();
+      expect(event.actorId).toBe(owner.id);
+      expect(event.entityType).toBe("pet");
+      expect(event.entityId).toBe(petId);
+      expect(event.diff).toEqual({ fields: [] });
+      const serialized = JSON.stringify(event.diff);
+      expect(serialized).not.toContain("sitter@example.com");
+      expect(serialized).not.toContain("Sitter@Example.com");
+      expect(serialized).not.toContain(`Pet care instructions for ${SAFE.petName}`);
+      expect(serialized).not.toContain("Hi Sam");
+    }
   });
 });
