@@ -13,6 +13,7 @@ const CODE_MAP: Record<string, string> = {
   CONFLICT: "conflict",
   RATE_LIMITED: "rate_limited",
   INTERNAL: "internal",
+  EMAIL_NOT_CONFIGURED: "email_not_configured",
 };
 
 export function jsonError(error: unknown): Response {

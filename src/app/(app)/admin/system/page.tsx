@@ -153,6 +153,12 @@ async function Content() {
                 {status.alertWindows.expiryAlertDays} days ahead
               </span>
             </div>
+            <div className="flex items-center justify-between gap-4">
+              <span>Pet vaccinations</span>
+              <span className="font-variant-numeric tabular-nums">
+                {status.alertWindows.vaccinationAlertDays} days ahead
+              </span>
+            </div>
           </CardContent>
         </Card>
       </div>

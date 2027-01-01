@@ -21,7 +21,8 @@ Every setting is an environment variable documented with comments in
   `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET`,
   `MICROSOFT_CLIENT_ID` / `MICROSOFT_CLIENT_SECRET` / `MICROSOFT_TENANT_ID`.
 - Storage and limits: `UPLOAD_DIR`, `MAX_UPLOAD_MB`, `IMPORT_MAX_ROWS`,
-  `MAINTENANCE_UPCOMING_DAYS`, `WARRANTY_ALERT_DAYS`, `EXPIRY_ALERT_DAYS`.
+  `MAINTENANCE_UPCOMING_DAYS`, `WARRANTY_ALERT_DAYS`, `EXPIRY_ALERT_DAYS`,
+  `VACCINATION_ALERT_DAYS`.
 - Optional email: `SMTP_URL`, `MAIL_FROM` (invite/reset links are shown in-app
   when unset).
 - Static demo: `DEMO_MODE`, `BASE_PATH` (used by `npm run build:static`).

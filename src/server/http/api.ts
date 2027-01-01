@@ -39,6 +39,7 @@ const ERROR_CODES: Record<string, string> = {
   CONFLICT: "conflict",
   RATE_LIMITED: "rate_limited",
   INTERNAL: "internal",
+  EMAIL_NOT_CONFIGURED: "email_not_configured",
 };
 
 function envelopeCode(code: string): string {

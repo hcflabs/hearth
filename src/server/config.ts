@@ -53,6 +53,7 @@ const envSchema = z.object({
   MAINTENANCE_UPCOMING_DAYS: z.coerce.number().int().nonnegative().default(30),
   WARRANTY_ALERT_DAYS: z.coerce.number().int().nonnegative().default(90),
   EXPIRY_ALERT_DAYS: z.coerce.number().int().nonnegative().default(30),
+  VACCINATION_ALERT_DAYS: z.coerce.number().int().nonnegative().default(30),
   SMTP_URL: optionalString,
   MAIL_FROM: optionalEmail,
   // --- Static demo build ----------------------------------------------------

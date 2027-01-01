@@ -38,4 +38,12 @@ export type AuditEntityType =
   | "property"
   | "user"
   | "invitation"
-  | "api_token";
+  | "api_token"
+  | "pet"
+  | "pet_weight_entry"
+  | "pet_health_record"
+  | "pet_vaccination"
+  | "pet_insurance_policy"
+  | "pet_emergency_vet"
+  | "pet_handling_instructions"
+  | "pet_file";
