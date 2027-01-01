@@ -18,9 +18,9 @@ function Loading() {
         <Skeleton className="h-4 w-96 max-w-full" />
       </div>
       <Skeleton className="mt-8 h-16 w-full rounded-[1rem]" />
-      <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {[0, 1, 2].map((item) => (
-          <Skeleton key={item} className="aspect-[4/3] w-full rounded-[1rem]" />
+      <div className="mt-8 space-y-2">
+        {[0, 1, 2, 3, 4].map((item) => (
+          <Skeleton key={item} className="h-14 w-full rounded-[0.75rem]" />
         ))}
       </div>
     </div>
