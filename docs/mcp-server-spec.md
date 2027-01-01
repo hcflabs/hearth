@@ -6,8 +6,10 @@ Status: specification only. No MCP server is implemented by this document.
 
 Hearth is a self-hosted household operations app holding inventory, maintenance,
 loans, projects, metrics, datasets, and audit history for one household's
-properties. This document defines a small, read-only Model Context Protocol
-(MCP) server that makes that home data available to local AI clients.
+properties. This document defines a small, scope-gated Model Context Protocol
+(MCP) server that makes that home data available to local AI clients. Reads
+are allowed for keys holding `read:<type>` scopes; the four guarded write
+tools require `write:<type>` scopes.
 
 Hearth has **no IoT/device telemetry, sensor states, or scenes** — there are no
 device tables, state machines, or scene definitions in this repository. The
