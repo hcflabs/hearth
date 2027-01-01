@@ -18,6 +18,19 @@ deployment, see [Self-hosting and operations](self-hosting.md).
 Contributors and coding agents should read [`AGENTS.md`](../AGENTS.md) for the
 project's architecture and security conventions.
 
+### Unified lists and filters
+
+Top-level list routes (`/inventory`, `/projects`, `/rooms`, `/metrics`,
+`/datasets`) show all objects the actor can access, with owning-place metadata.
+Inventory and Projects add optional `?place=<property-slug>` and
+`?room=<roomId>` narrowing handled by `src/lib/place-filter.ts` and
+`src/components/list/place-room-filter-bar.tsx`; legacy `/p/<slug>/inventory`
+and `/p/<slug>/projects` URLs redirect to the unified lists with `?place=`.
+The sidebar groups are defined in `src/components/nav.ts`
+(`visibleNavGroups`: EVERYTHING / PLACES / ADMIN). See
+`docs/superpowers/specs/2027-01-01-unified-sidebar-and-filter-design.md` for
+the shipped behaviour and states.
+
 ## Tests and checks
 
 ```bash

@@ -2,6 +2,7 @@
 
 Date: 2026-12-30
 Status: Reviewed by builder-check; awaiting human sign-off
+Amended: 2027-01-01 by [`2027-01-01-unified-sidebar-and-filter-design.md`](./2027-01-01-unified-sidebar-and-filter-design.md) — the sidebar property switcher was removed. Top-level lists show all accessible objects with ownership, and Inventory/Projects offer optional Place and Room narrowing. Sections below are updated to match the shipped unified view.
 
 ## Intent
 
@@ -575,13 +576,17 @@ never pure `#000` or `#fff`.
   heading, provider buttons only for env-enabled OAuth providers,
   email/password form, no app navigation.
 - **Authenticated shell:** collapsible left sidebar plus a top bar.
-  - Sidebar top: Hearth wordmark and the **property switcher** dropdown
-    (search properties, current property, "All properties", "Manage
-    properties"). Switching preserves the current module path when it exists
-    for the target property; "All properties" goes to `/`.
-  - Primary navigation, in order: **Overview**, **Inventory**, **Projects**,
-    **Metrics**, **Datasets**, **Properties**; a separated **Admin** section
-    for app admins; **Settings** pinned at the bottom with the user menu.
+  - Sidebar top: Hearth wordmark. There is no property dropdown or switcher;
+    sidebar destinations are stable global routes.
+  - Grouped navigation with uppercase labels: **EVERYTHING** — Overview,
+    Inventory, Projects, Rooms, Pets, Metrics, Datasets, Booklets; **PLACES** —
+    Places (`/properties`); **ADMIN** — Admin (`/admin`) for app admins only;
+    and **Settings** pinned at the bottom with the user menu.
+  - Every top-level list shows all objects across the accessible places, with
+    the owning place visible (Place column/badge) and the linked room where
+    present. Inventory and Projects add an optional page-level Place/Room
+    narrowing bar with removable chips and a live count; see
+    [`2027-01-01-unified-sidebar-and-filter-design.md`](./2027-01-01-unified-sidebar-and-filter-design.md).
   - Top bar: breadcrumb trail (`Oak Street / Inventory / HVAC Unit`), global
     search button (`⌘K`), quick-add menu (item, project, metric, dataset),
     alerts bell with count, and user avatar menu.
@@ -592,25 +597,34 @@ never pure `#000` or `#fff`.
 - **Permissions shape navigation:** viewers see the same pages but edit/create
   controls are hidden or disabled; only owners/admins see member management;
   Admin is hidden from non-admins. Server-side checks enforce the same rules.
-- **Command palette (`⌘K`):** jump to any page, switch property, run "New
-  item/project/metric", and search items by name/serial/asset tag; grouped
-  results, keyboard-first, no mouse required.
+- **Command palette (`⌘K`):** jump to any page using the same sidebar labels,
+  open a place overview, run "New item/project/metric", and search items by
+  name/serial/asset tag; grouped results, keyboard-first, no mouse required.
 
 ### Route map
 
 | Route | Screen |
 |---|---|
-| `/` | Portfolio overview: property cards and cross-property alerts; single-property users redirect to their property dashboard. Money totals grouped by currency, never mixed. |
+| `/` | Portfolio overview: property cards and cross-property alerts. Money totals grouped by currency, never mixed. |
 | `/p/[propertySlug]` | Property overview: KPI cards, alert queue, metric charts, recent activity, quick actions. |
-| `/p/[propertySlug]/inventory` | Inventory with tabs **Items / Locations / Categories / Maintenance / Reports**. |
+| `/inventory` | Unified inventory list across all accessible places, with place ownership and room shown. Optional `?place=<slug>` and `?room=<roomId>` narrowing; existing module filters, table/gallery/by-location views, search, sort, import/export, and New item. |
+| `/p/[propertySlug]/inventory` | Legacy URL; redirects to `/inventory?place=<slug>`. |
 | `/p/[propertySlug]/inventory/items/[itemId]` | Item detail. |
-| `/p/[propertySlug]/projects` | Project list. |
+| `/p/[propertySlug]/inventory/maintenance` | Property maintenance plans and completion log. |
+| `/p/[propertySlug]/inventory/reports` | Property insurance/valuation report. |
+| `/projects` | Unified project list across all accessible places with Place badge and linked Room tag. Optional `?place=<slug>` and `?room=<roomId>` narrowing; status/priority/archived filters, search, card/table views. |
+| `/p/[propertySlug]/projects` | Legacy URL; redirects to `/projects?place=<slug>`. |
 | `/p/[propertySlug]/projects/[projectId]` | Project detail. |
-| `/p/[propertySlug]/metrics` | Metric list. |
+| `/rooms` | Unified room design catalog across places, with place badge. |
+| `/p/[propertySlug]/rooms/[roomId]` | Room detail. |
+| `/metrics` | Unified metric list across places, with place badge. |
 | `/p/[propertySlug]/metrics/[metricId]` | Metric detail. |
-| `/p/[propertySlug]/datasets` | Dataset list. |
+| `/datasets` | Unified dataset list across places, with place badge. |
 | `/p/[propertySlug]/datasets/[datasetId]` | Dataset grid. |
-| `/properties` | Accessible properties; create for app admins. |
+| `/pets` | Household-level pets list (top-level, no property scope). |
+| `/booklets` | Share booklets. |
+| `/global` | Legacy URL; redirects to `/`. |
+| `/properties` | Accessible properties ("Places you keep"); create for app admins. |
 | `/properties/[propertyId]/settings` | Tabs **General / Members / Invitations** (owner or app admin). |
 | `/admin/users` | App-admin user management. |
 | `/admin/invitations` | All invitations and status. |
@@ -625,16 +639,18 @@ never pure `#000` or `#fff`.
   approaching, low stock, and open loans. Below: alert queue grouped by
   severity with links to the record; metric sparkline/chart cards; recent
   audit activity. Empty states nudge "Add your first item/property".
-- **Inventory list:** toolbar with search, view toggle (table/gallery/by
-  location), filters (location subtree, category, status, condition, tag,
-  warranty/expiry window, maintenance due, value range, has attachments),
-  sort, column visibility, saved filters, export/import, and New item. Table
-  columns: thumbnail + item name, category, location breadcrumb, quantity,
-  condition, status, current value, warranty/expiry badge, maintenance next
-  due, attachment icon. Row menu for quick actions; selection reveals a bulk
-  action bar (move, tag, categorize, archive, export). Gallery cards show
-  primary photo, name, location, badges. By-location view pairs a location
-  tree with counts and the filtered item list.
+- **Inventory list (`/inventory`):** unified flat list of every accessible item
+  across all places. Header "Everything you own" with an optional page-level
+  Place/Room narrowing bar (Place popover, Room popover grouped by place,
+  removable chips, live count, mobile bottom sheet). Existing module filters
+  (location subtree, category, status, condition, tag, warranty/expiry window,
+  maintenance due, value range, has attachments), search, view toggle
+  (table/gallery/by location), sort, export/import, and New item. Table
+  columns: Item, Place, Room, Category, Location, Qty, Condition, Status,
+  Value, Warranty, Maintenance, Files. Gallery cards show primary photo, name,
+  place, room/location, and badges. By-location view groups by place → building
+  → room. Row menu for quick actions; selection reveals a bulk action bar;
+  filtered-to-nothing states offer Clear room/place and Show everything.
 - **Item detail:** header with primary photo, name, asset tag, status and
   condition badges, and actions (Edit, QR label, Loan, Add maintenance,
   Archive). Tabs: **Overview** (grouped definition lists: identity,
@@ -653,20 +669,25 @@ never pure `#000` or `#fff`.
   attachment/receipt completeness) with totals cards, a preview table, and
   Print/PDF plus CSV/JSON export; print layout is a clean A4-style document
   with property header, date, item rows, thumbnails, identifiers, and values.
-- **Projects:** list/table and card views with status/priority badges, budget
-  vs actual progress bars, target dates, and filters. Project detail: header
+- **Projects (`/projects`):** unified list/table and card views across every
+  accessible place, with status/priority badges, budget vs actual progress
+  bars, target dates, a Place badge and linked Room tags on each card/row, a
+  Place/Room narrowing bar, and module filters (status, priority, archived).
+  Project detail: header
   with status, priority, and summary cards (budget, actual, remaining,
   percent used), then tabs **Overview / Tasks / Expenses / Files / History**.
   Tasks offer board (Todo, In Progress, Blocked, Done) and list views with
   assignee avatars, due-date badges, and estimated cost; expenses table shows
   date, description, category, amount, receipt attachment; budget bar changes
   color when over 80% and over budget.
-- **Metrics:** list of metric cards with latest value, unit, target delta,
-  last reading date, and a small sparkline. Metric detail: latest value and
+- **Metrics (`/metrics`):** unified list across places of metric cards with
+  latest value, unit, target delta, last reading date, owning place, and a
+  small sparkline. Metric detail: latest value and
   target cards, range selector (30/90/365 days/all), chart using the metric's
   aggregation, "show data table" alternative, readings table with inline add
   and edit, and import/export.
-- **Datasets:** list with row/column counts and last updated. Dataset detail:
+- **Datasets (`/datasets`):** unified list across places with owning-place
+  badge, row/column counts, and last updated. Dataset detail:
   typed data grid (TanStack Table) with inline cell editing, add-row row,
   sort, filter, pagination, row detail/edit sheet, column editor (label,
   type, required, options), validation error cells highlighted, empty state
@@ -842,12 +863,14 @@ Key variables:
   Postgres database; every domain includes cross-property isolation tests
   (user without membership gets 404/403; list queries don't leak).
 - **E2E (Playwright):** bootstrap admin, sign in, create a property, invite a
-  second user, navigate every primary route, verify the property switcher
-  preserves the module and role-based controls hide/show correctly, CRUD
-  item/project/metric/dataset, create a maintenance plan and log a completion,
-  upload a photo and a receipt, set a primary photo, generate a QR label,
-  print the insurance report, import dry-run and commit, export round-trip,
-  token-key auth, attachment auth, admin user management.
+  second user, navigate every primary route, verify the grouped sidebar
+  (EVERYTHING / PLACES / ADMIN), unified lists show place ownership, and
+  Place/Room filters narrow without changing sidebar destinations, role-based
+  controls hide/show correctly, CRUD item/project/metric/dataset, create a
+  maintenance plan and log a completion, upload a photo and a receipt, set a
+  primary photo, generate a QR label, print the insurance report, import
+  dry-run and commit, export round-trip, token-key auth, attachment auth, admin
+  user management.
 - **Quality gates:** `npm run lint`, `npm run typecheck`, `npm test`,
   `npm run test:e2e`; GitHub Actions workflow runs them on push/PR.
 - **Manual acceptance before "done":** all primary flows work in Docker
@@ -862,9 +885,10 @@ Key variables:
    skeleton, CI.
 2. **Auth, users, properties** — Better Auth config + auth pages, bootstrap
    admin, app admin user management, invitations, properties CRUD, property
-   memberships and authorization helper, app shell (sidebar, top bar,
-   breadcrumbs, command palette, property switcher), API token-key
-   creation/revocation in settings (hashed, scoped, shown once); tests.
+   memberships and authorization helper, app shell (grouped sidebar, top bar,
+   breadcrumbs, command palette, unified top-level lists with optional
+   Place/Room narrowing), API token-key creation/revocation in settings
+   (hashed, scoped, shown once); tests.
 3. **Inventory core** — locations tree, categories, items with full metadata
    (cost/purchase date/SKU/model/manufacturer/notes/status/identifiers),
    photos and file attachments with gallery, thumbnails, authenticated

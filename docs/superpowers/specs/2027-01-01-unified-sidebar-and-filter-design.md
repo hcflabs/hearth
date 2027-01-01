@@ -1,8 +1,8 @@
 # Unified sidebar and filter UX — design spec
 
-Status: Proposed (design only — no production code in this card)
+Status: Implemented — shipped via PR #112 (squash-merged to main as `d5a4d18`)
 Date: 2027-01-01
-Card: `t_986c6bc0` (design), parent `t_8babbefa`
+Card: `t_986c6bc0` (design), `t_c0fb9d07` (implementation), parent `t_8babbefa`
 Companion artifact: [`2027-01-01-unified-sidebar-and-filter-mockup.html`](./2027-01-01-unified-sidebar-and-filter-mockup.html)
 Amends: `docs/superpowers/specs/2026-12-30-hearth-design.md` § "UI navigation and data presentation" (App shell, Route map, Command palette)
 
@@ -29,13 +29,14 @@ review bar switches scenarios; the screenshots below are the key states.
 
 ## 1. Problem and intent
 
-Today the sidebar's **property filter** is the app's scope control. Picking a place
-navigates to `/global?property_id=…` or rewrites module links to `/p/<slug>/*`,
-so Inventory and Projects show one place at a time. A household with a main
-house, a cabin, a rental, and a storage unit has to switch places to answer
-"what's open across everything?" and "which place owns this?". The dropdown also
-makes the sidebar move: the same item points at different URLs depending on
-where you are.
+Before this change, the sidebar's **property filter** was the app's scope
+control. Picking a place navigated to `/global?property_id=…` or rewrote module
+links to `/p/<slug>/*`, so Inventory and Projects showed one place at a time. A
+household with a main house, a cabin, a rental, and a storage unit had to switch
+places to answer "what's open across everything?" and "which place owns this?".
+The dropdown also made the sidebar move: the same item pointed at different
+URLs depending on where you were. Both the dropdown and `/global` view were
+removed by this design.
 
 **Intent: see everything, then zoom in.**
 
@@ -134,16 +135,16 @@ Rules:
 
 ### 4.4 Labels for navigation
 
-| Route today | Sidebar label | Notes |
+| Route (shipped) | Sidebar label | Notes |
 | --- | --- | --- |
 | `/` | Overview | Portfolio overview (places, alerts, activity) |
-| inventory list | Inventory | All things across places |
-| projects list | Projects | All projects across places |
-| rooms | Rooms | Room design catalog across places |
-| `/pets` | Pets | Already global |
-| metrics | Metrics | All metrics across places |
-| datasets | Datasets | All datasets across places |
-| booklets | Booklets | Already global |
+| `/inventory` | Inventory | All things across places; optional `?place=&room=` narrowing |
+| `/projects` | Projects | All projects across places; optional `?place=&room=` narrowing |
+| `/rooms` | Rooms | Room design catalog across places |
+| `/pets` | Pets | Household-level, already global |
+| `/metrics` | Metrics | All metrics across places |
+| `/datasets` | Datasets | All datasets across places |
+| `/booklets` | Booklets | Already global |
 | `/properties` | Places | Page heading stays "Places you keep" |
 | `/admin` | Admin | Admins only |
 | `/settings` | Settings | Footer |
@@ -197,23 +198,25 @@ controls in the page means: they are clearly optional, they can be removed
 without leaving the page, they never change what other sidebar items point to,
 and the mobile sheet can reuse the same pattern.
 
-### 5.3 URL and state
+### 5.3 URL and state (shipped)
 
-- Filters are query parameters on the list route: `?place=<slug>` and
-  `?room=<roomId>` (exact keys follow `t_2f5ed731`'s implementation map; they
-  must be stable, shareable, and omit blank values).
+- Filters are query parameters on the list route: `?place=<property-slug>` and
+  `?room=<roomId>` (constants `PLACE_PARAM`/`ROOM_PARAM` in
+  `src/lib/place-filter.ts`). Blank values are omitted.
 - Default list URL has neither parameter. Bookmark and Back/Forward restore the
   narrowed view exactly.
+- Choosing a room also carries its place slug (`room implies place`); clearing
+  the place clears the room, and clearing the room keeps the place.
 - Selecting a sidebar item navigates to the bare list route (default
   everything). Filters do not stick across sections in v1.
-- Legacy deep links `/p/<slug>/inventory` and `/p/<slug>/projects` either
-  redirect to the unified route with `?place=<slug>` (recommended) or render the
-  same page narrowed; detail routes stay under `/p/<slug>/...`.
-- `/global` retires as a destination and redirects to `/`; its cross-place
-  project/metric content is now served by the unified Projects and Metrics
-  lists, and `/api/v1/global` remains for API/MCP callers.
-- A place's overview "Inventory"/"Projects" link resolves to the unified list
-  with `?place=<slug>` — the zoom-in from a place card. Breadcrumbs stay
+- Legacy deep links `/p/<slug>/inventory` and `/p/<slug>/projects` redirect to
+  `/inventory?place=<slug>` and `/projects?place=<slug>`; detail routes stay
+  under `/p/<slug>/...`.
+- `/global` redirects to `/`; its cross-place project/metric content is now
+  served by the unified Projects and Metrics lists, and `/api/v1/global`
+  remains for API/MCP callers.
+- A place's overview "Inventory"/"Projects" shortcut resolves to the unified
+  list with `?place=<slug>` — the zoom-in from a place card. Breadcrumbs stay
   location-based: `Everything › Inventory`; the narrowing is carried by chips,
   not by the breadcrumb.
 
@@ -307,34 +310,51 @@ bar.
 - Motion: existing 150ms ease-out transitions; reduced-motion respected.
 - No new colours, no colour-coded places, no badge clutter.
 
-## 9. Handoff contract for `t_c0fb9d07` (implementation)
+## 9. Implementation record (shipped in PR #112)
 
-1. Sidebar: replace `PropertyFilter` with the grouped nav from §4; `nav.ts` exposes
-   groups `everything`, `places`, `admin`; `navHref` no longer takes a place slug
-   for sidebar destinations; active matching accepts legacy `/p/<slug>/<module>`.
-2. New server-rendered list routes for Inventory and Projects listing all
-   accessible objects (or extend the existing pages) with optional `place` and
-   `room` filters; authorization still requires access to every returned place.
-3. New client components: narrow bar (Place/Room popovers), removable chips, count
-   live region, mobile filter sheet. Delete the old property-filter UI and its
-   tests; replace `src/lib/property-filter.ts` helpers with place/room filter
-   helpers and cover them with unit tests.
-4. Add Place/Room display to item table, item gallery, project cards/table; flat
-   list default, no grouping by place.
-5. Empty/loading/error states per §5.5; prefilled create action from narrowed
-   empties.
-6. Tests: sidebar groups and labels, role hiding of Admin, filter combination
-   (place+room), room implies place, clear semantics, URL round-trip, no
-   property-filter control in the shell, permission isolation on filtered lists,
-   empty states, responsive sheet open/close, and updated navigation tests.
-7. Docs: `t_2c9e1846` updates the design spec, route map, screenshots, and README
-   no longer describe a property switcher or `/global` destination.
+1. **Sidebar:** `src/components/nav.ts` exposes `visibleNavGroups(isAdmin)`
+   with groups `everything`, `places`, and `admin`; `navHref` no longer rewrites
+   hrefs by place slug. The old `PropertyFilter` component and
+   `src/lib/property-filter.ts` were deleted. Active matching still accepts
+   legacy `/p/<slug>/<module>` URLs through their redirects.
+2. **Unified list routes:** `/inventory`, `/projects`, `/rooms`, `/metrics`, and
+   `/datasets` render all accessible objects for the actor; Metrics, Datasets,
+   and Rooms show the owning place badge but do not yet carry the Place/Room
+   filter bar. `/p/<slug>/inventory` and `/p/<slug>/projects` redirect to the
+   unified route with `?place=<slug>`; `/global` redirects to `/`.
+3. **Filtering:** `src/lib/place-filter.ts` owns `PLACE_PARAM`/`ROOM_PARAM`,
+   `resolvePlaceRoomFilter`, `listFilterHref`, selection semantics, and the
+   count label. `src/components/list/place-room-filter-bar.tsx` renders the
+   Place/Room popovers, removable chips, live count, invalid-filter notice,
+   and mobile bottom-sheet filter panel. Both filters combine with AND
+   semantics; room implies place; clearing place clears room.
+4. **Ownership display:** inventory table has `Place` and `Room` columns;
+   gallery cards show place and room/location; project cards/table rows show a
+   Place badge and Room tags; metric, dataset, and room cards show the owning
+   place.
+5. **Authorization:** `listItemsForActor` and `listProjectsForActor` resolve
+   `listAccessibleProperties`, enforce token scope (`propertyId` binding), and
+   constrain room links to accessible property IDs. Invalid or inaccessible
+   filter values fall back to the unfiltered list with a notice.
+6. **States and create actions:** existing empty state when nothing exists;
+   filtered-to-nothing copy names the narrowing and offers Clear room/place and
+   Show everything; New item/project resolves to the effective place when
+   writable, otherwise the first writable place.
+7. **Tests:** `tests/unit/place-filter.test.ts`, `tests/unit/navigation.test.ts`,
+   and `tests/integration/unified-lists.test.ts` cover group labels, Admin
+   visibility, place+room combination, room→place implication, clear
+   semantics, URL round-trip, no property-filter control in the shell, and
+   permission isolation on filtered lists.
+8. **Docs:** `t_2c9e1846` updated the design spec, route map, README, DESIGN.md,
+   PRODUCT.md, AGENTS.md, screenshots, and this spec.
 
-## 10. Decisions left to the builder
+## 10. Builder decisions (resolved)
 
-- Exact query parameter names and whether legacy `/p/<slug>/{inventory,projects}`
-  URLs redirect or render narrowed (prefer redirect; detail routes unchanged).
-- Which table backs the Room options per module (use `t_2f5ed731`'s canonical
-  ownership map).
-- Whether per-place counts in the Place popover come from the same aggregate query
-  as the list or a lightweight count query.
+- **Query parameters / legacy URLs:** `?place=<property-slug>` and
+  `?room=<roomId>`; legacy `/p/<slug>/{inventory,projects}` redirect to the
+  unified list with `?place=<slug>`; detail routes stay under `/p/<slug>/...`.
+- **Room option backing:** rooms come from `listSelectableRooms(actor)`
+  (accessible houses and their rooms); the Room filter groups options under
+  their place and only offers accessible rooms.
+- **Per-place counts:** the Place popover counts come from the same base list
+  query's `propertyCounts` aggregate as the unfiltered list.

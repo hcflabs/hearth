@@ -10,6 +10,14 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-30-hearth-design.md`
 
+**Amendment (2027-01-01):** the sidebar property switcher and property-scoped
+list URLs were replaced by the unified view described in
+`docs/superpowers/specs/2027-01-01-unified-sidebar-and-filter-design.md`:
+grouped sidebar navigation (EVERYTHING / PLACES / ADMIN), top-level unified
+lists (`/inventory`, `/projects`, `/rooms`, `/metrics`, `/datasets`), and
+optional Place/Room narrowing with legacy `/p/<slug>/{inventory,projects}`
+redirects. Task 7 and the E2E flow below reflect the shipped behaviour.
+
 ## Global Constraints
 
 - Package manager is `npm` (10.x); no pnpm/bun.
@@ -38,7 +46,7 @@
 ## File Structure
 
 - `src/app/(auth)/` — login, signup, invite acceptance pages.
-- `src/app/(app)/` — authenticated shell, portfolio `/`, property routes under `p/[propertySlug]/`, `/properties`, `/admin`, `/settings`.
+- `src/app/(app)/` — authenticated shell, portfolio `/`, unified top-level lists (`/inventory`, `/projects`, `/rooms`, `/metrics`, `/datasets`, `/pets`, `/booklets`), property detail routes under `p/[propertySlug]/`, `/properties`, `/admin`, `/settings`.
 - `src/app/api/auth/[...all]/route.ts` — Better Auth handler.
 - `src/app/api/v1/` — versioned application API route handlers.
 - `src/components/` — app shell, domain UI, `ui/` shadcn components.
@@ -413,29 +421,29 @@ git commit -m "feat: add admin user management and API token keys"
 
 ---
 
-### Task 7: App shell, navigation, property switcher
+### Task 7: App shell, grouped navigation, unified lists
 
 **Files:**
-- Create: `src/app/(app)/layout.tsx`, `src/components/app-shell.tsx`, `src/components/property-switcher.tsx`, `src/components/command-palette.tsx`, `src/components/nav.ts`, `src/app/(app)/page.tsx`, `src/app/(app)/p/[propertySlug]/layout.tsx`, `src/app/(app)/p/[propertySlug]/page.tsx`, `src/app/(app)/p/[propertySlug]/inventory/page.tsx`, `projects/page.tsx`, `metrics/page.tsx`, `datasets/page.tsx`, `tests/unit/navigation.test.ts`
+- Create: `src/app/(app)/layout.tsx`, `src/components/app-shell.tsx`, `src/components/command-palette.tsx`, `src/components/nav.ts`, `src/app/(app)/page.tsx`, `src/app/(app)/inventory/page.tsx`, `src/app/(app)/projects/page.tsx`, `src/app/(app)/rooms/page.tsx`, `src/app/(app)/metrics/page.tsx`, `src/app/(app)/datasets/page.tsx`, `src/app/(app)/p/[propertySlug]/layout.tsx`, `src/app/(app)/p/[propertySlug]/page.tsx`, `src/lib/place-filter.ts`, `src/components/list/place-room-filter-bar.tsx`, `tests/unit/navigation.test.ts`, `tests/unit/place-filter.test.ts`
 
 **Interfaces:**
-- `switchPropertyPath(pathname: string, slug: string): string` — replaces `/p/<oldSlug>` segment with `/p/<newSlug>`, preserving module path; returns `/p/<slug>` if not property-scoped.
-- `visibleNav(isAdmin: boolean): NavItem[]` — includes Overview, Inventory, Projects, Metrics, Datasets, Properties, Settings; adds Admin only for admins.
-- `PropertySwitcher` props `{ properties: { id: string; slug: string; name: string }[]; currentSlug?: string }` — uses Next router; "All properties" navigates `/`.
+- `visibleNavGroups(isAdmin: boolean): NavGroup[]` — groups `everything` (Overview, Inventory, Projects, Rooms, Pets, Metrics, Datasets, Booklets), `places` (Places), and `admin` (admins only); Settings is `visibleFooterNav()`.
+- `navHref(href: string): string` — sidebar destinations are stable global routes (no property-slug rewriting).
+- `resolvePlaceRoomFilter(...)`, `listFilterHref(...)`, `placeSelectionState(...)`, `roomSelectionState(...)`, `formatFilterCountLabel(...)` — optional `?place=<slug>` / `?room=<roomId>` narrowing with AND semantics, room implies place, clearing place clears room.
+- Legacy `/p/<slug>/inventory` and `/p/<slug>/projects` redirect to `/inventory?place=<slug>` and `/projects?place=<slug>`; `/global` redirects to `/`.
 
 - [ ] **Step 1: Write failing tests**
 
 ```ts
 import { expect, it } from "vitest";
-import { switchPropertyPath, visibleNav } from "@/components/nav";
+import { visibleNavGroups } from "@/components/nav";
 
-it("preserves the module when switching properties", () => {
-  expect(switchPropertyPath("/p/oak/inventory/items/123", "lake")).toBe("/p/lake/inventory/items/123");
-  expect(switchPropertyPath("/p/oak", "lake")).toBe("/p/lake");
+it("groups navigation into Everything, Places, and Admin", () => {
+  expect(visibleNavGroups(false).map((g) => g.key)).toEqual(["everything", "places"]);
+  expect(visibleNavGroups(true).map((g) => g.key)).toEqual(["everything", "places", "admin"]);
 });
 it("hides Admin from non-admins", () => {
-  expect(visibleNav(false).some((n) => n.href === "/admin")).toBe(false);
-  expect(visibleNav(true).some((n) => n.href === "/admin")).toBe(true);
+  expect(visibleNavGroups(false).at(-1)?.key).not.toBe("admin");
 });
 ```
 
@@ -446,18 +454,18 @@ Expected: FAIL.
 
 - [ ] **Step 3: Implement**
 
-`(app)/layout.tsx` loads session; redirects to `/login` when absent; passes actor/admin flag to `AppShell`. Sidebar order per spec, top bar with breadcrumbs, search button, quick-add, alerts placeholder, user menu. `property-switcher.tsx` loads accessible properties via server prop and provides `All properties` for >1. `command-palette.tsx` with cmdk (shadcn command) navigating routes and executing "New item/project/metric" placeholders (links to create routes). Property layout resolves `getPropertyBySlug` for actor, 404s if not accessible. Placeholder pages render page headers and empty states; later tasks replace them. Style the shell per Design values: warm sidebar, honey active tint with clay indicator, Fraunces wordmark, DM Sans UI, friendly empty states with an accent icon circle and one action; no default neutral theme.
+`(app)/layout.tsx` loads session; redirects to `/login` when absent; passes actor/admin flag to `AppShell`. Sidebar renders grouped navigation per spec (`visibleNavGroups`), top bar with breadcrumbs, search button, quick-add, alerts placeholder, user menu; no property dropdown or switcher. `command-palette.tsx` with cmdk (shadcn command) navigating the same sidebar labels, jumping to place overviews, and executing "New item/project/metric" placeholders (links to create routes). Property layout resolves `getPropertyBySlug` for actor, 404s if not accessible. Top-level lists render all accessible objects with ownership; Inventory and Projects add the page-level Place/Room filter bar. Style the shell per Design values: warm sidebar, honey active tint with clay indicator, Fraunces wordmark, DM Sans UI, friendly empty states with an accent icon circle and one action; no default neutral theme.
 
 - [ ] **Step 4: Run tests and build**
 
-Run: `npm test -- tests/unit/navigation.test.ts && npm run typecheck`
+Run: `npm test -- tests/unit/navigation.test.ts tests/unit/place-filter.test.ts && npm run typecheck`
 Expected: PASS.
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add src/app/'(app)' src/components/app-shell.tsx src/components/property-switcher.tsx src/components/command-palette.tsx src/components/nav.ts tests/unit/navigation.test.ts
-git commit -m "feat: add authenticated app shell and property navigation"
+git add src/app/'(app)' src/components/app-shell.tsx src/components/command-palette.tsx src/components/nav.ts src/components/list src/lib/place-filter.ts tests/unit/navigation.test.ts tests/unit/place-filter.test.ts
+git commit -m "feat: add authenticated app shell and unified list navigation"
 ```
 
 ### Task 8: Inventory locations, categories, custom field definitions
@@ -1238,7 +1246,7 @@ git commit -m "fix: harden API errors, envelopes, rate limits, and docs"
 
 **Interfaces:**
 - E2E uses seed helpers to create admin via `INITIAL_ADMIN_EMAIL/PASSWORD`, test DB `hearth_test`, and resets tables between specs.
-- Flows pinned: login, create property, invite second user and accept, property switcher preserves module, CRUD item with metadata, upload photo and receipt with primary photo, maintenance plan + completion log, import dry-run + commit, export bundle/CSV, token-key API call, reader cannot see admin nav, outsider gets 404.
+- Flows pinned: login, create property, invite second user and accept, grouped sidebar navigation, unified lists show place ownership and Place/Room filters narrow, CRUD item with metadata, upload photo and receipt with primary photo, maintenance plan + completion log, import dry-run + commit, export bundle/CSV, token-key API call, reader cannot see admin nav, outsider gets 404.
 
 - [ ] **Step 1: Write the failing E2E specs**
 

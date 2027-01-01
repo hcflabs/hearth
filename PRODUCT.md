@@ -31,6 +31,8 @@ Self-hosted, private-by-default household software with warm, plain household la
 
 - Inventory: items, locations, categories, custom fields, attachments, warranty/expiry/maintenance/loan tracking, QR labels, insurance/valuation reports.
 - Projects: projects, tasks (board and list), expenses and budgets; metrics: readings, charts, data tables; datasets: typed grids with column editor and row sheet; rooms and pets modules.
+- Unified cross-place lists: top-level Inventory, Projects, Rooms, Metrics, and Datasets show every object the household can access with its owning place visible; Inventory and Projects offer optional, removable Place/Room narrowing (`?place=<slug>&room=<roomId>`) without changing sidebar destinations.
+- Sidebar groups navigation into EVERYTHING (Overview, Inventory, Projects, Rooms, Pets, Metrics, Datasets, Booklets), PLACES (Places), and ADMIN (admins only), with Settings in the footer; there is no sidebar property dropdown or switcher.
 - Multi-property members/invitations, admin users, audit log, system status, profile/sessions/token keys settings.
 - Technical constraints: shadcn/ui (base-ui) primitives only, Tailwind v4 tokens in `src/app/globals.css`, Fraunces + DM Sans via `next/font`, WCAG AA, keyboard operable dialogs/menus, reduced-motion support, no business logic in pages or route handlers, config only through `src/server/config.ts`.
 - Undecided: none material for this UI audit; visual and interaction decisions defer to the 2026-12-30 design spec.
@@ -40,14 +42,15 @@ Self-hosted, private-by-default household software with warm, plain household la
 - Name: **Hearth**.
 - Voice: calm, plain, specific, second person, household words ("home", "things", "care", "projects"). No exclamation marks, corporate filler, or blame.
 - Visual commitments: warm cream/clay/sage OKLCH palette, espresso text (never pure black), Fraunces headings + DM Sans UI, soft radii, thin warm borders, flat calm surfaces, no gradients/glass/neon in authenticated views, no emoji/mascots/gamification, one primary action per screen.
-- Binding reference: `docs/superpowers/specs/2026-12-30-hearth-design.md` §"Design values and visual direction" and §"UI navigation and data presentation".
+- Binding reference: `docs/superpowers/specs/2026-12-30-hearth-design.md` §"Design values and visual direction" and §"UI navigation and data presentation", as amended by `docs/superpowers/specs/2027-01-01-unified-sidebar-and-filter-design.md`.
 
 ## Evidence on Hand
 
 - Design spec: `docs/superpowers/specs/2026-12-30-hearth-design.md`
+- Unified sidebar and filter spec: `docs/superpowers/specs/2027-01-01-unified-sidebar-and-filter-design.md`
 - Implementation plan: `docs/superpowers/plans/2026-12-30-hearth-implementation.md`
 - Pet tracker spec: `docs/superpowers/specs/2026-12-31-pet-tracker-data-model-and-api.md`
-- README screenshots: `docs/screenshots/home-overview.jpg`, `inventory.jpg`, `projects.jpg`, `dataset-detail.jpg`
+- README screenshots: `docs/screenshots/home-overview.jpg`, `inventory.jpg`, `projects.jpg`, `dataset-detail.jpg`; unified UX states: `docs/superpowers/specs/assets/2027-01-01-unified-sidebar-filter/*.jpg`
 - No user interviews, analytics, or usability study data exist in the repository.
 
 ## Product Principles
