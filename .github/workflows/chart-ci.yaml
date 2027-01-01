@@ -11,10 +11,20 @@ name: Chart CI
 # complete well under 5 minutes.
 
 on:
+  # `chart-ci` is a required status check on main, so pull_request runs on
+  # every PR (no path filter) to avoid leaving the check pending on docs-only
+  # PRs. Pushes to main skip docs-only commits via the path allowlist.
   pull_request:
     branches: [main]
   push:
     branches: [main]
+    paths:
+      - 'charts/**'
+      - 'scripts/chart-test.mjs'
+      - 'scripts/chart-smoke.mjs'
+      - 'scripts/install-chart-ci-tools.sh'
+      - 'Makefile'
+      - '.github/workflows/chart-ci.yaml'
   workflow_dispatch:
 
 permissions:

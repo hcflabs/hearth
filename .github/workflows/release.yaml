@@ -35,8 +35,32 @@ name: Chart Release
 # See docs/release-automation.md for the full policy.
 
 on:
+  # `chart lint + template + kubeconform` is a required status check on main,
+  # so pull_request runs on every PR (no path filter) to avoid leaving the
+  # check pending on docs-only PRs. Pushes to main only prepare a release when
+  # a code/chart/build input changed; docs-only pushes do not run the release
+  # pipeline. workflow_dispatch remains the explicit approval gate.
   push:
     branches: [main]
+    paths:
+      - 'src/**'
+      - 'public/**'
+      - 'drizzle/**'
+      - 'tests/**'
+      - 'scripts/**'
+      - 'docker/**'
+      - 'charts/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'next.config.ts'
+      - 'tsconfig.json'
+      - 'postcss.config.mjs'
+      - 'eslint.config.mjs'
+      - 'components.json'
+      - 'drizzle.config.ts'
+      - 'Dockerfile'
+      - '.dockerignore'
+      - '.github/workflows/release.yaml'
   pull_request:
     branches: [main]
   workflow_dispatch:

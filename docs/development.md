@@ -56,7 +56,9 @@ fallback). `BASE_PATH` defaults to `/<package name>` (`/hearth`) and must match
 the repository name for a GitHub Pages project site. The build needs no
 `DATABASE_URL` or auth secret; API calls are answered in the browser from
 sample data. The workflow at `.github/workflows/deploy-pages.yml` rebuilds and
-deploys the demo on every push to `main`.
+deploys the demo on pushes to `main` that touch app source, assets, build
+configuration, scripts, or the workflow itself; documentation-only pushes are
+skipped. It can also be run manually with `workflow_dispatch`.
 
 ## Release and chart automation
 

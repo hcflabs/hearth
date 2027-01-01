@@ -1,7 +1,32 @@
 name: CI
 
 on:
+  # Path allowlist on push: documentation-only commits do not need a full
+  # lint/typecheck/test/build run. The pull_request trigger intentionally has
+  # no path filter because `quality` is a required status check on main and a
+  # path-filtered workflow that is skipped leaves the check pending.
   push:
+    paths:
+      - 'src/**'
+      - 'public/**'
+      - 'drizzle/**'
+      - 'tests/**'
+      - 'scripts/**'
+      - 'docker/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'next.config.ts'
+      - 'tsconfig.json'
+      - 'postcss.config.mjs'
+      - 'eslint.config.mjs'
+      - 'vitest.config.mts'
+      - 'components.json'
+      - 'drizzle.config.ts'
+      - '.env.example'
+      - 'Dockerfile'
+      - '.dockerignore'
+      - 'docker-compose.yml'
+      - '.github/workflows/**'
   pull_request:
 
 jobs:
