@@ -128,7 +128,7 @@ config:
   MAINTENANCE_UPCOMING_DAYS: "30"
   WARRANTY_ALERT_DAYS: "90"
   EXPIRY_ALERT_DAYS: "30"
-  VACCINATION_ALERT_DAYS: "30"
+  VACCINATION_ALERT_DAYS: "31"
 
 # Persistent storage for uploaded attachments. When enabled, a PVC is
 # provisioned (unless existingClaim is set) and mounted at persistence.mountPath.
