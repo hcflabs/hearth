@@ -239,7 +239,7 @@ function UserMenu({
           compact
             ? cn(
                 buttonVariants({ variant: "ghost", size: "icon" }),
-                "rounded-full",
+                "size-10 rounded-full sm:size-8",
               )
             : cn(
                 buttonVariants({ variant: "ghost", size: "lg" }),
@@ -462,7 +462,7 @@ export function AppShell({ actor, properties, children }: AppShellProps) {
             <SheetTrigger
               className={cn(
                 buttonVariants({ variant: "ghost", size: "icon" }),
-                "lg:hidden",
+                "size-10 lg:hidden",
               )}
               aria-label="Open navigation"
             >
@@ -497,7 +497,7 @@ export function AppShell({ actor, properties, children }: AppShellProps) {
                       ) : (
                         <Link
                           href={crumb.href}
-                          className="truncate transition-colors hover:text-foreground"
+                          className="inline-flex min-h-10 items-center truncate rounded-sm transition-colors hover:text-foreground sm:min-h-0"
                         >
                           {crumb.label}
                         </Link>
@@ -515,7 +515,7 @@ export function AppShell({ actor, properties, children }: AppShellProps) {
               variant="outline"
               size="sm"
               onClick={() => setPaletteOpen(true)}
-              className="h-8 gap-2 rounded-[0.625rem] border-border/80 bg-card px-2.5 text-muted-foreground"
+              className="h-10 gap-2 rounded-[0.625rem] border-border/80 bg-card px-2.5 text-muted-foreground sm:h-8"
               aria-label="Search ⌘K"
             >
               <Search className="size-3.5" strokeWidth={1.5} aria-hidden />
@@ -529,7 +529,7 @@ export function AppShell({ actor, properties, children }: AppShellProps) {
               <DropdownMenuTrigger
                 className={cn(
                   buttonVariants({ variant: "outline", size: "sm" }),
-                  "h-8 gap-1.5 rounded-[0.625rem] border-border/80 bg-card px-2.5",
+                  "h-10 gap-1.5 rounded-[0.625rem] border-border/80 bg-card px-2.5 sm:h-8",
                 )}
                 aria-label="Quick add"
                 disabled={!currentSlug}
@@ -561,7 +561,7 @@ export function AppShell({ actor, properties, children }: AppShellProps) {
               variant="ghost"
               size="icon"
               aria-label="Alerts"
-              className="relative"
+              className="relative size-10 sm:size-8"
             >
               <Bell className="size-4" strokeWidth={1.5} aria-hidden />
             </Button>

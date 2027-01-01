@@ -1,20 +1,18 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   ArrowUpDown,
   LayoutGrid,
   List,
   Map as MapIcon,
-  Plus,
   Search,
   SlidersHorizontal,
   X,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -54,7 +52,6 @@ export interface ItemFilterValues {
 }
 
 interface ItemFiltersProps {
-  propertySlug: string;
   currency: string;
   filters: ItemFilterValues;
   view: InventoryView;
@@ -62,7 +59,6 @@ interface ItemFiltersProps {
   total: number;
   locations: FilterOption[];
   categories: FilterOption[];
-  canWrite: boolean;
 }
 
 const SORT_OPTIONS = [
@@ -142,7 +138,6 @@ function draftToQuery(draft: DraftFilters): Record<string, string | undefined> {
 }
 
 export function ItemFilters({
-  propertySlug,
   currency,
   filters,
   view,
@@ -150,7 +145,6 @@ export function ItemFilters({
   total,
   locations,
   categories,
-  canWrite,
 }: ItemFiltersProps) {
   const router = useRouter();
   const pathname = usePathname();
@@ -327,16 +321,6 @@ export function ItemFilters({
                 ))}
               </SelectContent>
             </Select>
-
-            {canWrite ? (
-              <Link
-                href={`/p/${propertySlug}/inventory/items/new`}
-                className={buttonVariants({ className: "h-9 gap-1.5 px-3.5" })}
-              >
-                <Plus className="size-4" aria-hidden />
-                New item
-              </Link>
-            ) : null}
           </div>
         </div>
 

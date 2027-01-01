@@ -39,7 +39,7 @@ const endpoints: Array<{ method: string; path: string; note: string }> = [
 
 export default function ApiDocsPage() {
   return (
-    <main className="mx-auto max-w-3xl px-6 py-12 font-sans">
+    <main className="mx-auto w-full min-w-0 max-w-3xl px-6 py-12 font-sans">
       <p className="text-sm uppercase tracking-[0.18em] text-muted-foreground">Hearth</p>
       <h1 className="mt-2 font-display text-4xl text-foreground">API guide</h1>
       <p className="mt-3 text-muted-foreground">
@@ -49,7 +49,7 @@ export default function ApiDocsPage() {
 
       <section className="mt-8 rounded-xl border border-border bg-card p-5">
         <h2 className="font-display text-xl">Authentication</h2>
-        <pre className="mt-3 overflow-x-auto rounded-lg bg-muted p-3 text-xs">
+        <pre tabIndex={0} className="mt-3 overflow-x-auto rounded-lg bg-muted p-3 text-xs">
 {`curl -H "Authorization: Bearer hsk_…" \\\n  http://localhost:3000/api/v1/properties`}
         </pre>
         <p className="mt-3 text-sm text-muted-foreground">
@@ -67,14 +67,14 @@ export default function ApiDocsPage() {
         <p className="mt-2 text-sm text-muted-foreground">
           Errors always look like this, with a matching HTTP status:
         </p>
-        <pre className="mt-3 overflow-x-auto rounded-lg bg-muted p-3 text-xs">
+        <pre tabIndex={0} className="mt-3 overflow-x-auto rounded-lg bg-muted p-3 text-xs">
 {`{ "error": { "code": "forbidden", "message": "You don't have access to this property." } }`}
         </pre>
         <p className="mt-3 text-sm text-muted-foreground">
           A key missing a required scope gets <code>insufficient_scope</code> with the
           scopes it needs:
         </p>
-        <pre className="mt-3 overflow-x-auto rounded-lg bg-muted p-3 text-xs">
+        <pre tabIndex={0} className="mt-3 overflow-x-auto rounded-lg bg-muted p-3 text-xs">
 {`{
   "error": {
     "code": "insufficient_scope",
@@ -89,16 +89,16 @@ export default function ApiDocsPage() {
         </p>
       </section>
 
-      <section className="mt-6 rounded-xl border border-border bg-card p-5">
+      <section className="mt-6 min-w-0 rounded-xl border border-border bg-card p-5">
         <h2 className="font-display text-xl">Endpoints</h2>
         <ul className="mt-4 space-y-2">
           {endpoints.map((endpoint) => (
-            <li key={`${endpoint.method} ${endpoint.path}`} className="flex flex-col gap-1 border-b border-border pb-2 last:border-0 sm:flex-row sm:items-baseline sm:gap-3">
+            <li key={`${endpoint.method} ${endpoint.path}`} className="flex min-w-0 flex-col gap-1 border-b border-border pb-2 last:border-0 sm:flex-row sm:items-baseline sm:gap-3">
               <span className="w-16 shrink-0 rounded bg-accent px-2 py-0.5 text-center text-xs font-semibold text-accent-foreground">
                 {endpoint.method}
               </span>
-              <code className="text-sm text-foreground">{endpoint.path}</code>
-              <span className="text-sm text-muted-foreground">{endpoint.note}</span>
+              <code className="min-w-0 text-sm break-all text-foreground">{endpoint.path}</code>
+              <span className="min-w-0 text-sm break-words text-muted-foreground">{endpoint.note}</span>
             </li>
           ))}
         </ul>
