@@ -49,7 +49,7 @@ default render matches golden snapshot:
       template:
         metadata:
           annotations:
-            checksum/config: abc80194a5b7f103a7912858a10c7ec0a88860413eeac6d7f1a9baebf1ea38d7
+            checksum/config: 724e101901d026d98da00eac080b9bcc106f9168964a75faa51abf776131acf2
           labels:
             app.kubernetes.io/component: web
             app.kubernetes.io/instance: RELEASE-NAME
@@ -201,7 +201,7 @@ hpa enabled render matches golden snapshot:
       template:
         metadata:
           annotations:
-            checksum/config: abc80194a5b7f103a7912858a10c7ec0a88860413eeac6d7f1a9baebf1ea38d7
+            checksum/config: 724e101901d026d98da00eac080b9bcc106f9168964a75faa51abf776131acf2
           labels:
             app.kubernetes.io/component: web
             app.kubernetes.io/instance: RELEASE-NAME
@@ -380,7 +380,7 @@ ingress and hpa enabled render matches golden snapshot:
       template:
         metadata:
           annotations:
-            checksum/config: abc80194a5b7f103a7912858a10c7ec0a88860413eeac6d7f1a9baebf1ea38d7
+            checksum/config: 724e101901d026d98da00eac080b9bcc106f9168964a75faa51abf776131acf2
           labels:
             app.kubernetes.io/component: web
             app.kubernetes.io/instance: RELEASE-NAME
@@ -585,7 +585,7 @@ ingress enabled render matches golden snapshot:
       template:
         metadata:
           annotations:
-            checksum/config: abc80194a5b7f103a7912858a10c7ec0a88860413eeac6d7f1a9baebf1ea38d7
+            checksum/config: 724e101901d026d98da00eac080b9bcc106f9168964a75faa51abf776131acf2
           labels:
             app.kubernetes.io/component: web
             app.kubernetes.io/instance: RELEASE-NAME
@@ -762,7 +762,7 @@ production overlay render matches golden snapshot:
       template:
         metadata:
           annotations:
-            checksum/config: 18ac78c03a629e2767716e3b43673ba924a0d8100a8f416f2d8caf98aa9b4964
+            checksum/config: b01169b2dbab44a098127b4b4835bd3372cd27f974bf02dcf55fdfe8e0a6808a
           labels:
             app.kubernetes.io/component: web
             app.kubernetes.io/instance: RELEASE-NAME
