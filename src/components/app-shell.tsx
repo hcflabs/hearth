@@ -41,10 +41,7 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
-import {
-  PropertyFilter,
-  type PropertyOption,
-} from "@/components/property-filter";
+import type { PlaceOption } from "@/lib/place-filter";
 import { CommandPalette } from "@/components/command-palette";
 import { GitHubLinks } from "@/components/github-links";
 import { NAV_ICONS } from "@/components/nav-icons";
@@ -52,9 +49,12 @@ import {
   extractPropertySlug,
   isNavActive,
   navHref,
-  visibleNav,
+  visibleFooterNav,
+  visibleNavGroups,
   type NavItem,
 } from "@/components/nav";
+
+type PropertyOption = PlaceOption;
 
 interface ShellActor {
   name: string;
@@ -77,7 +77,7 @@ const MODULE_LABELS: Record<string, string> = {
   datasets: "Datasets",
   admin: "Admin",
   settings: "Settings",
-  properties: "Properties",
+  properties: "Places",
 };
 
 const UUID_PATTERN =
@@ -132,7 +132,7 @@ function buildCrumbs(pathname: string, properties: PropertyOption[]): Crumb[] {
     return crumbs;
   }
 
-  const crumbs: Crumb[] = [{ label: "Home", href: "/" }];
+  const crumbs: Crumb[] = [{ label: "Everything", href: "/" }];
   const top = segments[0];
   if (top) {
     crumbs.push({
@@ -170,19 +170,15 @@ function initials(name: string): string {
 function SidebarLink({
   item,
   pathname,
-  currentSlug,
-  fallbackSlug,
   onNavigate,
 }: {
   item: NavItem;
   pathname: string;
-  currentSlug: string | null;
-  fallbackSlug: string | null;
   onNavigate: () => void;
 }) {
   const Icon = NAV_ICONS[item.icon];
-  const href = navHref(item.href, currentSlug, fallbackSlug);
-  const active = isNavActive(pathname, item.href, currentSlug, fallbackSlug);
+  const href = navHref(item.href);
+  const active = isNavActive(pathname, item.href);
 
   return (
     <Link
@@ -311,25 +307,15 @@ function UserMenu({
 
 function SidebarPanel({
   actor,
-  properties,
   pathname,
-  currentSlug,
-  fallbackSlug,
   onNavigate,
 }: {
   actor: ShellActor;
-  properties: PropertyOption[];
   pathname: string;
-  currentSlug: string | null;
-  fallbackSlug: string | null;
   onNavigate: () => void;
 }) {
-  const items = visibleNav(actor.isAdmin);
-  const primary = items.filter(
-    (item) => item.href !== "/settings" && item.href !== "/admin",
-  );
-  const adminItem = items.find((item) => item.href === "/admin");
-  const settingsItem = items.find((item) => item.href === "/settings");
+  const groups = visibleNavGroups(actor.isAdmin);
+  const settingsItem = visibleFooterNav();
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-sidebar text-sidebar-foreground">
@@ -346,48 +332,42 @@ function SidebarPanel({
             Hearth
           </span>
         </Link>
-        <PropertyFilter properties={properties} />
       </div>
 
-      <nav aria-label="Main" className="flex-1 space-y-1 overflow-y-auto px-3 pb-4">
-        {primary.map((item) => (
-          <SidebarLink
-            key={item.href}
-            item={item}
-            pathname={pathname}
-            currentSlug={currentSlug}
-            fallbackSlug={fallbackSlug}
-            onNavigate={onNavigate}
-          />
-        ))}
-
-        {adminItem ? (
-          <div className="mt-5 border-t border-sidebar-border pt-4">
+      <nav aria-label="Main" className="flex-1 space-y-5 overflow-y-auto px-3 pb-4">
+        {groups.map((group) => (
+          <div
+            key={group.key}
+            className={
+              group.key === "admin"
+                ? "border-t border-sidebar-border pt-4"
+                : undefined
+            }
+          >
             <p className="px-3 pb-2 text-[0.65rem] font-medium uppercase tracking-[0.18em] text-muted-foreground">
-              Admin
+              {group.label}
             </p>
-            <SidebarLink
-              item={adminItem}
-              pathname={pathname}
-              currentSlug={currentSlug}
-              fallbackSlug={fallbackSlug}
-              onNavigate={onNavigate}
-            />
+            <div className="space-y-1">
+              {group.items.map((item) => (
+                <SidebarLink
+                  key={item.href}
+                  item={item}
+                  pathname={pathname}
+                  onNavigate={onNavigate}
+                />
+              ))}
+            </div>
           </div>
-        ) : null}
+        ))}
       </nav>
 
       <div className="space-y-1 border-t border-sidebar-border px-3 py-3">
         <GitHubLinks className="mb-2 border-b border-sidebar-border pb-2" />
-        {settingsItem ? (
-          <SidebarLink
-            item={settingsItem}
-            pathname={pathname}
-            currentSlug={currentSlug}
-            fallbackSlug={fallbackSlug}
-            onNavigate={onNavigate}
-          />
-        ) : null}
+        <SidebarLink
+          item={settingsItem}
+          pathname={pathname}
+          onNavigate={onNavigate}
+        />
         <UserMenu actor={actor} onNavigate={onNavigate} />
       </div>
     </div>
@@ -398,9 +378,11 @@ export function AppShell({ actor, properties, children }: AppShellProps) {
   const pathname = usePathname();
   const router = useRouter();
   const currentSlug = extractPropertySlug(pathname);
-  // On the portfolio overview there is no active property yet; point module
-  // links at the first accessible property so they resolve instead of 404ing.
-  const fallbackSlug = currentSlug ? null : properties[0]?.slug ?? null;
+  const activeSlug = currentSlug ?? properties[0]?.slug ?? null;
+  const activePropertyName =
+    properties.find((property) => property.slug === activeSlug)?.name ??
+    properties[0]?.name ??
+    null;
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -417,12 +399,12 @@ export function AppShell({ actor, properties, children }: AppShellProps) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  const quickAddItems = currentSlug
+  const quickAddItems = activeSlug
     ? [
-        { label: "New item", href: `/p/${currentSlug}/inventory/items/new` },
-        { label: "New project", href: `/p/${currentSlug}/projects/new` },
-        { label: "New metric", href: `/p/${currentSlug}/metrics/new` },
-        { label: "New dataset", href: `/p/${currentSlug}/datasets/new` },
+        { label: "New item", href: `/p/${activeSlug}/inventory/items/new` },
+        { label: "New project", href: `/p/${activeSlug}/projects/new` },
+        { label: "New metric", href: `/p/${activeSlug}/metrics/new` },
+        { label: "New dataset", href: `/p/${activeSlug}/datasets/new` },
       ]
     : [];
 
@@ -432,10 +414,7 @@ export function AppShell({ actor, properties, children }: AppShellProps) {
         <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 self-start overflow-hidden border-r border-sidebar-border lg:flex lg:flex-col">
           <SidebarPanel
             actor={actor}
-            properties={properties}
             pathname={pathname}
-            currentSlug={currentSlug}
-            fallbackSlug={fallbackSlug}
             onNavigate={() => setMobileNavOpen(false)}
           />
         </aside>
@@ -474,10 +453,7 @@ export function AppShell({ actor, properties, children }: AppShellProps) {
               </SheetHeader>
               <SidebarPanel
                 actor={actor}
-                properties={properties}
                 pathname={pathname}
-                currentSlug={currentSlug}
-                fallbackSlug={fallbackSlug}
                 onNavigate={() => setMobileNavOpen(false)}
               />
             </SheetContent>
@@ -532,7 +508,7 @@ export function AppShell({ actor, properties, children }: AppShellProps) {
                   "h-10 gap-1.5 rounded-[0.625rem] border-border/80 bg-card px-2.5 sm:h-8",
                 )}
                 aria-label="Quick add"
-                disabled={!currentSlug}
+                disabled={!activeSlug}
               >
                 <Plus className="size-3.5" strokeWidth={1.5} aria-hidden />
                 <span className="hidden sm:inline">Add</span>
@@ -540,7 +516,9 @@ export function AppShell({ actor, properties, children }: AppShellProps) {
               <DropdownMenuContent align="end" className="w-44">
                 <DropdownMenuGroup>
                   <DropdownMenuLabel className="px-2 py-1.5 text-xs text-muted-foreground">
-                    Add to this property
+                    {activePropertyName
+                      ? `Add to ${activePropertyName}`
+                      : "Add"}
                   </DropdownMenuLabel>
                   {quickAddItems.map((item) => (
                     <DropdownMenuItem

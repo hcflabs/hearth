@@ -17,7 +17,15 @@ export interface NavItem {
   icon: NavIcon;
 }
 
-const PRIMARY_NAV: readonly NavItem[] = [
+export type NavGroupKey = "everything" | "places" | "admin";
+
+export interface NavGroup {
+  key: NavGroupKey;
+  label: string;
+  items: NavItem[];
+}
+
+const EVERYTHING_NAV: readonly NavItem[] = [
   { label: "Overview", href: "/", icon: "overview" },
   { label: "Inventory", href: "/inventory", icon: "inventory" },
   { label: "Projects", href: "/projects", icon: "projects" },
@@ -26,9 +34,17 @@ const PRIMARY_NAV: readonly NavItem[] = [
   { label: "Metrics", href: "/metrics", icon: "metrics" },
   { label: "Datasets", href: "/datasets", icon: "datasets" },
   { label: "Booklets", href: "/booklets", icon: "booklets" },
-  { label: "Properties", href: "/properties", icon: "properties" },
-  { label: "Settings", href: "/settings", icon: "settings" },
 ];
+
+const PLACES_NAV: readonly NavItem[] = [
+  { label: "Places", href: "/properties", icon: "properties" },
+];
+
+const SETTINGS_NAV: NavItem = {
+  label: "Settings",
+  href: "/settings",
+  icon: "settings",
+};
 
 const ADMIN_NAV: NavItem = {
   label: "Admin",
@@ -36,21 +52,34 @@ const ADMIN_NAV: NavItem = {
   icon: "admin",
 };
 
-/** Primary navigation in spec order; Admin is added for app admins only. */
+/**
+ * Sidebar groups: everything you track, the places they live in, and (for app
+ * admins) admin. Settings lives in the sidebar footer.
+ */
+export function visibleNavGroups(isAdmin: boolean): NavGroup[] {
+  const groups: NavGroup[] = [
+    { key: "everything", label: "EVERYTHING", items: [...EVERYTHING_NAV] },
+    { key: "places", label: "PLACES", items: [...PLACES_NAV] },
+  ];
+  if (isAdmin) {
+    groups.push({ key: "admin", label: "ADMIN", items: [ADMIN_NAV] });
+  }
+  return groups;
+}
+
+/**
+ * Flat navigation list for the command palette: the sidebar groups in order,
+ * with Settings before Admin.
+ */
 export function visibleNav(isAdmin: boolean): NavItem[] {
-  const items = [...PRIMARY_NAV];
+  const items = [...EVERYTHING_NAV, ...PLACES_NAV, SETTINGS_NAV];
   if (isAdmin) items.push(ADMIN_NAV);
   return items;
 }
 
-/**
- * Replaces the `/p/<oldSlug>` segment with `/p/<newSlug>`, preserving the
- * module path. Paths outside a property scope land on the property overview.
- */
-export function switchPropertyPath(pathname: string, slug: string): string {
-  const match = /^\/p\/[^/]+(\/.*)?$/.exec(pathname);
-  if (!match) return `/p/${slug}`;
-  return `/p/${slug}${match[1] ?? ""}`;
+/** Footer destination pinned at the bottom of the sidebar. */
+export function visibleFooterNav(): NavItem {
+  return SETTINGS_NAV;
 }
 
 /** Returns the slug for `/p/<slug>/...` paths, or null outside a property. */
@@ -60,51 +89,42 @@ export function extractPropertySlug(pathname: string): string | null {
 }
 
 /**
- * Prefixes a module href with the current property when one is active.
- * Global destinations (Properties, Settings, Admin) stay unprefixed.
+ * Sidebar destinations are stable global routes. Legacy `/p/<slug>/<module>`
+ * deep links keep working through their redirects; the sidebar never rewrites
+ * its hrefs based on the current property.
  */
-export function navHref(
-  href: string,
-  currentSlug: string | null,
-  fallbackSlug: string | null = null,
-): string {
-  if (!currentSlug) {
-    if (!fallbackSlug) return href;
-    if (
-      href === "/" ||
-      href === "/properties" ||
-      href === "/settings" ||
-      href === "/pets" ||
-      href === "/booklets" ||
-      href.startsWith("/admin")
-    ) {
-      return href;
-    }
-    return `/p/${fallbackSlug}${href}`;
-  }
-  if (href === "/") return `/p/${currentSlug}`;
-  if (
-    href === "/properties" ||
-    href === "/settings" ||
-    href === "/pets" ||
-    href === "/booklets" ||
-    href.startsWith("/admin")
-  ) {
-    return href;
-  }
-  return `/p/${currentSlug}${href}`;
+export function navHref(href: string): string {
+  return href;
 }
 
-/** Active-state check: exact for overview, prefix for section routes. */
-export function isNavActive(
-  pathname: string,
-  href: string,
-  currentSlug: string | null,
-  fallbackSlug: string | null = null,
-): boolean {
-  const target = navHref(href, currentSlug, fallbackSlug);
-  if (target === "/" || target === `/p/${currentSlug ?? ""}`) {
-    return pathname === target;
+const LEGACY_MODULE_BY_HREF: Record<string, string> = {
+  "/inventory": "inventory",
+  "/projects": "projects",
+  "/rooms": "rooms",
+  "/metrics": "metrics",
+  "/datasets": "datasets",
+};
+
+/**
+ * Active-state check: exact for overview, prefix for section routes. Legacy
+ * `/p/<slug>/<module>` URLs light the matching global section, and `/p/<slug>`
+ * lights Overview.
+ */
+export function isNavActive(pathname: string, href: string): boolean {
+  const target = navHref(href);
+  const slug = extractPropertySlug(pathname);
+
+  if (target === "/") {
+    if (pathname === "/") return true;
+    if (!slug) return false;
+    return pathname === `/p/${slug}` || pathname === `/p/${slug}/`;
   }
-  return pathname === target || pathname.startsWith(`${target}/`);
+
+  if (pathname === target || pathname.startsWith(`${target}/`)) return true;
+
+  const legacyModule = LEGACY_MODULE_BY_HREF[target];
+  if (!slug || !legacyModule) return false;
+  const rest = pathname.slice(`/p/${slug}`.length).replace(/^\//, "");
+  const firstSegment = rest.split("/")[0];
+  return firstSegment === legacyModule;
 }

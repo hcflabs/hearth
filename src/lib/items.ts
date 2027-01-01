@@ -171,6 +171,11 @@ export function locationPath(
 
 export interface InventoryItemRow {
   id: string;
+  propertyId: string;
+  propertyName: string | null;
+  propertySlug: string | null;
+  currency: string | null;
+  roomNames: string[];
   name: string;
   description: string | null;
   quantity: string;

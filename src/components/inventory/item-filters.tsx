@@ -23,11 +23,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { PlaceRoomFilterBar } from "@/components/list/place-room-filter-bar";
 import {
   ITEM_CONDITION_OPTIONS,
   ITEM_STATUS_OPTIONS,
   formatMoney,
 } from "@/lib/items";
+import type { PlaceFilterOption, RoomFilterOption } from "@/lib/place-filter";
 
 export type InventoryView = "table" | "gallery" | "location";
 
@@ -49,6 +51,8 @@ export interface ItemFilterValues {
   hasAttachments?: string;
   minValueCents?: string;
   maxValueCents?: string;
+  place?: string;
+  room?: string;
 }
 
 interface ItemFiltersProps {
@@ -57,8 +61,15 @@ interface ItemFiltersProps {
   view: InventoryView;
   sort: string;
   total: number;
+  overallTotal: number;
   locations: FilterOption[];
   categories: FilterOption[];
+  places: PlaceFilterOption[];
+  rooms: RoomFilterOption[];
+  selectedPlaceSlug?: string | null;
+  selectedRoomId?: string | null;
+  invalidPlace?: boolean;
+  invalidRoom?: boolean;
 }
 
 const SORT_OPTIONS = [
@@ -143,8 +154,15 @@ export function ItemFilters({
   view,
   sort,
   total,
+  overallTotal,
   locations,
   categories,
+  places,
+  rooms,
+  selectedPlaceSlug,
+  selectedRoomId,
+  invalidPlace,
+  invalidRoom,
 }: ItemFiltersProps) {
   const router = useRouter();
   const pathname = usePathname();
@@ -236,9 +254,22 @@ export function ItemFilters({
   const hasActiveFilters = activeFilterEntries.length > 0;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       <div className="rounded-[1rem] bg-card p-4 ring-1 ring-foreground/10">
-        <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+        <PlaceRoomFilterBar
+          places={places}
+          rooms={rooms}
+          selectedPlaceSlug={selectedPlaceSlug}
+          selectedRoomId={selectedRoomId}
+          total={total}
+          overallTotal={overallTotal}
+          noun="item"
+          onNavigate={navigate}
+          invalidPlace={invalidPlace}
+          invalidRoom={invalidRoom}
+        />
+
+        <div className="mt-3 flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
           <form onSubmit={submitSearch} className="flex flex-1 items-center gap-2">
             <div className="relative flex-1">
               <Search
@@ -267,7 +298,7 @@ export function ItemFilters({
               onClick={() => setPanelOpen((open) => !open)}
             >
               <SlidersHorizontal className="size-4" aria-hidden />
-              Filters
+              More filters
               {hasActiveFilters ? (
                 <span className="ml-1 rounded-full bg-primary/15 px-1.5 text-xs text-primary">
                   {activeFilterEntries.length}
@@ -321,6 +352,7 @@ export function ItemFilters({
                 ))}
               </SelectContent>
             </Select>
+
           </div>
         </div>
 
@@ -444,11 +476,8 @@ export function ItemFilters({
         ) : null}
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-muted-foreground">
-          {total === 1 ? "1 item" : `${total} items`}
-        </p>
-        {hasActiveFilters ? (
+      {hasActiveFilters ? (
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
             {activeFilterEntries.map((entry) => (
               <Badge key={entry.key} variant="secondary" className="h-6 gap-1 px-2 text-xs">
@@ -471,8 +500,8 @@ export function ItemFilters({
               Clear all
             </button>
           </div>
-        ) : null}
-      </div>
+        </div>
+      ) : null}
     </div>
   );
 }

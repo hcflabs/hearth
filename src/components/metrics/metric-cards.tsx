@@ -24,6 +24,8 @@ export interface MetricCardData {
   latestRecordedOn: string | null;
   targetDelta: number | null;
   sparkline: ChartPoint[];
+  propertySlug?: string;
+  propertyName?: string;
 }
 
 function Sparkline({ points }: { points: ChartPoint[] }) {
@@ -115,6 +117,7 @@ export function MetricCards({
                   {metric.name}
                 </h2>
                 <p className="mt-1 text-xs text-muted-foreground">
+                  {metric.propertyName ? `${metric.propertyName} · ` : ""}
                   {metricKindLabel(metric.kind)} · {metricAggregationLabel(metric.aggregation)}
                 </p>
               </div>
@@ -147,7 +150,7 @@ export function MetricCards({
             />
             <div className="mt-5 flex items-center justify-end">
               <Link
-                href={`/p/${propertySlug}/metrics/${metric.id}`}
+                href={`/p/${metric.propertySlug ?? propertySlug}/metrics/${metric.id}`}
                 className="text-sm text-primary underline underline-offset-4 hover:text-primary/80"
               >
                 {canWrite ? "Open metric" : "View metric"}

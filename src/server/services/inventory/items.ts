@@ -27,6 +27,7 @@ import {
   type ItemCondition,
   type ItemStatus,
 } from "@/server/db/schema/inventory";
+import { properties } from "@/server/db/schema/properties";
 import type { Actor } from "@/server/auth/types";
 import { config } from "@/server/config";
 import {
@@ -37,6 +38,7 @@ import {
 } from "@/server/http/errors";
 import { writeAudit } from "../audit";
 import { requirePropertyAccess } from "../authorization";
+import { resolveReadableProperties } from "../properties";
 import { validateCustomFields } from "./fieldDefinitions";
 
 export type Item = typeof items.$inferSelect;
@@ -46,6 +48,10 @@ export interface ItemListRow extends Item {
   locationName: string | null;
   attachmentCount: number;
   nextMaintenanceDue: string | null;
+  propertyName: string | null;
+  propertySlug: string | null;
+  currency: string | null;
+  roomNames: string[];
 }
 
 export const ITEM_STATUSES: readonly ItemStatus[] = [
@@ -118,6 +124,10 @@ export interface ItemListQuery {
   minValueCents?: number;
   maxValueCents?: number;
   hasAttachments?: boolean;
+  /** Optional narrower place filter (authorized multi-property wrappers). */
+  propertyId?: string;
+  /** Optional room filter joined through `item_room_links`. */
+  roomId?: string;
   page?: number;
   limit?: number;
   sort?: string;
@@ -128,6 +138,8 @@ export interface ItemListResult {
   total: number;
   page: number;
   limit: number;
+  /** Counts by property for the place filter popover. */
+  propertyCounts: Record<string, number>;
 }
 
 export interface BulkUpdateInput {
@@ -490,14 +502,28 @@ const SORT_COLUMNS: Record<string, typeof items.name | typeof items.createdAt | 
   assetTag: items.assetTag,
 };
 
-export async function listItems(
-  actor: Actor,
-  propertyId: string,
+function emptyItemListResult(query: ItemListQuery = {}): ItemListResult {
+  const page = Math.max(query.page ?? 1, 1);
+  const limit = Math.min(Math.max(query.limit ?? 50, 1), MAX_LIMIT);
+  return { rows: [], total: 0, page, limit, propertyCounts: {} };
+}
+
+/**
+ * Lists active items across already-authorized property ids, with ownership
+ * metadata (place name/slug/currency and linked room names) on every row.
+ * Callers must have verified access; `roomId` only matches links within the
+ * item's own property and ignores archived rooms.
+ */
+export async function listItemsForProperties(
+  propertyIds: string[],
   query: ItemListQuery = {},
 ): Promise<ItemListResult> {
-  await requirePropertyAccess(actor, propertyId, "viewer", "read");
+  if (propertyIds.length === 0) return emptyItemListResult(query);
 
-  const conditions: SQL[] = [eq(items.propertyId, propertyId), isNull(items.archivedAt)];
+  const conditions: SQL[] = [
+    inArray(items.propertyId, propertyIds),
+    isNull(items.archivedAt),
+  ];
 
   const term = query.q?.trim();
   if (term) {
@@ -520,8 +546,18 @@ export async function listItems(
   }
 
   if (query.locationId) {
-    const subtree = await descendantLocationIds(propertyId, query.locationId);
-    conditions.push(inArray(items.locationId, subtree));
+    const locationRows = await db
+      .select({ propertyId: locations.propertyId })
+      .from(locations)
+      .where(eq(locations.id, query.locationId))
+      .limit(1);
+    const locationPropertyId = locationRows[0]?.propertyId;
+    if (!locationPropertyId || !propertyIds.includes(locationPropertyId)) {
+      conditions.push(sql`false`);
+    } else {
+      const subtree = await descendantLocationIds(locationPropertyId, query.locationId);
+      conditions.push(inArray(items.locationId, subtree));
+    }
   }
   if (query.categoryId) {
     conditions.push(eq(items.categoryId, query.categoryId));
@@ -568,6 +604,22 @@ export async function listItems(
   if (query.maxValueCents !== undefined) {
     conditions.push(lte(items.currentValueCents, query.maxValueCents));
   }
+  if (query.roomId) {
+    if (!UUID_PATTERN.test(query.roomId)) {
+      conditions.push(sql`false`);
+    } else {
+      conditions.push(sql`EXISTS (
+        SELECT 1 FROM item_room_links irl
+        INNER JOIN rooms r
+          ON r.id = irl.room_id
+         AND r.property_id = irl.property_id
+         AND r.archived_at IS NULL
+        WHERE irl.item_id = ${items.id}
+          AND irl.property_id = ${items.propertyId}
+          AND irl.room_id = ${query.roomId}
+      )`);
+    }
+  }
 
   const where = and(...conditions);
 
@@ -591,6 +643,19 @@ export async function listItems(
       ...getTableColumns(items),
       categoryName: itemCategories.name,
       locationName: locations.name,
+      propertyName: properties.name,
+      propertySlug: properties.slug,
+      currency: properties.currency,
+      roomNames: sql<string[]>`coalesce(ARRAY(
+        SELECT r.name FROM item_room_links irl
+        INNER JOIN rooms r
+          ON r.id = irl.room_id
+         AND r.property_id = irl.property_id
+         AND r.archived_at IS NULL
+        WHERE irl.item_id = ${items.id}
+          AND irl.property_id = ${items.propertyId}
+        ORDER BY r.name
+      ), '{}'::text[])`,
       attachmentCount: sql<number>`(
         SELECT count(*)::int FROM attachments att
         WHERE att.property_id = ${items.propertyId}
@@ -607,6 +672,7 @@ export async function listItems(
     .from(items)
     .leftJoin(itemCategories, eq(items.categoryId, itemCategories.id))
     .leftJoin(locations, eq(items.locationId, locations.id))
+    .leftJoin(properties, eq(items.propertyId, properties.id))
     .where(where)
     .orderBy(...orderBy)
     .limit(limit)
@@ -618,18 +684,60 @@ export async function listItems(
     .where(where);
   const total = countRows[0]?.n ?? 0;
 
+  const countByProperty = await db
+    .select({ propertyId: items.propertyId, n: sql<number>`count(*)::int` })
+    .from(items)
+    .where(where)
+    .groupBy(items.propertyId);
+  const propertyCounts: Record<string, number> = {};
+  for (const row of countByProperty) {
+    propertyCounts[row.propertyId] = row.n;
+  }
+
   return {
     rows: rows.map((row) => ({
       ...row,
       categoryName: row.categoryName ?? null,
       locationName: row.locationName ?? null,
+      propertyName: row.propertyName ?? null,
+      propertySlug: row.propertySlug ?? null,
+      currency: row.currency ?? null,
+      roomNames: Array.isArray(row.roomNames) ? row.roomNames : [],
       attachmentCount: row.attachmentCount ?? 0,
       nextMaintenanceDue: row.nextMaintenanceDue ?? null,
     })),
     total,
     page,
     limit,
+    propertyCounts,
   };
+}
+
+export async function listItems(
+  actor: Actor,
+  propertyId: string,
+  query: ItemListQuery = {},
+): Promise<ItemListResult> {
+  await requirePropertyAccess(actor, propertyId, "viewer", "read");
+  return listItemsForProperties([propertyId], query);
+}
+
+/**
+ * Unified list entry point: every active item the actor can read across their
+ * places, optionally narrowed by `propertyId` (place) and/or `roomId` (room).
+ * Unknown or inaccessible ids simply match nothing; combined filters use AND.
+ */
+export async function listItemsForActor(
+  actor: Actor,
+  query: ItemListQuery = {},
+): Promise<ItemListResult> {
+  const accessible = await resolveReadableProperties(actor);
+  let propertyIds = accessible.map((property) => property.id);
+  if (query.propertyId) {
+    propertyIds = propertyIds.filter((id) => id === query.propertyId);
+  }
+  if (propertyIds.length === 0) return emptyItemListResult(query);
+  return listItemsForProperties(propertyIds, query);
 }
 
 export async function getItem(actor: Actor, itemId: string): Promise<Item> {

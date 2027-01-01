@@ -8,7 +8,7 @@ import type { InventoryView, ItemFilterValues } from "./item-filters";
 import type { InventoryItemRow } from "@/lib/items";
 
 interface ItemCollectionProps {
-  propertyId: string;
+  propertyId: string | null;
   propertySlug: string;
   currency: string;
   view: InventoryView;
@@ -21,6 +21,9 @@ interface ItemCollectionProps {
   locations: LocationFilterOption[];
   categories: { id: string; name: string }[];
   canWrite: boolean;
+  writablePropertyIds: string[];
+  placeName?: string | null;
+  roomName?: string | null;
 }
 
 export function ItemCollection({
@@ -37,6 +40,9 @@ export function ItemCollection({
   locations,
   categories,
   canWrite,
+  writablePropertyIds,
+  placeName,
+  roomName,
 }: ItemCollectionProps) {
   const router = useRouter();
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -73,10 +79,13 @@ export function ItemCollection({
         locations={locations}
         selectedIds={activeSelection}
         canWrite={canWrite}
+        writablePropertyIds={writablePropertyIds}
+        placeName={placeName}
+        roomName={roomName}
         onToggle={toggle}
         onSelectMany={selectMany}
       />
-      {canWrite ? (
+      {canWrite && propertyId ? (
         <BulkActionBar
           propertyId={propertyId}
           selectedIds={activeSelection}

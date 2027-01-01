@@ -15,21 +15,15 @@ import {
 import {
   extractPropertySlug,
   navHref,
-  switchPropertyPath,
   visibleNav,
 } from "@/components/nav";
 import { NAV_ICONS } from "@/components/nav-icons";
-import {
-  GLOBAL_VIEW_PATH,
-  isGlobalViewPath,
-  propertyFilterHref,
-  type PropertyOption,
-} from "@/lib/property-filter";
+import type { PlaceOption } from "@/lib/place-filter";
 
 interface CommandPaletteProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  properties: PropertyOption[];
+  properties: PlaceOption[];
   isAdmin: boolean;
 }
 
@@ -42,6 +36,7 @@ export function CommandPalette({
   const router = useRouter();
   const pathname = usePathname();
   const currentSlug = extractPropertySlug(pathname);
+  const createSlug = currentSlug ?? properties[0]?.slug ?? null;
 
   function run(href: string) {
     onOpenChange(false);
@@ -54,7 +49,7 @@ export function CommandPalette({
       open={open}
       onOpenChange={onOpenChange}
       title="Search and jump"
-      description="Jump to a page, switch property, or start something new."
+      description="Jump to a page, open a place, or start something new."
     >
       <Command>
         <CommandInput placeholder="Search pages and actions..." />
@@ -68,7 +63,7 @@ export function CommandPalette({
               <CommandItem
                 key={item.href}
                 value={`${item.label} ${item.href}`}
-                onSelect={() => run(navHref(item.href, currentSlug))}
+                onSelect={() => run(navHref(item.href))}
               >
                 <Icon className="size-4 text-muted-foreground" />
                 {item.label}
@@ -77,62 +72,52 @@ export function CommandPalette({
           })}
         </CommandGroup>
 
-        <CommandSeparator />
+        {properties.length > 0 ? (
+          <>
+            <CommandSeparator />
+            <CommandGroup heading="Places">
+              {properties.map((property) => (
+                <CommandItem
+                  key={property.id}
+                  value={`${property.name} ${property.slug}`}
+                  onSelect={() => run(`/p/${property.slug}`)}
+                >
+                  <Home className="size-4 text-muted-foreground" />
+                  {property.name}
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          </>
+        ) : null}
 
-        <CommandGroup heading="Properties">
-          <CommandItem
-            value="All properties"
-            onSelect={() => run(GLOBAL_VIEW_PATH)}
-          >
-            <Home className="size-4 text-muted-foreground" />
-            All properties
-          </CommandItem>
-          {properties.map((property) => (
-            <CommandItem
-              key={property.id}
-              value={`${property.name} ${property.slug}`}
-              onSelect={() =>
-                run(
-                  isGlobalViewPath(pathname)
-                    ? propertyFilterHref(property.id)
-                    : switchPropertyPath(pathname, property.slug),
-                )
-              }
-            >
-              <Home className="size-4 text-muted-foreground" />
-              {property.name}
-            </CommandItem>
-          ))}
-        </CommandGroup>
-
-        {currentSlug ? (
+        {createSlug ? (
           <>
             <CommandSeparator />
             <CommandGroup heading="Create">
               <CommandItem
                 value="New item"
-                onSelect={() => run(`/p/${currentSlug}/inventory/items/new`)}
+                onSelect={() => run(`/p/${createSlug}/inventory/items/new`)}
               >
                 <Plus className="size-4 text-muted-foreground" />
                 New item
               </CommandItem>
               <CommandItem
                 value="New project"
-                onSelect={() => run(`/p/${currentSlug}/projects/new`)}
+                onSelect={() => run(`/p/${createSlug}/projects/new`)}
               >
                 <Plus className="size-4 text-muted-foreground" />
                 New project
               </CommandItem>
               <CommandItem
                 value="New metric"
-                onSelect={() => run(`/p/${currentSlug}/metrics/new`)}
+                onSelect={() => run(`/p/${createSlug}/metrics/new`)}
               >
                 <Plus className="size-4 text-muted-foreground" />
                 New metric
               </CommandItem>
               <CommandItem
                 value="New dataset"
-                onSelect={() => run(`/p/${currentSlug}/datasets/new`)}
+                onSelect={() => run(`/p/${createSlug}/datasets/new`)}
               >
                 <Plus className="size-4 text-muted-foreground" />
                 New dataset

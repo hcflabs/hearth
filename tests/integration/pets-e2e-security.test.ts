@@ -730,8 +730,7 @@ describe("pet tracker end-to-end flow", () => {
 
   it("keeps Pets top-level and tied to the household rather than a property", async () => {
     expect(visibleNav(false).find((item) => item.label === "Pets")?.href).toBe("/pets");
-    expect(navHref("/pets", property.name)).toBe("/pets");
-    expect(navHref("/pets", null, property.name)).toBe("/pets");
+    expect(navHref("/pets")).toBe("/pets");
 
     // Pet schema has no property_id column.
     const petColumns = Object.keys(pets);

@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, ilike, isNull, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import { db } from "@/server/db";
 import { datasetRows, datasets, type DatasetColumn } from "@/server/db/schema/datasets";
 import type { Actor } from "@/server/auth/types";
@@ -6,6 +6,7 @@ import { ConflictError, NotFoundError, ValidationError } from "@/server/http/err
 import { parseColumns, validateDatasetRow } from "@/server/validation/datasets";
 import { writeAudit } from "./audit";
 import { requirePropertyAccess } from "./authorization";
+import { resolveReadableProperties } from "./properties";
 
 export type Dataset = typeof datasets.$inferSelect;
 export type DatasetRow = typeof datasetRows.$inferSelect;
@@ -239,6 +240,50 @@ export async function listDatasets(actor: Actor, propertyId: string): Promise<Da
   const countByDataset = new Map(counts.map((row) => [row.datasetId, row.n]));
 
   return rows.map((row) => toDatasetView(row, countByDataset.get(row.id) ?? 0));
+}
+
+export interface UnifiedDatasetView extends DatasetView {
+  propertyName: string;
+  propertySlug: string;
+}
+
+/** Unified list entry point: all active datasets across readable places. */
+export async function listDatasetsForActor(actor: Actor): Promise<UnifiedDatasetView[]> {
+  const accessible = await resolveReadableProperties(actor);
+  if (accessible.length === 0) return [];
+  const propertyById = new Map(accessible.map((property) => [property.id, property]));
+  const propertyIds = accessible.map((property) => property.id);
+
+  const rows = await db
+    .select()
+    .from(datasets)
+    .where(and(inArray(datasets.propertyId, propertyIds), isNull(datasets.archivedAt)))
+    .orderBy(desc(datasets.createdAt));
+
+  if (rows.length === 0) return [];
+
+  const counts = await db
+    .select({ datasetId: datasetRows.datasetId, n: sql<number>`count(*)::int` })
+    .from(datasetRows)
+    .innerJoin(datasets, eq(datasetRows.datasetId, datasets.id))
+    .where(
+      and(
+        inArray(datasetRows.propertyId, propertyIds),
+        isNull(datasetRows.archivedAt),
+        isNull(datasets.archivedAt),
+      ),
+    )
+    .groupBy(datasetRows.datasetId);
+  const countByDataset = new Map(counts.map((row) => [row.datasetId, row.n]));
+
+  return rows.map((row) => {
+    const property = propertyById.get(row.propertyId);
+    return {
+      ...toDatasetView(row, countByDataset.get(row.id) ?? 0),
+      propertyName: property?.name ?? "",
+      propertySlug: property?.slug ?? "",
+    };
+  });
 }
 
 export async function getDataset(actor: Actor, datasetId: string): Promise<DatasetView> {

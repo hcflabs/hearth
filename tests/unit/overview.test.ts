@@ -91,8 +91,8 @@ describe("overview presentation helpers", () => {
       lowStock: 1,
     });
     expect(shortcuts.map((shortcut) => ({ label: shortcut.label, href: shortcut.href }))).toEqual([
-      { label: "Inventory", href: "/p/oak/inventory" },
-      { label: "Projects", href: "/p/oak/projects" },
+      { label: "Inventory", href: "/inventory?place=oak" },
+      { label: "Projects", href: "/projects?place=oak" },
     ]);
     expect(shortcuts[0]?.count).toBe(12);
     expect(shortcuts[0]?.hint).toBe("things tracked · 3 to look at");

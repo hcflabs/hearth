@@ -26,6 +26,7 @@ interface ItemGalleryProps {
   locations: LocationLike[];
   selectedIds: string[];
   canWrite: boolean;
+  placeName?: string | null;
   onToggle: (id: string, checked: boolean) => void;
 }
 
@@ -36,6 +37,7 @@ export function ItemGallery({
   locations,
   selectedIds,
   canWrite,
+  placeName,
   onToggle,
 }: ItemGalleryProps) {
   return (
@@ -71,12 +73,14 @@ export function ItemGallery({
             <div className="space-y-3 p-4">
               <div className="min-w-0">
                 <Link
-                  href={`/p/${propertySlug}/inventory/items/${item.id}`}
+                  href={`/p/${item.propertySlug ?? propertySlug}/inventory/items/${item.id}`}
                   className="block truncate font-heading text-lg font-semibold text-foreground hover:text-primary"
                 >
                   {item.name}
                 </Link>
                 <p className="mt-1 truncate text-xs text-muted-foreground">
+                  {item.propertyName ?? placeName ?? "Unknown place"}
+                  {" · "}
                   {locationPath(locations, item.locationId) ?? "No location yet"}
                 </p>
               </div>
@@ -99,7 +103,7 @@ export function ItemGallery({
                   {item.unit ? ` ${item.unit}` : ""}
                 </div>
                 <div className="text-right font-heading text-base font-semibold text-foreground">
-                  {formatMoney(item.currentValueCents, currency)}
+                  {formatMoney(item.currentValueCents, item.currency ?? currency)}
                 </div>
               </div>
             </div>
