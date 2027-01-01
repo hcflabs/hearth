@@ -16,13 +16,15 @@ Implementations:
   [`tests/fixtures/share-booklet/`](../tests/fixtures/share-booklet/)
 - Schema and redaction tests:
   [`tests/unit/share-booklet-schema.test.ts`](../tests/unit/share-booklet-schema.test.ts)
-- Selection workflow, draft service, preview/export document hook, and HTTP
-  routes:
+- Selection workflow, draft service, preview/export document hook, JSON
+  export/import services, and HTTP routes:
   [`src/server/services/booklets.ts`](../src/server/services/booklets.ts),
+  [`src/server/services/bookletImport.ts`](../src/server/services/bookletImport.ts),
   [`src/server/validation/booklets.ts`](../src/server/validation/booklets.ts),
   and [`src/app/api/v1/properties/[propertyId]/booklets`](../src/app/api/v1/properties/[propertyId]/booklets/route.ts)
 - User-facing workflow at `/booklets`:
-  [`src/components/booklets/booklet-builder.tsx`](../src/components/booklets/booklet-builder.tsx)
+  [`src/components/booklets/booklet-builder.tsx`](../src/components/booklets/booklet-builder.tsx),
+  [`src/components/booklets/booklet-import.tsx`](../src/components/booklets/booklet-import.tsx)
 
 This is separate from the full property export bundle (`GET
 /api/v1/export/:propertyId/json`). The full bundle is a backup/restore format;
@@ -459,13 +461,30 @@ HTTP routes under `/api/v1/properties/:propertyId/booklets`:
 | `GET` | `/booklets/:bookletId` | Read one draft. |
 | `PATCH` | `/booklets/:bookletId` | Revise title, selection, or owner notes. |
 | `GET` | `/booklets/:bookletId/preview` | Preview a saved draft. |
+| `GET` | `/booklets/:bookletId/export/json` | Download the validated, redacted JSON booklet (viewer read). |
+
+Global booklet import route:
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `POST` | `/api/v1/booklets/import` | Import a booklet JSON document as a new property (app-admin only, matching property creation). |
 
 Export implementations must call `buildShareBookletForExport(actor, propertyId,
-bookletId)` from `src/server/services/booklets.ts`. It rebuilds the redacted
-document, runs the full v1 validation (including the private-field scan), and
-returns a validated `ShareBooklet` for both JSON serialization and PDF
-rendering. A draft that is incomplete (for example owner notes selected with no
-text) throws a `ValidationError` with the same `issues` shown in preview.
+bookletId)` from `src/server/services/booklets.ts`. `exportBookletJson` wraps it
+for the JSON download route and records a `share_booklet.export` audit event. It
+rebuilds the redacted document, runs the full v1 validation (including the
+private-field scan), and returns a validated `ShareBooklet`. A draft that is
+incomplete (for example owner notes selected with no text) throws a
+`ValidationError` with the same `issues` shown in preview.
+
+`POST /api/v1/booklets/import` passes the request body to
+`importBookletAsNewHouse(actor, input)` in
+`src/server/services/bookletImport.ts`, which validates the whole booklet,
+checks `IMPORT_MAX_ROWS` and request size (`MAX_UPLOAD_MB`), and writes the
+property, membership, default categories, rooms, room changes, metrics, metric
+readings, owner notes, and audit events in one transaction. Only allowlisted
+fields are copied; refs, booklet ids, source UUIDs, timestamps, and generator
+metadata are ignored on import.
 
 `src/server/db/schema/rooms.ts` defines the room-design catalog tables
 (`rooms`, `room_changes`, `room_projects`) that the selection workflow reads;
@@ -485,7 +504,7 @@ ignored after import and new ids are generated.
 | `rooms[].design.changes[]` | New room-change rows linked to the new room; preserve `title`, `description`, `status`; project links are not carried. |
 | `metrics[]` | New metric row with `name`, `description`, `kind`, `unit`, `category`, `aggregation`, `targetValue`; generate a new metric id. |
 | `metrics[].readings[]` | New metric-reading rows linked to the new metric; preserve `recordedOn`, `value`, `notes`. |
-| `ownerNotes` | Import into the new property's handover notes location (at minimum preserve the intro and titled entries without dropping content); do not merge into unrelated property fields or audit data. |
+| `ownerNotes` | Import into the new property's `notes` field as handover notes: preserve the intro and each titled entry as readable text; do not merge into unrelated property fields or audit data. |
 | `manifest`/`exportMetadata` | Bookkeeping only; `schemaVersion`/`kind` control parsing. `bookletId`, timestamps, and generator metadata are not copied into domain rows. |
 
 Import rules:
@@ -498,9 +517,14 @@ Import rules:
   the importing actor as owner/creator.
 - Do not carry over any field marked private in this document. The JSON
   Schema's strictness plus the private-field scan is the enforcement point.
-- Conflict/duplicate handling (for example importing into an existing
-  property) belongs to the import implementation; a v1 booklet is designed for
-  **import as a new house**, so refs are not globally unique merge keys.
+- Conflict/duplicate handling: a v1 booklet is designed for **import as a new
+  house**, so refs are not globally unique merge keys. Each import generates a
+  new property id and, if the source name's slug is already used, a unique
+  suffixed slug. Importing the same booklet more than once creates separate
+  houses with independent rows; it never merges into or overwrites an existing
+  property. Duplicate room/metric refs inside one file are rejected by
+  validation, and the import runs in one transaction so failed imports leave no
+  partial rows behind.
 - Limits in this schema apply on import; additionally enforce the app's
   request/row limits and return actionable `ValidationError` issues.
 

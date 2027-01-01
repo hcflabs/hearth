@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { connection } from "@/server/connection";
 import { PageHeader } from "@/components/empty-state";
 import { BookletBuilder } from "@/components/booklets/booklet-builder";
+import { BookletImport } from "@/components/booklets/booklet-import";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getSessionActor } from "@/server/auth/actor";
 import { listAccessibleProperties } from "@/server/services/properties";
@@ -42,6 +43,7 @@ async function BookletsContent() {
         description="Make a calm handover booklet for the next owners. Choose only the rooms, room-design details, metrics, and notes you want to share."
       />
       <BookletBuilder properties={options} />
+      <BookletImport canImport={actor.isAdmin} />
     </div>
   );
 }

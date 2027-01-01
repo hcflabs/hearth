@@ -2,6 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { BookletBuilder } from "@/components/booklets/booklet-builder";
+import { BookletImport } from "@/components/booklets/booklet-import";
 import {
   BOOKLET_DESIGN_FIELD_OPTIONS,
   bookletDesignFieldLabel,
@@ -41,5 +42,17 @@ describe("BookletBuilder", () => {
     expect(html).toContain("Booklet title");
     expect(html).toContain("Preview contents");
     expect(html).toContain("Save draft");
+    expect(html).toContain("Export JSON");
+  });
+
+  it("shows the booklet import flow for app admins and hides it from other members", () => {
+    const adminHtml = renderToStaticMarkup(createElement(BookletImport, { canImport: true }));
+    expect(adminHtml).toContain("Import a booklet");
+    expect(adminHtml).toContain("Choose a booklet JSON file");
+    expect(adminHtml).toContain("Import as new house");
+
+    const memberHtml = renderToStaticMarkup(createElement(BookletImport, { canImport: false }));
+    expect(memberHtml).toContain("Import a booklet");
+    expect(memberHtml).toContain("Only app admins can import a booklet as a new property.");
   });
 });

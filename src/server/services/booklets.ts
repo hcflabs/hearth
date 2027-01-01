@@ -711,3 +711,31 @@ export async function buildShareBookletForExport(
   }
   return parseShareBooklet(result.booklet);
 }
+
+/**
+ * Builds the validated booklet document for JSON download and records the
+ * export in the property audit trail. Only the redacted, schema-validated
+ * document is ever serialized; source rows are never dumped directly.
+ */
+export async function exportBookletJson(
+  actor: Actor,
+  propertyId: string,
+  bookletId: string,
+): Promise<ShareBooklet> {
+  const booklet = await buildShareBookletForExport(actor, propertyId, bookletId);
+  await writeAudit(actor, {
+    propertyId,
+    action: "share_booklet.export",
+    entityType: "share_booklet",
+    entityId: bookletId,
+    diff: {
+      format: "json",
+      schemaVersion: booklet.schemaVersion,
+      title: booklet.manifest.title,
+      roomCount: booklet.manifest.selection.roomCount,
+      metricCount: booklet.manifest.selection.metricCount,
+      includeOwnerNotes: booklet.manifest.selection.includeOwnerNotes,
+    },
+  });
+  return booklet;
+}
