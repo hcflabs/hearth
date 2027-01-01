@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";
-import { inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { db, pool } from "@/server/db";
 import { auditEvents } from "@/server/db/schema/audit";
 import { account, session, user } from "@/server/db/schema/auth";
@@ -703,6 +703,47 @@ describe("sitter handoff email action", () => {
     expect(tooLong.json.error.issues.subject?.[0]).toBe(
       "Keep the subject to 150 characters or fewer.",
     );
+  });
+
+  it("writes a property-free audit row with a field-name-only diff for the handoff email", async () => {
+    const result = await callJson(
+      emailHandler,
+      "POST",
+      `/api/v1/pets/${petId}/sitter-handoff/email`,
+      writeToken,
+      {
+        to: "sitter@example.com",
+        subject: "Sitter details for Biscuit",
+        message: "Hi Sam, thanks for watching Biscuit.",
+      },
+      petParams(),
+    );
+    expect(result.status).toBe(200);
+
+    const rows = await db
+      .select()
+      .from(auditEvents)
+      .where(
+        and(
+          eq(auditEvents.actorId, regular.id),
+          eq(auditEvents.action, "pet.sitter_handoff.email"),
+          eq(auditEvents.entityId, petId),
+        ),
+      );
+    expect(rows.length).toBeGreaterThan(0);
+    const row = rows[rows.length - 1]!;
+    expect(row.propertyId).toBeNull();
+    expect(row.actorId).toBe(regular.id);
+    expect(row.entityType).toBe("pet");
+    expect(row.entityId).toBe(petId);
+    expect(row.diff).toEqual({ fields: [] });
+    expect(Object.keys(row.diff as Record<string, unknown>)).toEqual(["fields"]);
+
+    const serialized = JSON.stringify(row.diff);
+    expect(serialized).not.toContain("sitter@example.com");
+    expect(serialized).not.toContain("Sitter details for Biscuit");
+    expect(serialized).not.toContain("Hi Sam");
+    expect(serialized).not.toContain("thanks for watching Biscuit");
   });
 
   it("builds identical documents when the same handoff input and clock are used", () => {

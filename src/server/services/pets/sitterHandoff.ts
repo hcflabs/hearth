@@ -13,7 +13,7 @@ import {
 } from "@/lib/pets/sitterHandoff";
 import { sendMail } from "@/server/mail";
 import { requirePetAccess } from "./authorization";
-import { getPetRow } from "./common";
+import { getPetRow, writePetAudit } from "./common";
 
 export type SitterHandoffFormat = "html" | "txt";
 
@@ -149,7 +149,8 @@ export async function emailSitterHandoff(
   petId: string,
   input: EmailSitterHandoffInput,
 ): Promise<{ ok: true; to: string }> {
-  const handoff = await buildForPet(actor, petId, "write");
+  const checked = requirePetAccess(actor, "write");
+  const handoff = await buildForPet(checked, petId, "write");
   const html = renderSitterHandoffHtml(handoff);
   const handoffText = renderSitterHandoffText(handoff);
 
@@ -161,5 +162,11 @@ export async function emailSitterHandoff(
   const subject = (customSubject.length > 0 ? customSubject : defaultSubject).slice(0, 150);
 
   await sendMail({ to: input.to, subject, html, text });
+  await writePetAudit(checked, {
+    action: "pet.sitter_handoff.email",
+    entityType: "pet",
+    entityId: petId,
+    fields: [],
+  });
   return { ok: true, to: input.to };
 }
