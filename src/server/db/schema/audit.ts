@@ -47,4 +47,8 @@ export type AuditEntityType =
   | "pet_emergency_vet"
   | "pet_handling_instructions"
   | "pet_file"
-  | "share_booklet";
+  | "share_booklet"
+  | "room"
+  | "room_change"
+  | "room_media_asset"
+  | "room_project_link";
