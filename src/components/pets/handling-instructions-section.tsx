@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { BookOpenCheck, Pencil, Plus, Trash2 } from "lucide-react";
+import { BookOpenCheck, FileText, Pencil, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -34,6 +34,7 @@ import {
   SectionError,
   SectionLoading,
 } from "./ui";
+import { SitterHandoffDialog } from "./sitter-handoff-dialog";
 
 interface HandlingInstructionsSectionProps {
   petId: string;
@@ -115,6 +116,7 @@ export function HandlingInstructionsSection({
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteError, setDeleteError] = useState("");
   const [deleting, setDeleting] = useState(false);
+  const [handoffOpen, setHandoffOpen] = useState(false);
 
   useEffect(() => {
     const current = ++requestId.current;
@@ -193,10 +195,11 @@ export function HandlingInstructionsSection({
   }
 
   return (
-    <PetSectionCard
-      title="Handling instructions"
-      description="Feeding, medication, behavior, and contact notes for whoever is caring for this pet."
-      action={
+    <div className="space-y-5">
+      <PetSectionCard
+        title="Handling instructions"
+        description="Feeding, medication, behavior, and contact notes for whoever is caring for this pet."
+        action={
         canWrite && instructions ? (
           <div className="flex items-center gap-1.5">
             <Button type="button" variant="outline" className="h-8 gap-1.5 px-3" onClick={openEditor}>
@@ -414,6 +417,32 @@ export function HandlingInstructionsSection({
         error={deleteError}
         onConfirm={() => void confirmDelete()}
       />
-    </PetSectionCard>
+      </PetSectionCard>
+
+      {canWrite ? (
+        <PetSectionCard
+          title="Sitter handoff"
+          description="Share only the essentials with a sitter: pet identity, feeding and medication notes, behavior warnings, emergency vet, and your contact info. Everything else stays private."
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-[0.75rem] bg-muted/20 px-4 py-3 ring-1 ring-foreground/10">
+            <p className="max-w-xl text-sm leading-6 text-muted-foreground">
+              Preview the redacted document first, then print, download, or email the exact same
+              content.
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              className="h-9 gap-1.5 px-3.5"
+              onClick={() => setHandoffOpen(true)}
+            >
+              <FileText className="size-4" strokeWidth={1.5} aria-hidden />
+              Preview sitter handoff
+            </Button>
+          </div>
+        </PetSectionCard>
+      ) : null}
+
+      <SitterHandoffDialog petId={petId} open={handoffOpen} onOpenChange={setHandoffOpen} />
+    </div>
   );
 }
