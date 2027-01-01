@@ -8,6 +8,7 @@ import {
   DEMO_SESSION_ID,
 } from "@/demo/constants";
 import { handlePetsApi } from "@/demo/pets";
+import { handleRoomsApi } from "@/demo/rooms";
 
 type Json = Record<string, unknown>;
 
@@ -110,6 +111,10 @@ async function routeApi(method: string, path: string, search: string, body: Json
   // Pets (household-level, no property scope).
   const petsResponse = handlePetsApi(method, path, search, body);
   if (petsResponse) return petsResponse;
+
+  // Room design catalog and its project-link picker source.
+  const roomsResponse = handleRoomsApi(method, path, search, body);
+  if (roomsResponse) return roomsResponse;
 
   // Exports (also intercepted for anchor clicks by installDemoRuntime).
   if (path.startsWith("/api/v1/export/")) {
@@ -279,7 +284,7 @@ async function readRequestBody(input: RequestInfo | URL, init?: RequestInit): Pr
     if (file instanceof File) {
       result.file = { name: file.name, type: file.type, size: file.size };
     }
-    for (const key of ["kind", "healthRecordId", "caption", "isPrimary"]) {
+    for (const key of ["kind", "healthRecordId", "caption", "isPrimary", "category"]) {
       const value = raw.get(key);
       if (typeof value === "string") result[key] = value;
     }
