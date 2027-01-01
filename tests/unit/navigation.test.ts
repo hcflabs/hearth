@@ -20,6 +20,7 @@ it("groups the sidebar into Everything, Places, and Admin", () => {
     "Projects",
     "Rooms",
     "Pets",
+    "Sitting instructions",
     "Metrics",
     "Datasets",
     "Booklets",
@@ -49,6 +50,7 @@ it("lists flat navigation in the spec order with Settings before Admin", () => {
     "Projects",
     "Rooms",
     "Pets",
+    "Sitting instructions",
     "Metrics",
     "Datasets",
     "Booklets",
@@ -64,6 +66,7 @@ it("uses stable top-level destinations for every sidebar link", () => {
   expect(navHref("/projects")).toBe("/projects");
   expect(navHref("/rooms")).toBe("/rooms");
   expect(navHref("/pets")).toBe("/pets");
+  expect(navHref("/sitting-instructions")).toBe("/sitting-instructions");
   expect(navHref("/properties")).toBe("/properties");
   expect(navHref("/settings")).toBe("/settings");
   expect(navHref("/admin")).toBe("/admin");
@@ -73,6 +76,17 @@ it("keeps Pets active on detail pages and never property-prefixed", () => {
   expect(isNavActive("/pets", "/pets")).toBe(true);
   expect(isNavActive("/pets/90000000-0000-4000-8000-000000000001", "/pets")).toBe(true);
   expect(isNavActive("/p/oak/pets", "/pets")).toBe(false);
+});
+
+it("exposes Sitting instructions as a top-level destination with its own active state", () => {
+  expect(visibleNav(false).find((item) => item.label === "Sitting instructions")).toEqual({
+    label: "Sitting instructions",
+    href: "/sitting-instructions",
+    icon: "sitting",
+  });
+  expect(visibleNavGroups(false)[0]?.items.some((item) => item.href === "/sitting-instructions")).toBe(true);
+  expect(isNavActive("/sitting-instructions", "/sitting-instructions")).toBe(true);
+  expect(isNavActive("/pets", "/sitting-instructions")).toBe(false);
 });
 
 it("lights global sections on unified routes and legacy property URLs", () => {

@@ -1,6 +1,7 @@
 import type { ComponentType } from "react";
 import {
   BookOpen,
+  BookOpenCheck,
   Database,
   FolderKanban,
   Home,
@@ -27,6 +28,7 @@ export const NAV_ICONS: Record<NavIcon, NavIconComponent> = {
   projects: FolderKanban,
   rooms: Palette,
   pets: PawPrint,
+  sitting: BookOpenCheck,
   metrics: Ruler,
   datasets: Database,
   booklets: BookOpen,

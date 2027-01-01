@@ -73,6 +73,7 @@ const MODULE_LABELS: Record<string, string> = {
   projects: "Projects",
   rooms: "Rooms",
   pets: "Pets",
+  "sitting-instructions": "Sitting instructions",
   metrics: "Metrics",
   datasets: "Datasets",
   admin: "Admin",
