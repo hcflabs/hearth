@@ -22,6 +22,7 @@ export interface SystemStatus {
     maintenanceUpcomingDays: number;
     warrantyAlertDays: number;
     expiryAlertDays: number;
+    vaccinationAlertDays: number;
   };
 }
 
@@ -53,6 +54,7 @@ export function getSystemStatus(): SystemStatus {
       maintenanceUpcomingDays: config.MAINTENANCE_UPCOMING_DAYS,
       warrantyAlertDays: config.WARRANTY_ALERT_DAYS,
       expiryAlertDays: config.EXPIRY_ALERT_DAYS,
+      vaccinationAlertDays: config.VACCINATION_ALERT_DAYS,
     },
   };
 }

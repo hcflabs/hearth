@@ -200,6 +200,7 @@ Production prerequisites:
 | `config.MAINTENANCE_UPCOMING_DAYS` | string | `"30"` | Maintenance look-ahead window. |
 | `config.WARRANTY_ALERT_DAYS` | string | `"90"` | Warranty alert window. |
 | `config.EXPIRY_ALERT_DAYS` | string | `"30"` | Expiry alert window. |
+| `config.VACCINATION_ALERT_DAYS` | string | `"30"` | Pet vaccination reminder window. |
 | `persistence.enabled` | bool | `false` | Provision/mount a PVC for uploaded attachments. |
 | `persistence.name` | string | `uploads` | Suffix of the chart-managed PVC name (`<fullname>-uploads`). |
 | `persistence.existingClaim` | string | `""` | Use a pre-existing PVC instead of creating one. |

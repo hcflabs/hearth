@@ -14,6 +14,7 @@ default render matches golden snapshot:
       NODE_ENV: production
       PORT: "3000"
       UPLOAD_DIR: /data/uploads
+      VACCINATION_ALERT_DAYS: "30"
       WARRANTY_ALERT_DAYS: "90"
     kind: ConfigMap
     metadata:
@@ -166,6 +167,7 @@ hpa enabled render matches golden snapshot:
       NODE_ENV: production
       PORT: "3000"
       UPLOAD_DIR: /data/uploads
+      VACCINATION_ALERT_DAYS: "30"
       WARRANTY_ALERT_DAYS: "90"
     kind: ConfigMap
     metadata:
@@ -344,6 +346,7 @@ ingress and hpa enabled render matches golden snapshot:
       NODE_ENV: production
       PORT: "3000"
       UPLOAD_DIR: /data/uploads
+      VACCINATION_ALERT_DAYS: "30"
       WARRANTY_ALERT_DAYS: "90"
     kind: ConfigMap
     metadata:
@@ -547,6 +550,7 @@ ingress enabled render matches golden snapshot:
       NODE_ENV: production
       PORT: "3000"
       UPLOAD_DIR: /data/uploads
+      VACCINATION_ALERT_DAYS: "30"
       WARRANTY_ALERT_DAYS: "90"
     kind: ConfigMap
     metadata:
@@ -724,6 +728,7 @@ production overlay render matches golden snapshot:
       NODE_ENV: production
       PORT: "3000"
       UPLOAD_DIR: /data/uploads
+      VACCINATION_ALERT_DAYS: "30"
       WARRANTY_ALERT_DAYS: "90"
     kind: ConfigMap
     metadata:

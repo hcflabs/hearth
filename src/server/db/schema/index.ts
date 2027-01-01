@@ -5,4 +5,5 @@ export * from "./projects";
 export * from "./metrics";
 export * from "./datasets";
 export * from "./attachments";
+export * from "./pets";
 export * from "./audit";

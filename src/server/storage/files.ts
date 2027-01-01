@@ -52,6 +52,21 @@ export function newStorageKey(propertyId: string, suffix = ""): string {
   return `${safeProperty}/${randomUUID()}${safeSuffix}`;
 }
 
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Generates a non-guessable key under a named scope and a UUID owner. Used by
+ * household-level records (for example pets) that are not property-scoped.
+ */
+export function newScopedStorageKey(scope: string, ownerId: string, suffix = ""): string {
+  const safeScope = scope.replace(/[^A-Za-z0-9_-]/g, "");
+  if (!safeScope) throw new Error("Invalid scope for storage key");
+  if (!UUID_PATTERN.test(ownerId)) throw new Error("Invalid owner id for storage key");
+  const safeSuffix = suffix.replace(/[^A-Za-z0-9._-]/g, "");
+  return `${safeScope}/${ownerId.toLowerCase()}/${randomUUID()}${safeSuffix}`;
+}
+
 export async function putStoredFile(storageKey: string, data: Uint8Array): Promise<void> {
   const full = resolveStoragePath(storageKey);
   await mkdir(path.dirname(full), { recursive: true });

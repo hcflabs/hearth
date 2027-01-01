@@ -5,7 +5,8 @@ export type AppErrorCode =
   | "NOT_FOUND"
   | "CONFLICT"
   | "RATE_LIMITED"
-  | "INTERNAL";
+  | "INTERNAL"
+  | "EMAIL_NOT_CONFIGURED";
 
 export class AppError extends Error {
   readonly status: number;

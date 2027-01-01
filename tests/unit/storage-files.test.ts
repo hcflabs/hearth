@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  newScopedStorageKey,
   newStorageKey,
   readStoredFile,
   putStoredFile,
@@ -29,5 +30,21 @@ describe("storage path safety", () => {
     expect((await readStoredFile(key)).toString()).toBe("hello");
     await removeStoredFile(key);
     await expect(readStoredFile(key)).rejects.toThrow();
+  });
+
+  it("builds scoped keys under a UUID owner and sanitizes scope and suffix", () => {
+    const owner = "3f0c1c1e-2a1f-4a1c-9c11-7f9c4a4b2e11";
+    const key = newScopedStorageKey("pets", owner, ".jpg");
+    expect(key.startsWith(`pets/${owner}/`)).toBe(true);
+    expect(key.endsWith(".jpg")).toBe(true);
+    expect(resolveStoragePath(key).startsWith(uploadRoot())).toBe(true);
+
+    expect(() => newScopedStorageKey("pets", "not-a-uuid")).toThrow(/owner/i);
+    expect(() => newScopedStorageKey("..", owner)).toThrow(/scope/i);
+    const dirty = newScopedStorageKey("pets!", owner.toUpperCase(), "../../x.jpg");
+    expect(dirty.split("/")).toHaveLength(3);
+    expect(dirty.startsWith(`pets/${owner}/`)).toBe(true);
+    expect(dirty.endsWith(".jpg")).toBe(true);
+    expect(resolveStoragePath(dirty).startsWith(uploadRoot())).toBe(true);
   });
 });

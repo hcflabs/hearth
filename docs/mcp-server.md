@@ -228,6 +228,7 @@ Next.js config schema.
 | `MAINTENANCE_UPCOMING_DAYS` | No | `30` | Look-ahead window for upcoming maintenance. |
 | `WARRANTY_ALERT_DAYS` | No | `90` | Look-ahead window for expiring warranties. |
 | `EXPIRY_ALERT_DAYS` | No | `30` | Look-ahead window for expiring items. |
+| `VACCINATION_ALERT_DAYS` | No | `30` | Look-ahead window for upcoming pet vaccinations. |
 | `SMTP_URL` | No | unset | SMTP connection string; when unset, invite/reset links are shown in-app. |
 | `MAIL_FROM` | No | unset | Verified From address for outgoing mail (with `SMTP_URL`). |
 | `DEMO_MODE` | No | `false` | Use bundled demo data with an in-process database; leave `false` for the MCP server. |

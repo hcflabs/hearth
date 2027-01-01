@@ -311,7 +311,7 @@ const systemStatusFixture = {
   defaultCurrency: "USD",
   uploads: { maxUploadMb: 25 },
   imports: { maxRows: 10000 },
-  alertWindows: { maintenanceUpcomingDays: 30, warrantyAlertDays: 90, expiryAlertDays: 30 },
+  alertWindows: { maintenanceUpcomingDays: 30, warrantyAlertDays: 90, expiryAlertDays: 30, vaccinationAlertDays: 30 },
 };
 const taxonomyFixture = {
   propertyId: PROPERTY_ID,
