@@ -46,6 +46,10 @@ import {
   type PropertyOption,
 } from "@/components/property-filter";
 import { CommandPalette } from "@/components/command-palette";
+import {
+  GitHubLinks,
+  GitHubLinksCompact,
+} from "@/components/github-links";
 import { NAV_ICONS } from "@/components/nav-icons";
 import {
   extractPropertySlug,
@@ -356,6 +360,7 @@ function SidebarPanel({
       </nav>
 
       <div className="space-y-1 border-t border-sidebar-border px-3 py-3">
+        <GitHubLinks className="mb-2 border-b border-sidebar-border pb-2" />
         {settingsItem ? (
           <SidebarLink
             item={settingsItem}
@@ -533,6 +538,8 @@ export function AppShell({ actor, properties, children }: AppShellProps) {
                 </DropdownMenuGroup>
               </DropdownMenuContent>
             </DropdownMenu>
+
+            <GitHubLinksCompact className="lg:hidden" />
 
             <Button
               variant="ghost"
