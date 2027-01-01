@@ -132,7 +132,7 @@ export function RoomCard({ room, propertySlug }: { room: RoomCatalogCard; proper
           {stats.length > 0 ? (
             <p className="text-xs text-muted-foreground">{stats.join(" · ")}</p>
           ) : null}
-          <p className="text-xs text-muted-foreground/80">Updated {formatUtcDate(room.updatedAt)}</p>
+          <p className="text-xs text-muted-foreground">Updated {formatUtcDate(room.updatedAt)}</p>
         </div>
       </Link>
     </li>

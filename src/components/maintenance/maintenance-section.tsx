@@ -413,9 +413,9 @@ export function MaintenanceSection({
             return (
               <section key={group.state} className="space-y-3">
                 <div>
-                  <h3 className="font-heading text-lg font-semibold text-foreground">
+                  <h2 className="font-heading text-lg font-semibold text-foreground">
                     {group.title}
-                  </h3>
+                  </h2>
                   <p className="text-sm text-muted-foreground">{group.description}</p>
                 </div>
                 {renderPlanTable(rows)}

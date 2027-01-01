@@ -317,7 +317,7 @@ export function UserTable({ users, search }: UserTableProps) {
                       </TableCell>
                       <TableCell className="px-4 text-sm text-muted-foreground">
                         {friendlyDate(user.lastSeenAt)}
-                        <div className="text-xs text-muted-foreground/80">
+                        <div className="text-xs text-muted-foreground">
                           Joined {friendlyDate(user.createdAt)}
                         </div>
                       </TableCell>

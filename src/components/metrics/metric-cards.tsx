@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
+import { formatUtcDate } from "@/lib/date-format";
 import {
   formatMetricDelta,
   formatMetricNumber,
@@ -110,9 +111,9 @@ export function MetricCards({
           >
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <h3 className="font-heading text-lg font-semibold leading-snug text-foreground">
+                <h2 className="font-heading text-lg font-semibold leading-snug text-foreground">
                   {metric.name}
-                </h3>
+                </h2>
                 <p className="mt-1 text-xs text-muted-foreground">
                   {metricKindLabel(metric.kind)} · {metricAggregationLabel(metric.aggregation)}
                 </p>
@@ -130,7 +131,7 @@ export function MetricCards({
               </p>
               <p className="mt-1 text-xs text-muted-foreground">
                 {metric.latestRecordedOn
-                  ? `Latest reading ${metric.latestRecordedOn}`
+                  ? `Latest reading ${formatUtcDate(metric.latestRecordedOn)}`
                   : "No readings yet"}
               </p>
               <div className="mt-3 h-8">

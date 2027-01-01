@@ -1,34 +1,8 @@
 import type { OverviewAuditEvent } from "@/server/services/overview";
 import { formatUtcDateTime } from "@/lib/date-format";
+import { auditActionLabel } from "@/lib/audit-labels";
 
-const ACTION_LABELS: Record<string, string> = {
-  "item.create": "Item added",
-  "item.update": "Item updated",
-  "item.archive": "Item archived",
-  "item_loan.create": "Item lent out",
-  "item_loan.return": "Item returned",
-  "project.create": "Project started",
-  "project.update": "Project updated",
-  "project.archive": "Project archived",
-  "task.create": "Task added",
-  "task.update": "Task updated",
-  "task.archive": "Task removed",
-  "project_expense.create": "Expense recorded",
-  "maintenance_plan.create": "Upkeep scheduled",
-  "maintenance_plan.update": "Upkeep updated",
-  "maintenance_plan.archive": "Upkeep paused",
-  "maintenance_log.create": "Upkeep logged",
-  "metric.create": "Metric created",
-  "metric.update": "Metric updated",
-  "metric.archive": "Metric archived",
-  "metric_reading.create": "Reading added",
-  "metric_reading.update": "Reading updated",
-  "metric_reading.delete": "Reading removed",
-};
-
-export function auditActionLabel(action: string): string {
-  return ACTION_LABELS[action] ?? action.replace(/[._]/g, " ");
-}
+export { auditActionLabel };
 
 function formatTimestamp(value: Date | string): string {
   return formatUtcDateTime(value);

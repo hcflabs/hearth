@@ -70,7 +70,7 @@ export function PetsListGrid({ pets }: { pets: PetSummary[] }) {
                   {formatPetAge(pet.age, pet.birthDateIsEstimated)} · {petSexLabel(pet.sex)}
                 </p>
                 {pet.birthDate ? (
-                  <p className="text-xs text-muted-foreground/80">
+                  <p className="text-xs text-muted-foreground">
                     Born {formatPetDate(pet.birthDate)}
                     {pet.birthDateIsEstimated ? " (estimated)" : ""}
                   </p>

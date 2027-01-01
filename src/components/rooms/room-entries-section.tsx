@@ -249,7 +249,7 @@ export function RoomEntriesSection({
                       {entry.description}
                     </p>
                   ) : null}
-                  <p className="mt-2 text-xs text-muted-foreground/80">
+                  <p className="mt-2 text-xs text-muted-foreground">
                     Updated {formatUtcDate(entry.updatedAt)}
                   </p>
                 </div>

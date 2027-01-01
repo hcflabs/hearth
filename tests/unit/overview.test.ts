@@ -76,7 +76,8 @@ describe("overview presentation helpers", () => {
 
   it("turns audit actions into human labels", () => {
     expect(auditActionLabel("metric_reading.create")).toBe("Reading added");
-    expect(auditActionLabel("custom.event")).toBe("custom event");
+    expect(auditActionLabel("custom.event")).toBe("Custom event");
+    expect(auditActionLabel("dataset_row.create")).toBe("Row added");
   });
 
   it("links inventory and projects directly from compact shortcut counts", () => {
