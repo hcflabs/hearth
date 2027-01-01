@@ -15,6 +15,13 @@
       "when": 1798759560277,
       "tag": "0001_pet_tracker",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798763977295,
+      "tag": "0002_oval_midnight",
+      "breakpoints": true
     }
   ]
 }

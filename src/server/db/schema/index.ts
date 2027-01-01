@@ -6,4 +6,6 @@ export * from "./metrics";
 export * from "./datasets";
 export * from "./attachments";
 export * from "./pets";
+export * from "./rooms";
+export * from "./booklets";
 export * from "./audit";
