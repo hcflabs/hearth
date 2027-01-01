@@ -36,7 +36,7 @@
 - **Multi-user and multi-property** — individual accounts, configurable OAuth
   providers, invitations, per-property access, and an audit trail.
 - **Import, export, and integrations** — dry-run CSV/JSON imports with
-  previews, property export bundles, scoped API tokens, and a read-only [MCP
+  previews, property export bundles, scoped API tokens, and a scope-gated [MCP
   server](docs/mcp-server.md) for local AI clients.
 - **Private by default** — self-hosted with PostgreSQL 16, local upload
   storage, and no third-party services required.
@@ -101,7 +101,7 @@ full environment reference, OAuth callback URLs, and backups/restore.
 | Guide | Contents |
 | --- | --- |
 | [Self-hosting and operations](docs/self-hosting.md) | Container images and tags, Docker and Compose deployment, configuration reference, OAuth callbacks, backups and restore |
-| [MCP server](docs/mcp-server.md) · [MCP reference](docs/mcp-server-spec.md) | Connecting local AI clients to Hearth's read-only MCP server, and the full tool contracts and authorization rules |
+| [MCP server](docs/mcp-server.md) · [MCP reference](docs/mcp-server-spec.md) | Connecting local AI clients to Hearth's MCP server, granting read vs write scopes per key, and the full tool contracts and authorization rules |
 | [API guide](https://hcflabs.github.io/hearth/docs/api/) | HTTP API conventions and endpoints (also served at `/docs/api` on a running instance) |
 | [Release automation](docs/release-automation.md) · [Helm chart](charts/hearth/README.md) | Chart versioning, release approval and publication, and Kubernetes installation |
 | [Development guide](docs/development.md) · [AGENTS.md](AGENTS.md) | Repository layout, tests and checks, static demo build, and project conventions |
