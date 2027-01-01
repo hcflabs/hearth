@@ -21,9 +21,9 @@ it("creates every domain and auth table", async () => {
       'items','item_field_definitions','maintenance_plans','maintenance_logs',
       'item_loans','item_links','projects','tasks','project_expenses','metrics',
       'metric_readings','datasets','dataset_rows','attachments','rooms',
-      'room_changes','room_projects','share_booklets')`);
+      'room_changes','room_projects','room_media_assets','share_booklets')`);
   const rows = result.rows as { n: number }[];
-  expect(rows[0]?.n).toBe(29);
+  expect(rows[0]?.n).toBe(30);
 });
 
 it("enforces unique property slugs", async () => {
