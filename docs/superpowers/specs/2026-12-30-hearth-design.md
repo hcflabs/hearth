@@ -579,7 +579,8 @@ never pure `#000` or `#fff`.
   - Sidebar top: Hearth wordmark. There is no property dropdown or switcher;
     sidebar destinations are stable global routes.
   - Grouped navigation with uppercase labels: **EVERYTHING** — Overview,
-    Inventory, Projects, Rooms, Pets, Metrics, Datasets, Booklets; **PLACES** —
+    Inventory, Projects, Rooms, Pets, Sitting instructions, Metrics, Datasets,
+    Booklets; **PLACES** —
     Places (`/properties`); **ADMIN** — Admin (`/admin`) for app admins only;
     and **Settings** pinned at the bottom with the user menu.
   - Every top-level list shows all objects across the accessible places, with
@@ -622,6 +623,7 @@ never pure `#000` or `#fff`.
 | `/datasets` | Unified dataset list across places, with place badge. |
 | `/p/[propertySlug]/datasets/[datasetId]` | Dataset grid. |
 | `/pets` | Household-level pets list (top-level, no property scope). |
+| `/sitting-instructions` | Household house-sitting and pet-sitting instructions editor, with scope (all pets / selected pets) and an actionable empty state; reachable in one click from the sidebar and the Pets page header. Per-pet notes remain supplementary on the pet detail page. |
 | `/booklets` | Share booklets. |
 | `/global` | Legacy URL; redirects to `/`. |
 | `/properties` | Accessible properties ("Places you keep"); create for app admins. |

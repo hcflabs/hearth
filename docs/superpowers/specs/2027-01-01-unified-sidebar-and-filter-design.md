@@ -111,7 +111,7 @@ Rules:
 | Block | Label | Items (sentence case) |
 | --- | --- | --- |
 | Brand | — | Hearth wordmark → `/` |
-| Group | `EVERYTHING` | Overview, Inventory, Projects, Rooms, Pets, Metrics, Datasets, Booklets |
+| Group | `EVERYTHING` | Overview, Inventory, Projects, Rooms, Pets, Sitting instructions, Metrics, Datasets, Booklets |
 | Group | `PLACES` | Places (`/properties`) |
 | Group (app admins only) | `ADMIN` | Admin (`/admin`), separated by a warm border |
 | Footer | — | Settings pinned at the bottom, GitHub links, user menu (unchanged) |
@@ -142,6 +142,7 @@ Rules:
 | `/projects` | Projects | All projects across places; optional `?place=&room=` narrowing |
 | `/rooms` | Rooms | Room design catalog across places |
 | `/pets` | Pets | Household-level, already global |
+| `/sitting-instructions` | Sitting instructions | Household-level house-sitting and pet-sitting instructions; reachable in one click from the Pets page header |
 | `/metrics` | Metrics | All metrics across places |
 | `/datasets` | Datasets | All datasets across places |
 | `/booklets` | Booklets | Already global |

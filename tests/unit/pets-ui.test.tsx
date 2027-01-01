@@ -2,7 +2,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it } from "vitest";
 import { PetOverview, PET_DETAIL_TABS } from "@/components/pets/pet-detail";
-import { PetsDenseList } from "@/components/pets/pets-list";
+import { PetsDenseList, PetsList } from "@/components/pets/pets-list";
+import { PetSittingInstructions } from "@/components/pets/pet-sitting-instructions";
 import { _resetDemoPetsForTests, handlePetsApi } from "@/demo/pets";
 import type {
   HandlingInstructionsResponse,
@@ -97,6 +98,23 @@ describe("PetOverview", () => {
     expect(html).toContain("Health records");
     expect(html).not.toContain("storageKey");
     expect(html).not.toContain("thumbnailStorageKey");
+  });
+});
+
+describe("Sitting instructions entry points", () => {
+  it("links to the household sitting instructions editor from the pets page header", () => {
+    const html = renderToStaticMarkup(createElement(PetsList));
+    expect(html).toContain('href="/sitting-instructions"');
+    expect(html).toContain("Sitting instructions");
+  });
+
+  it("demotes the pet detail section to supplementary notes with a link to the household editor", () => {
+    const html = renderToStaticMarkup(
+      createElement(PetSittingInstructions, { petId: FIRST_PET, canWrite: true }),
+    );
+    expect(html).toContain("Pet-specific sitting notes");
+    expect(html).toContain("Edit household instructions");
+    expect(html).toContain('href="/sitting-instructions"');
   });
 });
 

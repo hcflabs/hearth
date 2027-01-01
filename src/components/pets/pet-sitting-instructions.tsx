@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { BookOpenCheck, Pencil, Plus, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -118,24 +119,33 @@ export function PetSittingInstructions({ petId, canWrite }: PetSittingInstructio
   return (
     <>
       <PetSectionCard
-        title="Sitting instructions"
-        description="General house-sitting and pet-sitting instructions that apply to this pet, plus any note that applies only to this pet. Pet-specific notes never replace the general instructions — they sit alongside them."
+        title="Pet-specific sitting notes"
+        description="Supplementary notes that apply only to this pet. Household-wide house-sitting and pet-sitting instructions live in Sitting instructions."
         action={
-          canWrite ? (
-            <Button type="button" variant="outline" className="h-8 gap-1.5 px-3" onClick={openEditor}>
-              {override ? (
-                <>
-                  <Pencil className="size-3.5" strokeWidth={1.5} aria-hidden />
-                  Edit pet note
-                </>
-              ) : (
-                <>
-                  <Plus className="size-4" strokeWidth={1.5} aria-hidden />
-                  Add pet note
-                </>
-              )}
-            </Button>
-          ) : null
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Link
+              href="/sitting-instructions"
+              className={buttonVariants({ variant: "outline", className: "h-8 gap-1.5 px-3" })}
+            >
+              <BookOpenCheck className="size-3.5" strokeWidth={1.5} aria-hidden />
+              Edit household instructions
+            </Link>
+            {canWrite ? (
+              <Button type="button" variant="outline" className="h-8 gap-1.5 px-3" onClick={openEditor}>
+                {override ? (
+                  <>
+                    <Pencil className="size-3.5" strokeWidth={1.5} aria-hidden />
+                    Edit pet note
+                  </>
+                ) : (
+                  <>
+                    <Plus className="size-4" strokeWidth={1.5} aria-hidden />
+                    Add pet note
+                  </>
+                )}
+              </Button>
+            ) : null}
+          </div>
         }
       >
         {loading ? (
@@ -145,13 +155,30 @@ export function PetSittingInstructions({ petId, canWrite }: PetSittingInstructio
         ) : globalInstructions.length === 0 && !override ? (
           <SectionEmpty
             icon={<BookOpenCheck className="size-5" strokeWidth={1.5} aria-hidden />}
-            title="No sitting instructions yet"
-            description="Create general house-sitting and pet-sitting instructions once, then add a short pet-specific note here only when this pet needs something extra."
+            title="No sitting notes for this pet yet"
+            description="Create household house-sitting and pet-sitting instructions once in Sitting instructions, then add a short pet-specific note here only when this pet needs something extra."
+            action={
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <Link href="/sitting-instructions" className={buttonVariants({ className: "h-9 gap-1.5 px-4" })}>
+                  <BookOpenCheck className="size-4" strokeWidth={1.5} aria-hidden />
+                  Create sitting instructions
+                </Link>
+                {canWrite ? (
+                  <Button type="button" variant="outline" className="h-9 gap-1.5 px-4" onClick={openEditor}>
+                    <Plus className="size-4" strokeWidth={1.5} aria-hidden />
+                    Add pet note
+                  </Button>
+                ) : null}
+              </div>
+            }
           />
         ) : (
           <div className="space-y-4">
             {globalInstructions.length > 0 ? (
               <div className="space-y-3">
+                <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted-foreground">
+                  Household instructions that apply to this pet
+                </p>
                 {globalInstructions.map((instruction) => (
                   <article
                     key={instruction.id}

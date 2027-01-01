@@ -427,7 +427,7 @@ git commit -m "feat: add admin user management and API token keys"
 - Create: `src/app/(app)/layout.tsx`, `src/components/app-shell.tsx`, `src/components/command-palette.tsx`, `src/components/nav.ts`, `src/app/(app)/page.tsx`, `src/app/(app)/inventory/page.tsx`, `src/app/(app)/projects/page.tsx`, `src/app/(app)/rooms/page.tsx`, `src/app/(app)/metrics/page.tsx`, `src/app/(app)/datasets/page.tsx`, `src/app/(app)/p/[propertySlug]/layout.tsx`, `src/app/(app)/p/[propertySlug]/page.tsx`, `src/lib/place-filter.ts`, `src/components/list/place-room-filter-bar.tsx`, `tests/unit/navigation.test.ts`, `tests/unit/place-filter.test.ts`
 
 **Interfaces:**
-- `visibleNavGroups(isAdmin: boolean): NavGroup[]` — groups `everything` (Overview, Inventory, Projects, Rooms, Pets, Metrics, Datasets, Booklets), `places` (Places), and `admin` (admins only); Settings is `visibleFooterNav()`.
+- `visibleNavGroups(isAdmin: boolean): NavGroup[]` — groups `everything` (Overview, Inventory, Projects, Rooms, Pets, Sitting instructions, Metrics, Datasets, Booklets), `places` (Places), and `admin` (admins only); Settings is `visibleFooterNav()`.
 - `navHref(href: string): string` — sidebar destinations are stable global routes (no property-slug rewriting).
 - `resolvePlaceRoomFilter(...)`, `listFilterHref(...)`, `placeSelectionState(...)`, `roomSelectionState(...)`, `formatFilterCountLabel(...)` — optional `?place=<slug>` / `?room=<roomId>` narrowing with AND semantics, room implies place, clearing place clears room.
 - Legacy `/p/<slug>/inventory` and `/p/<slug>/projects` redirect to `/inventory?place=<slug>` and `/projects?place=<slug>`; `/global` redirects to `/`.

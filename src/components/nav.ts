@@ -4,6 +4,7 @@ export type NavIcon =
   | "projects"
   | "rooms"
   | "pets"
+  | "sitting"
   | "metrics"
   | "datasets"
   | "booklets"
@@ -31,6 +32,7 @@ const EVERYTHING_NAV: readonly NavItem[] = [
   { label: "Projects", href: "/projects", icon: "projects" },
   { label: "Rooms", href: "/rooms", icon: "rooms" },
   { label: "Pets", href: "/pets", icon: "pets" },
+  { label: "Sitting instructions", href: "/sitting-instructions", icon: "sitting" },
   { label: "Metrics", href: "/metrics", icon: "metrics" },
   { label: "Datasets", href: "/datasets", icon: "datasets" },
   { label: "Booklets", href: "/booklets", icon: "booklets" },
