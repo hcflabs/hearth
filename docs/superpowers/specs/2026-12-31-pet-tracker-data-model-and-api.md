@@ -386,6 +386,31 @@ Empty strings are stored as `null` for every nullable text field. `PUT` is full 
 content fields (omitted or null clears); `GET` returns `{ handlingInstructions: null }` if no active
 row exists. `DELETE` archives the active row.
 
+### 3.10 `sitting_instructions`, `sitting_instruction_pets`, `pet_sitting_instruction_overrides` — global sitting instructions and per-pet notes
+
+Global sitting instructions are household-level records with no `property_id` and no owning pet.
+Two kinds are stored as separate documents: `house_sitting` and `pet_sitting`. `scope` is either
+`all_pets` or `selected_pets`; for `selected_pets`, `sitting_instruction_pets` links the document
+to active pets. Every content field is `sitter-safe` and printable.
+
+`pet_sitting_instruction_overrides` holds at most one active (`archived_at IS NULL`) pet-specific
+note per pet. It is shown alongside the applicable global documents and never replaces them.
+
+- `sitting_instructions`: `id` uuid PK, `kind` text not null (`house_sitting` |
+  `pet_sitting`), `title` text not null ≤120, `content` text not null ≤20000, `scope` text not
+  null default `all_pets`, `created_by`/`updated_by` user FK set null, `created_at`/`updated_at`
+  timestamptz not null default now(), `archived_at` timestamptz null.
+- `sitting_instruction_pets`: composite PK `(instruction_id, pet_id)`, FKs cascade.
+- `pet_sitting_instruction_overrides`: `id` uuid PK, `pet_id` uuid not null FK cascade, `content`
+  text not null ≤20000, `needs_review` boolean not null default false, `reviewed_at` timestamptz
+  null, audit columns, partial unique index `pet_sitting_instruction_overrides_one_active_unique`
+  on `(pet_id) WHERE archived_at IS NULL`.
+
+Migration `0009` backfills existing active `pet_handling_instructions` care/feeding/medication/
+behavior/contact guide text into `pet_sitting_instruction_overrides` with `needs_review = true`,
+preserving the original handling row; blank-only rows create no override. The rollback drops the
+three new tables. `needs_review` clears when the household saves or reviews the note.
+
 ## 4. Authorization model
 
 Pets are not property-scoped, so property roles do not apply. The contract adds one helper in
@@ -940,6 +965,35 @@ Handoff rendering rules:
   It must not log sensitive values and must not attach files. If `SMTP_URL`/`MAIL_FROM` are
   missing, return 503 `email_not_configured`. A test must mock `src/server/mail.ts` and assert the
   sent payload contains no sensitive fields.
+
+### 6.7.1 Global sitting instructions and per-pet notes
+
+Base: `/api/v1/sitting-instructions` (household-scoped, no pet required).
+
+| Method | Path | Auth | Request | Response |
+|---|---|---|---|---|
+| `GET` | `/api/v1/sitting-instructions` | read | Query: `kind?` (`house_sitting` \| `pet_sitting`), `scope?`, `petId?`, `includeArchived?`, `page`, `limit` | `200 { sittingInstructions: SittingInstruction[], total, page, limit }` |
+| `POST` | `/api/v1/sitting-instructions` | write | Body: `kind`, `title` (≤120), `content` (≤20000), `scope?` default `all_pets`, `petIds?` required when `scope=selected_pets` | `201 { sittingInstruction }` |
+| `GET` | `/api/v1/sitting-instructions/{instructionId}` | read | — | `200 { sittingInstruction }` |
+| `PATCH` | `/api/v1/sitting-instructions/{instructionId}` | write | Any subset of create fields (including `petIds`, `scope`) | `200 { sittingInstruction }` |
+| `DELETE` | `/api/v1/sitting-instructions/{instructionId}` | write / admin for purge | Query: `purge=true` | `200 { ok: true }` |
+
+`SittingInstruction`: `id, kind, title, content, scope, petIds, createdBy, updatedBy, createdAt,
+updatedAt, archivedAt`. `petIds` is `[]` for `all_pets`.
+
+Per-pet notes and applicable global documents:
+
+| Method | Path | Auth | Request | Response |
+|---|---|---|---|---|
+| `GET` | `/api/v1/pets/{petId}/sitting-instructions` | read | Query: `kind?` | `200 { sittingInstructions: SittingInstruction[], override: PetSittingInstructionOverride \| null }` (active global docs applicable to this pet plus active note) |
+| `GET` | `/api/v1/pets/{petId}/sitting-instruction-override` | read | — | `200 { override: PetSittingInstructionOverride \| null }` |
+| `PUT` | `/api/v1/pets/{petId}/sitting-instruction-override` | write | Body: `content` (required ≤20000) | `200 { override }`; creates or replaces, sets `needsReview = false`, sets `reviewedAt` |
+| `DELETE` | `/api/v1/pets/{petId}/sitting-instruction-override` | write / admin for purge | Query: `purge=true` | `200 { ok: true }` |
+
+`PetSittingInstructionOverride`: `id, petId, content, needsReview, reviewedAt, createdBy,
+updatedBy, createdAt, updatedAt, archivedAt`. Archived pets return `404` on handoff; override
+writes to archived pets return `409`. Existing `pet_handling_instructions` endpoints remain
+unchanged.
 
 ### 6.8 Files
 

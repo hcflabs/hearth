@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { PawPrint, Plus, Search } from "lucide-react";
+import { BookOpenCheck, PawPrint, Plus, Search } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -186,10 +186,23 @@ export function PetsList() {
         title="Your animal family"
         description="Health records, weight, vaccinations, and sitter notes for the animals in your care — kept together and always yours."
         action={
-          <Link href="/pets/new" className={buttonVariants({ size: "lg", className: "gap-1.5" })}>
-            <Plus className="size-4" strokeWidth={1.5} aria-hidden />
-            Add a pet
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href="/sitting-instructions"
+              className={buttonVariants({
+                variant: "outline",
+                size: "lg",
+                className: "gap-1.5",
+              })}
+            >
+              <BookOpenCheck className="size-4" strokeWidth={1.5} aria-hidden />
+              Sitting instructions
+            </Link>
+            <Link href="/pets/new" className={buttonVariants({ size: "lg", className: "gap-1.5" })}>
+              <Plus className="size-4" strokeWidth={1.5} aria-hidden />
+              Add a pet
+            </Link>
+          </div>
         }
       />
 

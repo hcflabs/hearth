@@ -301,6 +301,65 @@ export interface HandlingInstructionsResponse {
   handlingInstructions: HandlingInstructions | null;
 }
 
+export type SittingInstructionKind = "house_sitting" | "pet_sitting";
+
+export type SittingInstructionScope = "all_pets" | "selected_pets";
+
+export interface SittingInstruction {
+  id: string;
+  kind: SittingInstructionKind;
+  title: string;
+  content: string;
+  scope: SittingInstructionScope;
+  petIds: string[];
+  createdBy: string | null;
+  updatedBy: string | null;
+  createdAt: string;
+  updatedAt: string;
+  archivedAt: string | null;
+}
+
+export interface SittingInstructionListResponse {
+  sittingInstructions: SittingInstruction[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+export interface SittingInstructionResponse {
+  sittingInstruction: SittingInstruction;
+}
+
+export interface SittingInstructionWriteInput {
+  kind: SittingInstructionKind;
+  title: string;
+  content: string;
+  scope?: SittingInstructionScope;
+  petIds?: string[];
+}
+
+export interface PetSittingInstructionOverride {
+  id: string;
+  petId: string;
+  content: string;
+  needsReview: boolean;
+  reviewedAt: string | null;
+  createdBy: string | null;
+  updatedBy: string | null;
+  createdAt: string;
+  updatedAt: string;
+  archivedAt: string | null;
+}
+
+export interface PetSittingInstructionsResponse {
+  sittingInstructions: SittingInstruction[];
+  override: PetSittingInstructionOverride | null;
+}
+
+export interface PetSittingInstructionOverrideResponse {
+  override: PetSittingInstructionOverride | null;
+}
+
 export interface PetFileListResponse {
   files: PetFile[];
   total: number;

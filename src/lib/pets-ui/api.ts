@@ -17,12 +17,19 @@ import type {
   PetFileKind,
   PetFileListResponse,
   PetListResponse,
+  PetSittingInstructionOverride,
+  PetSittingInstructionOverrideResponse,
+  PetSittingInstructionsResponse,
   PetSummary,
   PetWriteInput,
   SitterHandoff,
   SitterHandoffEmailInput,
   SitterHandoffEmailResponse,
   SitterHandoffResponse,
+  SittingInstruction,
+  SittingInstructionListResponse,
+  SittingInstructionResponse,
+  SittingInstructionWriteInput,
   Vaccination,
   VaccinationListResponse,
   VaccinationReminder,
@@ -447,6 +454,99 @@ export async function getSitterHandoff(petId: string): Promise<SitterHandoff> {
     `/api/v1/pets/${encodeURIComponent(petId)}/sitter-handoff`,
   );
   return body.handoff;
+}
+
+// --- Global sitting instructions -------------------------------------------
+
+export async function listSittingInstructions(
+  params: {
+    kind?: SittingInstruction["kind"];
+    scope?: SittingInstruction["scope"];
+    petId?: string;
+    includeArchived?: boolean;
+    page?: number;
+    limit?: number;
+  } = {},
+): Promise<SittingInstructionListResponse> {
+  const query = queryString({
+    kind: params.kind,
+    scope: params.scope,
+    petId: params.petId,
+    includeArchived: params.includeArchived ? "true" : undefined,
+    page: params.page,
+    limit: params.limit ?? 100,
+  });
+  return requestJson<SittingInstructionListResponse>(`/api/v1/sitting-instructions${query}`);
+}
+
+export async function createSittingInstruction(
+  input: SittingInstructionWriteInput,
+): Promise<SittingInstruction> {
+  const body = await requestJson<SittingInstructionResponse>(
+    "/api/v1/sitting-instructions",
+    jsonRequest("POST", input),
+  );
+  return body.sittingInstruction;
+}
+
+export async function updateSittingInstruction(
+  instructionId: string,
+  input: Partial<SittingInstructionWriteInput>,
+): Promise<SittingInstruction> {
+  const body = await requestJson<SittingInstructionResponse>(
+    `/api/v1/sitting-instructions/${encodeURIComponent(instructionId)}`,
+    jsonRequest("PATCH", input),
+  );
+  return body.sittingInstruction;
+}
+
+export async function archiveSittingInstruction(instructionId: string, purge = false): Promise<void> {
+  const query = purge ? "?purge=true" : "";
+  await requestJson<{ ok: true }>(
+    `/api/v1/sitting-instructions/${encodeURIComponent(instructionId)}${query}`,
+    { method: "DELETE" },
+  );
+}
+
+export async function getPetSittingInstructions(
+  petId: string,
+  kind?: SittingInstruction["kind"],
+): Promise<PetSittingInstructionsResponse> {
+  const query = queryString({ kind });
+  return requestJson<PetSittingInstructionsResponse>(
+    `/api/v1/pets/${encodeURIComponent(petId)}/sitting-instructions${query}`,
+  );
+}
+
+export async function getPetSittingInstructionOverride(
+  petId: string,
+): Promise<PetSittingInstructionOverride | null> {
+  const body = await requestJson<PetSittingInstructionOverrideResponse>(
+    `/api/v1/pets/${encodeURIComponent(petId)}/sitting-instruction-override`,
+  );
+  return body.override;
+}
+
+export async function putPetSittingInstructionOverride(
+  petId: string,
+  content: string,
+): Promise<PetSittingInstructionOverride> {
+  const body = await requestJson<{ override: PetSittingInstructionOverride }>(
+    `/api/v1/pets/${encodeURIComponent(petId)}/sitting-instruction-override`,
+    jsonRequest("PUT", { content }),
+  );
+  return body.override;
+}
+
+export async function archivePetSittingInstructionOverride(
+  petId: string,
+  purge = false,
+): Promise<void> {
+  const query = purge ? "?purge=true" : "";
+  await requestJson<{ ok: true }>(
+    `/api/v1/pets/${encodeURIComponent(petId)}/sitting-instruction-override${query}`,
+    { method: "DELETE" },
+  );
 }
 
 export function sitterHandoffExportUrl(petId: string, format: "html" | "txt"): string {
