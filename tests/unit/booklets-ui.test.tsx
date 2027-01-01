@@ -43,6 +43,7 @@ describe("BookletBuilder", () => {
     expect(html).toContain("Preview contents");
     expect(html).toContain("Save draft");
     expect(html).toContain("Export JSON");
+    expect(html).toContain("Export PDF");
   });
 
   it("shows the booklet import flow for app admins and hides it from other members", () => {
