@@ -95,9 +95,12 @@ fails loudly.
   smoke test (`helm package` -> `helm repo index` -> loopback HTTP repository
   -> `helm repo add` / `helm search repo` / `helm pull` / `helm template`).
   Nothing is published.
-- `push` to `main` -> **validate**, then **release**: prepare the `Chart.yaml`
-  bump on `chart-release/bump`, open or update the bump PR, enable auto-merge
-  once required checks pass, and report that production approval is required.
+- `push` to `main` (filtered by an explicit `paths` allowlist of code, chart,
+  build, script and workflow inputs) -> **validate**, then **release**: prepare
+  the `Chart.yaml` bump on `chart-release/bump`, open or update the bump PR,
+  enable auto-merge once required checks pass, and report that production
+  approval is required. Documentation-only pushes (`docs/**`, `*.md`, `LICENSE`,
+  etc.) do not run the release pipeline.
 - `workflow_dispatch` -> defaults to `dry_run=true`, which runs **validate**
   including the version preview on the selected branch/tag and skips
   **release** and **publish**. With `dry_run=false` on `main`, **release**
@@ -106,7 +109,9 @@ fails loudly.
   exists at `HEAD` with release assets, and the `production` environment gate
   passed.
 
-The **validate** job runs on every PR and push to `main` and is paired with
+The **validate** job runs on every PR (intentionally unfiltered so the required
+`chart lint + template + kubeconform` check is never left pending on a
+docs-only PR) and on code/chart-changing pushes to `main`. It is paired with
 the **chart-ci** job from `.github/workflows/chart-ci.yaml` as required status
 checks in branch protection.
 
@@ -127,8 +132,9 @@ checks in branch protection.
 - Creates a kind cluster when Docker/kind are available and runs
   `ct install --all` with `charts/hearth/ci/kind-values.yaml`; if kind or
   Docker is unavailable the step reports the skip without failing.
-- Runs on `pull_request` (all PRs), `push` to `main`, and `workflow_dispatch`;
-  it has no write permissions or secrets.
+- Runs on `pull_request` (all PRs, unfiltered because `chart-ci` is a required
+  check), `push` to `main` only when chart/build inputs change, and
+  `workflow_dispatch`; it has no write permissions or secrets.
 
 Golden snapshots (`charts/hearth/tests/__snapshot__/*.snap`) are regenerated
 with `make chart-test-update` (`helm unittest --update-snapshot`). The
@@ -168,6 +174,18 @@ workflow never pushes directly to `main`, it squash-merges the
 `chart-release/bump` PR after all three checks pass. See
 [`CHART_RELEASE_TOKEN`](#chart_release_token) for the automation token that
 opens the bump PR so its check workflows run.
+
+### Path filters and required checks
+
+All three required PR checks are deliberately left unfiltered on
+`pull_request`: if a required workflow is skipped by `paths`/`paths-ignore`,
+GitHub leaves its status check pending and blocks the merge. Documentation-only
+pushes to `main` are filtered by explicit `paths` allowlists so they do not run
+CI, chart CI, the chart release pipeline, the Pages demo deploy, or the image
+build/publish. The **Hearth Image** workflow additionally guards tag pushes
+(GitHub ignores `paths` filters for tags) by diffing the tagged commit and
+skipping the build when it changes only documentation. Manual `workflow_dispatch`
+runs remain available for explicit validation or release approval.
 
 ## Production environment and approval gate
 

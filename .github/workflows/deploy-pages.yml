@@ -12,6 +12,21 @@ name: Deploy demo to GitHub Pages
 on:
   push:
     branches: [main]
+    paths:
+      - 'src/**'
+      - 'public/**'
+      - 'drizzle/**'
+      - 'scripts/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'next.config.ts'
+      - 'tsconfig.json'
+      - 'postcss.config.mjs'
+      - 'eslint.config.mjs'
+      - 'vitest.config.mts'
+      - 'components.json'
+      - 'drizzle.config.ts'
+      - '.github/workflows/deploy-pages.yml'
   workflow_dispatch:
 
 permissions:

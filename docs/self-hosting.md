@@ -52,7 +52,9 @@ people in **Admin → Users** and invitations in **Admin → Invitations**. Keep
 Prebuilt production images are published to GitHub Container Registry:
 **[hcflabs/hearth](https://github.com/hcflabs/hearth/pkgs/container/hearth)**.
 `.github/workflows/hearth-image.yml` builds, scans, and pushes them; pull
-requests build and scan only.
+requests build and scan only. Branch/PR runs are limited to image build inputs,
+and tag-triggered builds are skipped when the tagged commit only changes
+documentation.
 
 Supported platform: `linux/amd64` (single architecture). The image runs as the
 unprivileged `hearth` user (UID/GID 1001), listens on port 3000, and stores
