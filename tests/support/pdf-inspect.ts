@@ -42,6 +42,30 @@ function inflateObjectStream(body: string): string | null {
   }
 }
 
+const CP1252_HIGH = [
+  0x20ac, 0x0081, 0x201a, 0x0192, 0x201e, 0x2026, 0x2020, 0x2021, 0x02c6,
+  0x2030, 0x0160, 0x2039, 0x0152, 0x008d, 0x017d, 0x008f, 0x0090, 0x2018,
+  0x2019, 0x201c, 0x201d, 0x2022, 0x2013, 0x2014, 0x02dc, 0x2122, 0x0161,
+  0x203a, 0x0153, 0x009d, 0x017e, 0x0178,
+];
+
+/**
+ * Decode WinAnsi (cp1252) bytes explicitly instead of relying on
+ * `TextDecoder("windows-1252")`, whose mapping of 0x80-0x9F depends on the
+ * runtime's ICU build.
+ */
+function decodeWinAnsi(bytes: Uint8Array): string {
+  let out = "";
+  for (const byte of bytes) {
+    if (byte >= 0x80 && byte <= 0x9f) {
+      out += String.fromCodePoint(CP1252_HIGH[byte - 0x80] ?? byte);
+    } else {
+      out += String.fromCharCode(byte);
+    }
+  }
+  return out;
+}
+
 function decodeLiteral(raw: string): string {
   const bytes: number[] = [];
   for (let i = 0; i < raw.length; i++) {
@@ -86,13 +110,13 @@ function decodeLiteral(raw: string): string {
       i++;
     }
   }
-  return new TextDecoder("windows-1252").decode(Uint8Array.from(bytes));
+  return decodeWinAnsi(Uint8Array.from(bytes));
 }
 
 function decodeHex(hex: string): string {
   const cleaned = hex.replace(/\s+/g, "");
   const normalized = cleaned.length % 2 === 0 ? cleaned : `${cleaned}0`;
-  return new TextDecoder("windows-1252").decode(Buffer.from(normalized, "hex"));
+  return decodeWinAnsi(Uint8Array.from(Buffer.from(normalized, "hex")));
 }
 
 function decodeTextTokens(fragment: string): string {
