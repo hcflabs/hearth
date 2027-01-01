@@ -28,7 +28,8 @@ npm test                # unit + integration (needs Postgres on 5432)
 npm run build
 ```
 
-Integration tests expect `postgresql://hearth:***@localhost:5432/hearth_test` (created by
+Integration tests expect
+`postgresql://hearth:***@localhost:5432/hearth_test` (created by
 `docker compose up -d db`). Docker acceptance checks:
 
 ```bash
