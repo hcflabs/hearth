@@ -2,6 +2,7 @@ export type NavIcon =
   | "overview"
   | "inventory"
   | "projects"
+  | "pets"
   | "metrics"
   | "datasets"
   | "properties"
@@ -18,6 +19,7 @@ const PRIMARY_NAV: readonly NavItem[] = [
   { label: "Overview", href: "/", icon: "overview" },
   { label: "Inventory", href: "/inventory", icon: "inventory" },
   { label: "Projects", href: "/projects", icon: "projects" },
+  { label: "Pets", href: "/pets", icon: "pets" },
   { label: "Metrics", href: "/metrics", icon: "metrics" },
   { label: "Datasets", href: "/datasets", icon: "datasets" },
   { label: "Properties", href: "/properties", icon: "properties" },
@@ -64,13 +66,19 @@ export function navHref(
 ): string {
   if (!currentSlug) {
     if (!fallbackSlug) return href;
-    if (href === "/" || href === "/properties" || href === "/settings" || href.startsWith("/admin")) {
+    if (
+      href === "/" ||
+      href === "/properties" ||
+      href === "/settings" ||
+      href === "/pets" ||
+      href.startsWith("/admin")
+    ) {
       return href;
     }
     return `/p/${fallbackSlug}${href}`;
   }
   if (href === "/") return `/p/${currentSlug}`;
-  if (href === "/properties" || href === "/settings" || href.startsWith("/admin")) {
+  if (href === "/properties" || href === "/settings" || href === "/pets" || href.startsWith("/admin")) {
     return href;
   }
   return `/p/${currentSlug}${href}`;

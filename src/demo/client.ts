@@ -7,6 +7,7 @@ import {
   DEMO_PROJECT_IDS,
   DEMO_SESSION_ID,
 } from "@/demo/constants";
+import { handlePetsApi } from "@/demo/pets";
 
 type Json = Record<string, unknown>;
 
@@ -105,6 +106,10 @@ async function routeApi(method: string, path: string, search: string, body: Json
     // sign-in/sign-up and social redirects return a usable session envelope.
     return jsonResponse({ token: "demo-session-token", user: demoUser(), session: demoSession(), status: true });
   }
+
+  // Pets (household-level, no property scope).
+  const petsResponse = handlePetsApi(method, path, search, body);
+  if (petsResponse) return petsResponse;
 
   // Exports (also intercepted for anchor clicks by installDemoRuntime).
   if (path.startsWith("/api/v1/export/")) {
@@ -268,7 +273,18 @@ async function readRequestBody(input: RequestInfo | URL, init?: RequestInit): Pr
       return {};
     }
   }
-  if (raw instanceof FormData) return {};
+  if (raw instanceof FormData) {
+    const result: Json = {};
+    const file = raw.get("file");
+    if (file instanceof File) {
+      result.file = { name: file.name, type: file.type, size: file.size };
+    }
+    for (const key of ["kind", "healthRecordId", "caption", "isPrimary"]) {
+      const value = raw.get(key);
+      if (typeof value === "string") result[key] = value;
+    }
+    return result;
+  }
   if (input instanceof Request && input.body) {
     try {
       const text = await input.clone().text();

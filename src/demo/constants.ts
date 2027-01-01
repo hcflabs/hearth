@@ -76,6 +76,11 @@ export const DEMO_PROJECT_IDS: Record<string, string[]> = {
 
 export const DEMO_PROPERTY_IDS: string[] = DEMO_PROPERTIES.map((property) => property.id);
 
+export const DEMO_PET_IDS = [
+  "90000000-0000-4000-8000-000000000001",
+  "90000000-0000-4000-8000-000000000002",
+] as const;
+
 export const DEMO_INVITE_TOKEN = "demo-invite-token";
 
 /** sha256("demo-invite-token") — matches hashToken() in invitations service. */

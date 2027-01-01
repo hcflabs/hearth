@@ -31,15 +31,26 @@ it("hides Admin from non-admins", () => {
 
 it("lists primary navigation in the spec order", () => {
   const labels = visibleNav(false).map((n) => n.label);
-  expect(labels.slice(0, 7)).toEqual([
+  expect(labels.slice(0, 8)).toEqual([
     "Overview",
     "Inventory",
     "Projects",
+    "Pets",
     "Metrics",
     "Datasets",
     "Properties",
     "Settings",
   ]);
+});
+
+it("keeps Pets top-level and never property-prefixed", () => {
+  expect(navHref("/pets", "oak")).toBe("/pets");
+  expect(navHref("/pets", null)).toBe("/pets");
+  expect(navHref("/pets", null, "oak")).toBe("/pets");
+  expect(isNavActive("/pets", "/pets", null)).toBe(true);
+  expect(isNavActive("/pets", "/pets", "oak")).toBe(true);
+  expect(isNavActive("/pets/90000000-0000-4000-8000-000000000001", "/pets", null)).toBe(true);
+  expect(isNavActive("/p/oak/pets", "/pets", "oak")).toBe(false);
 });
 
 it("prefixes module links with the active property", () => {
