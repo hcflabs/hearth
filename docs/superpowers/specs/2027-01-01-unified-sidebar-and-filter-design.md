@@ -346,7 +346,7 @@ bar.
    semantics, URL round-trip, no property-filter control in the shell, and
    permission isolation on filtered lists.
 8. **Docs:** `t_2c9e1846` updated the design spec, route map, README, DESIGN.md,
-   PRODUCT.md, AGENTS.md, screenshots, and this spec.
+   PRODUCT.md, development guide, screenshots, and this spec.
 
 ## 10. Builder decisions (resolved)
 
