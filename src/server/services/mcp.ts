@@ -23,7 +23,7 @@ import {
   type ProjectView,
   type Task,
 } from "./projects";
-import { getProperty, listPropertySummaries, type PropertySummary } from "./properties";
+import { getProperty } from "./properties";
 
 export interface ItemDetail {
   item: Item;
@@ -47,17 +47,6 @@ export interface PropertyTaxonomy {
 }
 
 export type AttachmentPublic = Omit<Attachment, "storageKey" | "thumbnailStorageKey">;
-
-/**
- * Property cards filtered to the token's bound property, if it is scoped.
- * The actor never sees another property's name or address.
- */
-export async function listScopedPropertySummaries(actor: Actor): Promise<PropertySummary[]> {
-  const summaries = await listPropertySummaries(actor);
-  const boundPropertyId = actor.token?.propertyId ?? null;
-  if (!boundPropertyId) return summaries;
-  return summaries.filter((summary) => summary.property.id === boundPropertyId);
-}
 
 /** One inventory item with its links, loans, plans, and 20 latest logs. */
 export async function getItemDetail(actor: Actor, itemId: string): Promise<ItemDetail> {

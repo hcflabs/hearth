@@ -7,12 +7,10 @@ import {
 import { InsufficientScopeError, NotFoundError } from "@/server/http/errors";
 
 export type ToolName =
-  | "list_properties"
   | "get_overview"
   | "search_items"
   | "get_item"
   | "list_maintenance"
-  | "list_maintenance_logs"
   | "list_loans"
   | "list_projects"
   | "get_project"
@@ -27,10 +25,9 @@ export type ToolName =
 /**
  * All-of scope requirements for every MCP tool in docs/mcp/api-key-scopes.md.
  * Every definition in TOOL_DEFINITIONS must have an explicit entry; unknown or
- * missing entries fail closed at call time.
+ * missing entries fail closed at call time. Removed tools have no entry.
  */
 export const TOOL_REQUIRED_SCOPES: Readonly<Record<ToolName, readonly ApiTokenScope[]>> = {
-  list_properties: ["read:property", "read:property_member", "read:item"],
   get_overview: [
     "read:property",
     "read:property_member",
@@ -43,8 +40,7 @@ export const TOOL_REQUIRED_SCOPES: Readonly<Record<ToolName, readonly ApiTokenSc
   ],
   search_items: ["read:item"],
   get_item: ["read:item", "read:loan", "read:maintenance_plan", "read:maintenance_log"],
-  list_maintenance: ["read:maintenance_plan"],
-  list_maintenance_logs: ["read:maintenance_log"],
+  list_maintenance: ["read:maintenance_plan", "read:maintenance_log"],
   list_loans: ["read:loan"],
   list_projects: ["read:project"],
   get_project: ["read:project", "read:task", "read:expense"],
@@ -70,7 +66,6 @@ export function requiredScopesForTool(name: string): readonly ApiTokenScope[] | 
 }
 
 export function requiredScopesForResource(uri: string): readonly ApiTokenScope[] {
-  if (uri === "hearth://system/status") return ["read:system"];
   if (/^hearth:\/\/properties\/[^/]+\/taxonomy$/.test(uri)) {
     return ["read:location", "read:category", "read:field_definition"];
   }

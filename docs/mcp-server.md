@@ -11,19 +11,17 @@ rules, and v1 scope, see
 
 The server uses MCP protocol revision `2025-11-25` (older client revisions
 supported by the official SDK are negotiated during `initialize`) and exposes
-16 read-only tools plus 2 read-only resources. Every tool is annotated
-`readOnlyHint: true`; v1 has no write tools.
+14 read-only tools plus 1 read-only resource template (no fixed resources).
+Every tool is annotated `readOnlyHint: true`; v1 has no write tools.
 
 ### Tools
 
 | Tool | Purpose |
 | --- | --- |
-| `list_properties` | List properties the token can access, with role, counts, and total inventory value. Use the returned `id` as `property_id`. |
-| `get_overview` | Household or portfolio overview: inventory totals (per-property `totalValueCents` and totals by currency), alerts, overdue tasks, recent audit activity. |
+| `get_overview` | Household or portfolio overview: inventory totals (per-property `totalValueCents` and totals by currency), alerts, overdue tasks; portfolio mode lists accessible properties with role, member count, address fields and item count; single-property mode includes recent audit activity. |
 | `search_items` | Search/filter inventory items by text, location, category, status, condition, tag, warranty window, value, and more. |
 | `get_item` | One item with its links, loans, maintenance plans, and 20 most recent maintenance logs. |
-| `list_maintenance` | Maintenance plans for a property, filtered by due state or item. |
-| `list_maintenance_logs` | Recent maintenance log entries for a property or item. |
+| `list_maintenance` | Maintenance plans (`view: "plans"`, default) filtered by due state or item, or recent maintenance logs (`view: "logs"`). |
 | `list_loans` | Item loans for a property, filtered by open/returned/overdue or item. |
 | `list_projects` | Projects with budget/actual/remaining summaries. |
 | `get_project` | One project with its tasks and expenses. |
@@ -33,14 +31,13 @@ supported by the official SDK are negotiated during `initialize`) and exposes
 | `query_dataset` | One page of rows from a dataset. |
 | `list_attachments` | Attachment metadata (no file bytes or thumbnails). |
 | `list_audit_events` | Audit events; non-admins must pass `property_id`. |
-| `get_insurance_report` | Valuation/insurance schedule grouped by category, location, or currency. |
+| `get_insurance_report` | Valuation/insurance schedule grouped by category or location. |
 
-### Resources
+### Resource templates
 
-| URI | Name | Notes |
+| URI template | Name | Notes |
 | --- | --- | --- |
 | `hearth://properties/{propertyId}/taxonomy` | `property_taxonomy` | Locations, categories, and custom field definitions for a property. |
-| `hearth://system/status` | `system_status` | Non-secret configuration summary; requires an admin token. |
 
 For descriptions, JSON Schemas, return shapes, and error codes, use
 [`docs/mcp-server-spec.md`](mcp-server-spec.md) (sections 5–8).
@@ -241,8 +238,7 @@ keep `DEMO_MODE=false` for MCP use.
 
 Token scopes and property binding provide the MCP-specific configuration:
 `read` is enough for every v1 tool; an optional property binding restricts
-every call and even `list_properties` to that property. The
-`hearth://system/status` resource additionally requires an app-admin user.
+every call, including the `get_overview` portfolio list, to that property.
 
 ## Troubleshooting
 
@@ -294,15 +290,14 @@ dependencies are missing or the server was started outside the repo root.
   and `npm run db:migrate` has been applied. If the web app is running,
   `curl http://localhost:3000/api/health` should report a healthy database.
 - `{"error":{"code":"forbidden",...}}` — the token's user lacks the required
-  role or access. For `hearth://system/status` the user must be an app admin;
-  for `list_audit_events`, non-admins must pass a `property_id`.
+  role or access. For `list_audit_events`, non-admins must pass a `property_id`.
 - `{"error":{"code":"not_found",...}}` — the requested entity does not exist,
   or the token is property-bound and you passed a different `property_id`.
   Hearth intentionally uses `not_found`/`forbidden` without revealing whether
   another property exists.
-- An empty `list_properties` result means the token's user has no property
-  memberships (or no membership on the bound property). Ask a property owner
-  to add the user or create the token for a member with access.
+- An empty `get_overview` portfolio `properties` list means the token's user has
+  no property memberships (or no membership on the bound property). Ask a
+  property owner to add the user or create the token for a member with access.
 
 ### Verify the server is responding
 
@@ -326,7 +321,7 @@ exit with a stderr message describes the startup problem.
 For a fuller end-to-end check, run the smoke-test script in
 [`scripts/mcp_smoke.sh`](../scripts/mcp_smoke.sh) (or `npm run mcp:smoke` with
 the same environment). It starts the server over
-stdio, performs the handshake, lists tools, calls `list_properties` and
+stdio, performs the handshake, lists tools, calls `get_overview` and
 `search_items`, checks structured validation errors, and prints a PASS/FAIL
 summary:
 
@@ -338,7 +333,7 @@ HEARTH_API_TOKEN="hsk_REPLACE_WITH_YOUR_API_TOKEN" scripts/mcp_smoke.sh
 ```
 
 It exits non-zero on failure. It requires the token's user to have access to
-at least one property; otherwise the `list_properties` check fails. The
+at least one property; otherwise the `get_overview` portfolio check fails. The
 automated cover for the same surface lives in
 [`tests/unit/mcp-surface.test.ts`](../tests/unit/mcp-surface.test.ts),
 [`tests/unit/mcp-handlers.test.ts`](../tests/unit/mcp-handlers.test.ts), and

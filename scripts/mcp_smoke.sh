@@ -168,12 +168,20 @@ results.push(
 );
 
 results.push(
-  await check("tools/list exposes the 16 read-only tools", async () => {
+  await check("tools/list exposes the 14 read-only tools", async () => {
     const result = await request("tools/list");
     listedTools = Array.isArray(result?.tools) ? result.tools : [];
-    assert(listedTools.length === 16, `expected 16 tools, got ${listedTools.length}`);
-    assert(listedTools.some((tool) => tool.name === "list_properties"), "list_properties missing");
+    assert(listedTools.length === 14, `expected 14 tools, got ${listedTools.length}`);
+    assert(listedTools.some((tool) => tool.name === "get_overview"), "get_overview missing");
     assert(listedTools.some((tool) => tool.name === "search_items"), "search_items missing");
+    assert(
+      !listedTools.some((tool) => tool.name === "list_properties"),
+      "list_properties should be merged into get_overview",
+    );
+    assert(
+      !listedTools.some((tool) => tool.name === "list_maintenance_logs"),
+      "list_maintenance_logs should be merged into list_maintenance",
+    );
     for (const tool of listedTools) {
       assert(tool.annotations?.readOnlyHint === true, `${tool.name} is not marked read-only`);
       assert(tool.annotations?.destructiveHint === false, `${tool.name} is marked destructive`);
@@ -182,12 +190,14 @@ results.push(
 );
 
 results.push(
-  await check("tools/call list_properties returns properties", async () => {
-    const result = await callTool("list_properties", {});
+  await check("tools/call get_overview portfolio returns properties", async () => {
+    const result = await callTool("get_overview", {});
     assert(result?.isError !== true, `tool returned error: ${JSON.stringify(result)}`);
     const payload = parseToolJson(result);
     assert(Array.isArray(payload.properties), "properties is not an array");
     assert(payload.properties.length > 0, "no accessible properties returned for this token");
+    assert(typeof payload.properties[0]?.role === "string", "property role missing");
+    assert(typeof payload.properties[0]?.memberCount === "number", "property memberCount missing");
     properties = payload.properties;
   }),
 );
@@ -195,7 +205,7 @@ results.push(
 results.push(
   await check("tools/call search_items returns a paged result", async () => {
     const propertyId = properties[0]?.id;
-    assert(typeof propertyId === "string", "no property id available from list_properties");
+    assert(typeof propertyId === "string", "no property id available from get_overview");
     const result = await callTool("search_items", { property_id: propertyId, limit: 5 });
     assert(result?.isError !== true, `tool returned error: ${JSON.stringify(result)}`);
     const payload = parseToolJson(result);
