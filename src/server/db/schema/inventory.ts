@@ -1,11 +1,13 @@
 import { sql } from "drizzle-orm";
 import {
   boolean,
+  check,
   date,
   index,
   integer,
   jsonb,
   numeric,
+  pgSequence,
   pgTable,
   text,
   timestamp,
@@ -57,6 +59,13 @@ export const itemCategories = pgTable(
   ],
 );
 
+/**
+ * Global sequence for auto-generated item codes. The `items.item_code` default
+ * reads this sequence, so every auto-assigned code is globally unique across
+ * all properties, item types, and templates.
+ */
+export const itemCodeSequence = pgSequence("item_code_seq", { startWith: 1, increment: 1 });
+
 export const items = pgTable(
   "items",
   {
@@ -69,6 +78,18 @@ export const items = pgTable(
       onDelete: "set null",
     }),
     categoryId: uuid("category_id").references(() => itemCategories.id, { onDelete: "set null" }),
+    /**
+     * Canonical human-readable code, globally unique across every item type,
+     * template, and property. User-supplied values are normalized to uppercase
+     * and checked in the item service; the unique index is the backstop.
+     */
+    itemCode: text("item_code")
+      .notNull()
+      .default(sql`'ITM-' || lpad(nextval('item_code_seq')::text, 6, '0')`),
+    /** Type discriminator: one of the built-in or template-provided type keys. */
+    type: text("type").notNull().default("general"),
+    /** Type-specific payload validated against the item's template field set. */
+    metadata: jsonb("metadata").$type<Record<string, unknown>>().notNull().default(sql`'{}'::jsonb`),
     name: text("name").notNull(),
     description: text("description"),
     notes: text("notes"),
@@ -84,6 +105,7 @@ export const items = pgTable(
     modelYear: integer("model_year"),
     manufacturer: text("manufacturer"),
     brand: text("brand"),
+    /** Canonical acquisition date (date the household acquired the item). */
     purchaseDate: date("purchase_date"),
     purchaseCostCents: integer("purchase_cost_cents"),
     purchaseVendor: text("purchase_vendor"),
@@ -108,6 +130,8 @@ export const items = pgTable(
   },
   (table) => [
     index("items_property_idx").on(table.propertyId),
+    uniqueIndex("items_item_code_unique").on(table.itemCode),
+    check("items_item_code_not_blank", sql`${table.itemCode} <> ''`),
     uniqueIndex("items_property_asset_tag_unique").on(table.propertyId, table.assetTag),
     uniqueIndex("items_property_external_id_unique")
       .on(table.propertyId, table.externalId)

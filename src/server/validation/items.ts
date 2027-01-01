@@ -37,7 +37,29 @@ const tagsSchema = z
 
 const customFieldsSchema = z.record(z.string(), z.unknown());
 
+export const itemCodeSchema = z
+  .string()
+  .trim()
+  .min(1, "Enter an item code.")
+  .max(64, "That item code is a little too long.")
+  .regex(/^[A-Za-z0-9][A-Za-z0-9._-]*$/, "Use letters, numbers, dots, dashes, or underscores.")
+  .transform((value) => value.toUpperCase());
+
+export const itemTypeSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .regex(
+    /^[a-z][a-z0-9_]{0,63}$/,
+    "Use lowercase letters, numbers, and underscores, starting with a letter.",
+  );
+
+const metadataSchema = z.record(z.string(), z.unknown());
+
 const baseFields = {
+  itemCode: itemCodeSchema.optional(),
+  type: itemTypeSchema.optional(),
+  metadata: z.union([metadataSchema, z.null()]).optional(),
   description: nullableText,
   notes: nullableText,
   quantity: optionalQuantity,
