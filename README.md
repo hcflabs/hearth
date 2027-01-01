@@ -16,9 +16,9 @@
 
 [Live demo](https://hcflabs.github.io/hearth/) · [Self-hosting](docs/self-hosting.md) · [Documentation](#documentation) · [MCP server](docs/mcp-server.md) · [Helm chart](charts/hearth/README.md)
 
-<img src="docs/screenshots/home-overview.jpg" alt="Hearth home overview showing summary cards, attention alerts, and recent activity" width="900" />
+<img src="docs/screenshots/home-overview.jpg" alt="Hearth portfolio overview with grouped Everything, Places, and Admin sidebar navigation, summary cards, attention alerts, and recent activity" width="900" />
 
-<sub>Home overview — what is here, what has been happening, and what needs a little attention.</sub>
+<sub>Portfolio overview — every place in one calm view, with grouped navigation and no property switcher.</sub>
 
 </div>
 
@@ -27,6 +27,10 @@
 - **Inventory** — items, locations, categories, custom fields, photographs,
   receipts, and manuals; QR asset labels; warranty, expiry, and maintenance
   alerts; loan tracking; and printable valuation/insurance reports.
+- **See everything first** — Inventory, Projects, Rooms, Metrics, and Datasets
+  list every object across the places you can access, with ownership shown on
+  each row or card. Optional Place and Room filters let you zoom in without
+  hiding the rest of the sidebar's stable navigation.
 - **Maintenance** — recurring maintenance plans with intervals, instructions,
   due dates, and a completion log.
 - **Projects** — projects with status, priority, budget, tasks, assignees, and
@@ -45,7 +49,12 @@
 
 | Inventory | Projects | Datasets |
 | :---: | :---: | :---: |
-| ![Hearth inventory table showing items, locations, conditions, values, and warranty status](docs/screenshots/inventory.jpg) | ![Hearth projects list showing budgets, task status, and progress](docs/screenshots/projects.jpg) | ![Hearth dataset detail with typed columns and rows](docs/screenshots/dataset-detail.jpg) |
+| ![Hearth unified inventory table showing all items across places with Place and Room columns, status, conditions, values, and warranty status](docs/screenshots/inventory.jpg) | ![Hearth unified projects list across places showing place badges, room tags, budgets, task status, and progress](docs/screenshots/projects.jpg) | ![Hearth dataset detail with typed columns and rows](docs/screenshots/dataset-detail.jpg) |
+
+The Place and Room filter bar sits above Inventory and Projects: everything is
+listed by default, and you can narrow to a place or room with removable chips.
+See the [unified sidebar and filter design](docs/superpowers/specs/2027-01-01-unified-sidebar-and-filter-design.md)
+for states, responsive behaviour, and accessibility notes.
 
 ## Quick start
 
@@ -106,7 +115,7 @@ full environment reference, OAuth callback URLs, and backups/restore.
 | [Release automation](docs/release-automation.md) · [Helm chart](charts/hearth/README.md) | Chart versioning, release approval and publication, and Kubernetes installation |
 | [Development guide](docs/development.md) · [AGENTS.md](AGENTS.md) | Repository layout, tests and checks, static demo build, and project conventions |
 | [Share booklet schema](docs/share-booklet-schema.md) · [JSON Schema](docs/schemas/share-booklet.v1.schema.json) | Versioned moving share booklet contract, shareable vs private field rules, validation, fixtures, and import mapping |
-| [Design spec](docs/superpowers/specs/2026-12-30-hearth-design.md) · [Implementation plan](docs/superpowers/plans/2026-12-30-hearth-implementation.md) | Product goals, data model, interface direction, and delivery plan |
+| [Design spec](docs/superpowers/specs/2026-12-30-hearth-design.md) · [Unified sidebar and filter spec](docs/superpowers/specs/2027-01-01-unified-sidebar-and-filter-design.md) · [Implementation plan](docs/superpowers/plans/2026-12-30-hearth-implementation.md) | Product goals, data model, interface direction, unified list/filter behaviour, and delivery plan |
 | [Security policy](SECURITY.md) | Supported versions and how to report a vulnerability privately |
 
 ## Development

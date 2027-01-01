@@ -134,7 +134,7 @@ A warm earthy palette anchored on cream canvas and espresso ink, with clay as th
 
 ## Layout
 - Centered content container max-width 1200px (settings 1000px) with 24px gutters on small screens and 32px at `sm` (640px) and up; card padding 20–24px.
-- Authenticated shell: persistent 256px left sidebar at `lg` (1024px) and up, 56px sticky top bar, content scrolls in the remaining column. Sidebar collapses to an off-canvas sheet below `lg`.
+- Authenticated shell: persistent 256px left sidebar at `lg` (1024px) and up, 56px sticky top bar, content scrolls in the remaining column. Sidebar collapses to an off-canvas sheet below `lg`. Page-level Place/Room narrowing sits under list headers, not in the sidebar.
 - Breakpoints follow Tailwind defaults: `sm` 640px, `md` 768px, `lg` 1024px, `xl` 1280px.
 - Vertical rhythm uses 4px increments; page header sits 24–32px above its first section; cards sit 16–20px apart.
 
@@ -156,7 +156,8 @@ Surfaces are flat and calm, layered tonally (canvas → surface → muted) with 
 - **Inputs & Selects** — 32px tall (40px on auth forms), warm border, transparent fill, 0.625rem radius; placeholder uses muted ink; focus shows terracotta border + 3px ring; invalid shows brick border and 3px brick-tinted ring.
 - **Cards** — warm surface, 1rem radius, `ring-1 ring-foreground/10`, 20–24px padding; flat, no shadow.
 - **Badges** — pill, 20px tall, 12px medium text, soft tinted background from clay/sage/honey/brick/teal tokens; status/priority/condition text always accompanies colour.
-- **Navigation** — 256px sidebar; active item uses honey tint with a 0.5px clay left indicator; inactive items use muted ink with honey/50 hover; focus ring matches buttons. Admin section separated by border with uppercase 0.65rem label.
+- **Navigation** — 256px sidebar; active item uses honey tint with a 0.5px clay left indicator; inactive items use muted ink with honey/50 hover; focus ring matches buttons. Sidebar groups use uppercase 0.65rem labels: **EVERYTHING** (Overview, Inventory, Projects, Rooms, Pets, Metrics, Datasets, Booklets), **PLACES** (Places), and **ADMIN** (admins only, separated by border), with Settings pinned in the footer. There is no property dropdown or switcher; destinations are stable global routes.
+- **List narrowing bar** — on Inventory and Projects, an optional page-level bar directly under the header: outline `Place` and `Room` popover triggers, the module's existing filters, a right-aligned tabular count (`14 items across 3 places` or `2 of 14 items`), and removable honey-tinted chips with a `Clear all` action. On small screens a single Filters button opens a bottom sheet with the same controls. Filtering never changes what sidebar items point to.
 - **Tables** — comfortable 44–48px rows, sticky-feeling warm header (`bg-muted/40`), thin dividers, warm row hover (`bg-accent/50`), selection state honey tint; horizontal scroll contained within the card when columns exceed width.
 - **Dialogs & Sheets** — Base UI dialogs/sheets, dark scrim, 1rem radius, label + description, focus trapped, Esc closes; destructive confirmations use brick buttons and plain recovery copy.
 - **Auth shell** — centered 384px warm card on cream canvas with radial honey glow and Fraunces "Welcome home." heading.
