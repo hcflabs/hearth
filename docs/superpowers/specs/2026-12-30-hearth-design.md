@@ -623,7 +623,7 @@ never pure `#000` or `#fff`.
 | `/datasets` | Unified dataset list across places, with place badge. |
 | `/p/[propertySlug]/datasets/[datasetId]` | Dataset grid. |
 | `/pets` | Household-level pets list (top-level, no property scope). |
-| `/sitting-instructions` | Household house-sitting and pet-sitting instructions editor, with scope (all pets / selected pets) and an actionable empty state; reachable in one click from the sidebar and the Pets page header. Per-pet notes remain supplementary on the pet detail page. |
+| `/sitting-instructions` | Household house-sitting and pet-sitting instructions editor, with scope (all pets / selected pets) and an actionable empty state; reachable in one click from the sidebar and the Pets page header. Includes an **Export PDF** action that renders the active documents, covered pets, and emergency contacts as a print-safe handoff sheet, and is disabled with an explanation when nothing exists to export. Per-pet notes remain supplementary on the pet detail page. |
 | `/booklets` | Share booklets. |
 | `/global` | Legacy URL; redirects to `/`. |
 | `/properties` | Accessible properties ("Places you keep"); create for app admins. |

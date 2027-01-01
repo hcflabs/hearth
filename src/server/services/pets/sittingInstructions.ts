@@ -1,6 +1,8 @@
 import { and, asc, eq, exists, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import { db } from "@/server/db";
 import {
+  petEmergencyVets,
+  petHandlingInstructions,
   petSittingInstructionOverrides,
   pets,
   sittingInstructionPets,
@@ -10,6 +12,12 @@ import {
 } from "@/server/db/schema/pets";
 import type { Actor } from "@/server/auth/types";
 import { NotFoundError, ValidationError } from "@/server/http/errors";
+import {
+  buildSittingInstructionsDocument,
+  resolveApplicablePets,
+  sittingInstructionsPdfFileName,
+} from "@/lib/sitting-instructions-document";
+import { renderSittingInstructionsPdf } from "@/lib/sitting-instructions-pdf";
 import { requirePetAccess, requirePetAdmin } from "./authorization";
 import {
   assertUuidParam,
@@ -478,6 +486,131 @@ export async function putPetSittingInstructionOverride(
     fields: ["content"],
   });
   return serializePetSittingInstructionOverride(inserted);
+}
+
+export interface SittingInstructionsPdfExport {
+  pdf: Buffer;
+  filename: string;
+  instructionCount: number;
+  petCount: number;
+}
+
+const EMPTY_SITTING_INSTRUCTIONS_MESSAGE =
+  "There are no sitting instructions to export yet. Add house-sitting or pet-sitting instructions first.";
+
+/**
+ * Renders the active household sitting instructions (both kinds) plus the
+ * covered pets and any emergency contacts into a print-safe PDF. Read access
+ * is enough: the document contains only sitter-facing handoff content.
+ */
+export async function exportSittingInstructionsPdf(
+  actor: Actor,
+): Promise<SittingInstructionsPdfExport> {
+  const checked = requirePetAccess(actor, "read");
+  const rows = await db
+    .select()
+    .from(sittingInstructions)
+    .where(isNull(sittingInstructions.archivedAt))
+    .orderBy(
+      asc(sittingInstructions.kind),
+      asc(sittingInstructions.createdAt),
+      asc(sittingInstructions.id),
+    );
+  if (rows.length === 0) {
+    throw new NotFoundError(EMPTY_SITTING_INSTRUCTIONS_MESSAGE);
+  }
+
+  const petIdsByInstruction = await loadPetIdsForInstructions(rows.map((row) => row.id));
+  const instructions = rows.map((row) => ({
+    kind: row.kind,
+    title: row.title,
+    content: row.content,
+    scope: row.scope,
+    petIds: petIdsByInstruction.get(row.id) ?? [],
+  }));
+
+  const petRows = await db
+    .select({
+      id: pets.id,
+      name: pets.name,
+      species: pets.species,
+      breed: pets.breed,
+      archivedAt: pets.archivedAt,
+    })
+    .from(pets)
+    .where(isNull(pets.archivedAt))
+    .orderBy(asc(pets.name));
+  const applicablePetIds = resolveApplicablePets(instructions, petRows).map((pet) => pet.id);
+
+  const handling =
+    applicablePetIds.length > 0
+      ? await db
+          .select({
+            petId: petHandlingInstructions.petId,
+            ownerContactName: petHandlingInstructions.ownerContactName,
+            ownerContactPhone: petHandlingInstructions.ownerContactPhone,
+            ownerContactEmail: petHandlingInstructions.ownerContactEmail,
+            backupContactName: petHandlingInstructions.backupContactName,
+            backupContactPhone: petHandlingInstructions.backupContactPhone,
+          })
+          .from(petHandlingInstructions)
+          .where(
+            and(
+              inArray(petHandlingInstructions.petId, applicablePetIds),
+              isNull(petHandlingInstructions.archivedAt),
+            ),
+          )
+      : [];
+  const emergencyVets =
+    applicablePetIds.length > 0
+      ? await db
+          .select({
+            petId: petEmergencyVets.petId,
+            clinicName: petEmergencyVets.clinicName,
+            phone: petEmergencyVets.phone,
+            addressLine1: petEmergencyVets.addressLine1,
+            addressLine2: petEmergencyVets.addressLine2,
+            city: petEmergencyVets.city,
+            region: petEmergencyVets.region,
+            postalCode: petEmergencyVets.postalCode,
+            country: petEmergencyVets.country,
+            hours: petEmergencyVets.hours,
+          })
+          .from(petEmergencyVets)
+          .where(
+            and(
+              inArray(petEmergencyVets.petId, applicablePetIds),
+              isNull(petEmergencyVets.archivedAt),
+            ),
+          )
+      : [];
+
+  const document = buildSittingInstructionsDocument({
+    instructions,
+    pets: petRows,
+    handling,
+    emergencyVets,
+    generatedAt: new Date(),
+  });
+  if (!document) {
+    throw new NotFoundError(EMPTY_SITTING_INSTRUCTIONS_MESSAGE);
+  }
+
+  const pdf = await renderSittingInstructionsPdf(document);
+
+  await writePetAudit(checked, {
+    action: "sitting_instruction.export",
+    entityType: "sitting_instruction",
+    entityId: "household",
+    fields: ["pdf"],
+  });
+
+  return {
+    pdf,
+    filename: sittingInstructionsPdfFileName(document.generatedAt),
+    instructionCount: rows.length,
+    petCount: document.pets.length,
+  };
 }
 
 export async function deletePetSittingInstructionOverride(

@@ -6,6 +6,12 @@ import {
   sitterHandoffFileName,
   type SitterHandoff,
 } from "@/lib/pets/sitterHandoff";
+import { renderSimplePdf } from "@/lib/simple-pdf";
+import {
+  buildSittingInstructionsDocument,
+  sittingInstructionsDocumentLines,
+  sittingInstructionsPdfFileName,
+} from "@/lib/sitting-instructions-document";
 import type {
   EmergencyVet,
   HandlingInstructions,
@@ -1176,6 +1182,69 @@ export function handlePetsApi(method: string, path: string, search: string, body
       return json({ sittingInstruction: record }, 201);
     }
     return null;
+  }
+
+  // --- Sitting instructions PDF export (demo) ------------------------------
+  if (path === "/api/v1/sitting-instructions/export") {
+    if (method !== "GET") return null;
+    const active = current.sittingInstructions.filter((item) => item.archivedAt === null);
+    if (active.length === 0) {
+      return errorResponse(
+        404,
+        "not_found",
+        "There are no sitting instructions to export yet. Add house-sitting or pet-sitting instructions first.",
+      );
+    }
+    const document = buildSittingInstructionsDocument({
+      instructions: active.map((item) => ({
+        kind: item.kind,
+        title: item.title,
+        content: item.content,
+        scope: item.scope,
+        petIds: item.petIds,
+      })),
+      pets: current.pets.map((pet) => ({
+        id: pet.id,
+        name: pet.name,
+        species: pet.species,
+        breed: pet.breed,
+        archivedAt: pet.archivedAt,
+      })),
+      handling: current.handling.map((row) => ({
+        petId: row.petId,
+        ownerContactName: row.ownerContactName,
+        ownerContactPhone: row.ownerContactPhone,
+        ownerContactEmail: row.ownerContactEmail,
+        backupContactName: row.backupContactName,
+        backupContactPhone: row.backupContactPhone,
+      })),
+      emergencyVets: current.emergencyVets.map((vet) => ({
+        petId: vet.petId,
+        clinicName: vet.clinicName,
+        phone: vet.phone,
+        addressLine1: vet.addressLine1,
+        addressLine2: vet.addressLine2,
+        city: vet.city,
+        region: vet.region,
+        postalCode: vet.postalCode,
+        country: vet.country,
+        hours: vet.hours,
+      })),
+      generatedAt: new Date().toISOString(),
+    });
+    if (!document) {
+      return errorResponse(
+        404,
+        "not_found",
+        "There are no sitting instructions to export yet. Add house-sitting or pet-sitting instructions first.",
+      );
+    }
+    return handoffFileResponse(
+      renderSimplePdf(sittingInstructionsDocumentLines(document)),
+      "application/pdf",
+      "attachment",
+      sittingInstructionsPdfFileName(document.generatedAt),
+    );
   }
 
   const sittingItemMatch = /^\/api\/v1\/sitting-instructions\/([^/]+)$/.exec(path);

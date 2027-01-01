@@ -553,6 +553,50 @@ export function sitterHandoffExportUrl(petId: string, format: "html" | "txt"): s
   return `/api/v1/pets/${encodeURIComponent(petId)}/sitter-handoff/export?format=${format}`;
 }
 
+function filenameFromDisposition(header: string | null): string | null {
+  if (!header) return null;
+  const match = /filename="([^"]+)"/i.exec(header) ?? /filename=([^;]+)/i.exec(header);
+  const value = match?.[1]?.trim();
+  return value ? value : null;
+}
+
+/**
+ * Downloads the household sitting instructions PDF. Uses fetch so demo-mode
+ * and real API responses share one code path and errors keep their message.
+ */
+export async function fetchSittingInstructionsPdf(): Promise<{ blob: Blob; filename: string }> {
+  let response: Response;
+  try {
+    response = await fetch("/api/v1/sitting-instructions/export", {
+      credentials: "same-origin",
+      headers: { Accept: "application/pdf" },
+    });
+  } catch {
+    throw new PetsApiError(0, "We couldn't reach Hearth just now. Check your connection and try again.");
+  }
+
+  if (!response.ok) {
+    let body: unknown = null;
+    try {
+      const text = await response.text();
+      body = text ? JSON.parse(text) : null;
+    } catch {
+      body = null;
+    }
+    const envelope = (body ?? {}) as ErrorEnvelope;
+    throw new PetsApiError(
+      response.status,
+      envelope.error?.message ?? "We couldn't prepare the PDF just now. Try again in a moment.",
+      envelope.error?.code ?? null,
+    );
+  }
+
+  return {
+    blob: await response.blob(),
+    filename: filenameFromDisposition(response.headers.get("content-disposition")) ?? "sitting-instructions.pdf",
+  };
+}
+
 export async function emailSitterHandoff(
   petId: string,
   input: SitterHandoffEmailInput,

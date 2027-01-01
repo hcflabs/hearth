@@ -99,6 +99,7 @@ const ACTION_LABELS: Record<string, string> = {
   "sitting_instruction.update": "Sitting instructions updated",
   "sitting_instruction.archive": "Sitting instructions archived",
   "sitting_instruction.purge": "Sitting instructions permanently deleted",
+  "sitting_instruction.export": "Sitting instructions exported as PDF",
   "pet_health_record.create": "Health record added",
   "pet_health_record.update": "Health record updated",
   "pet_health_record.archive": "Health record archived",

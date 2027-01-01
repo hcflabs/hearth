@@ -4,6 +4,11 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { PetOverview, PET_DETAIL_TABS } from "@/components/pets/pet-detail";
 import { PetsDenseList, PetsList } from "@/components/pets/pets-list";
 import { PetSittingInstructions } from "@/components/pets/pet-sitting-instructions";
+import {
+  EXPORT_SITTING_INSTRUCTIONS_EMPTY_REASON,
+  ExportSittingInstructionsButton,
+  exportSittingInstructionsState,
+} from "@/components/pets/sitting-instructions-export-button";
 import { _resetDemoPetsForTests, handlePetsApi } from "@/demo/pets";
 import type {
   HandlingInstructionsResponse,
@@ -115,6 +120,53 @@ describe("Sitting instructions entry points", () => {
     expect(html).toContain("Pet-specific sitting notes");
     expect(html).toContain("Edit household instructions");
     expect(html).toContain('href="/sitting-instructions"');
+  });
+});
+
+describe("Sitting instructions PDF export action", () => {
+  it("disables export with an explanatory reason when there are no instructions", () => {
+    expect(exportSittingInstructionsState({ loading: false, error: false, count: 0 })).toEqual({
+      disabled: true,
+      reason: EXPORT_SITTING_INSTRUCTIONS_EMPTY_REASON,
+    });
+    expect(
+      exportSittingInstructionsState({ loading: false, error: false, count: 2 }),
+    ).toEqual({ disabled: false, reason: null });
+    expect(exportSittingInstructionsState({ loading: true, error: false, count: 0 }).disabled).toBe(
+      true,
+    );
+    expect(exportSittingInstructionsState({ loading: false, error: true, count: 2 }).disabled).toBe(
+      true,
+    );
+  });
+
+  it("renders a disabled Export PDF button carrying the reason when nothing can be exported", () => {
+    const html = renderToStaticMarkup(
+      createElement(ExportSittingInstructionsButton, {
+        disabled: true,
+        disabledReason: EXPORT_SITTING_INSTRUCTIONS_EMPTY_REASON,
+        exporting: false,
+        onExport: () => undefined,
+      }),
+    );
+    expect(html).toContain("Export PDF");
+    expect(html).toContain("disabled");
+    expect(html).toContain("Add sitting instructions first");
+    expect(html).toContain("title=");
+  });
+
+  it("renders an enabled Export PDF button once instructions exist", () => {
+    const html = renderToStaticMarkup(
+      createElement(ExportSittingInstructionsButton, {
+        disabled: false,
+        disabledReason: null,
+        exporting: false,
+        onExport: () => undefined,
+      }),
+    );
+    expect(html).toContain("Export PDF");
+    expect(html).not.toContain('disabled=""');
+    expect(html).not.toContain("nothing to export");
   });
 });
 

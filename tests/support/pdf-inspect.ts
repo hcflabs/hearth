@@ -27,7 +27,6 @@ function inflateObjectStream(body: string): string | null {
   if (streamIndex < 0) return null;
   const dict = body.slice(0, streamIndex);
   const filterMatch = dict.match(/\/Filter\s*(\[[^\]]*\]|\/\w+)/);
-  if (!filterMatch || !filterMatch[1]?.includes("FlateDecode")) return null;
   const lengthMatch = dict.match(/\/Length\s+(\d+)/);
   if (!lengthMatch) return null;
   let start = streamIndex + "stream".length;
@@ -35,6 +34,10 @@ function inflateObjectStream(body: string): string | null {
   if (body[start] === "\n") start += 1;
   const length = Number(lengthMatch[1]);
   const raw = Buffer.from(body.slice(start, start + length), "latin1");
+  if (!filterMatch || !filterMatch[1]?.includes("FlateDecode")) {
+    // Uncompressed content streams (minimal writers) are read as-is.
+    return raw.toString("latin1");
+  }
   try {
     return inflateSync(raw).toString("latin1");
   } catch {
