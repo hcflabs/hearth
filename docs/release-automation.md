@@ -94,13 +94,14 @@ fails loudly.
   next chart version computed from `origin/main..HEAD`, and a packaged-chart
   smoke test (`helm package` -> `helm repo index` -> loopback HTTP repository
   -> `helm repo add` / `helm search repo` / `helm pull` / `helm template`).
-  Nothing is published.
-- `push` to `main` (filtered by an explicit `paths` allowlist of code, chart,
-  build, script and workflow inputs) -> **validate**, then **release**: prepare
+  Nothing is published. The job is skipped (terminal `skipped` check) when the
+  PR only changes documentation or other unrelated files.
+- `push` to `main` -> **validate**, then **release**: prepare
   the `Chart.yaml` bump on `chart-release/bump`, open or update the bump PR,
   enable auto-merge once required checks pass, and report that production
   approval is required. Documentation-only pushes (`docs/**`, `*.md`, `LICENSE`,
-  etc.) do not run the release pipeline.
+  etc.) run only the `changes` detection job and report `skipped` for the
+  validation/release jobs.
 - `workflow_dispatch` -> defaults to `dry_run=true`, which runs **validate**
   including the version preview on the selected branch/tag and skips
   **release** and **publish**. With `dry_run=false` on `main`, **release**
@@ -109,11 +110,13 @@ fails loudly.
   exists at `HEAD` with release assets, and the `production` environment gate
   passed.
 
-The **validate** job runs on every PR (intentionally unfiltered so the required
-`chart lint + template + kubeconform` check is never left pending on a
-docs-only PR) and on code/chart-changing pushes to `main`. It is paired with
-the **chart-ci** job from `.github/workflows/chart-ci.yaml` as required status
-checks in branch protection.
+The **validate** job runs on every PR and every push to `main` through a
+diff-classification `changes` job (`scripts/ci-changes.mjs`) instead of a
+workflow-level `paths` filter, so the required `chart lint + template +
+kubeconform` check always reports a terminal `success` or `skipped` state
+(never pending) even for docs-only PRs. It is paired with the **chart-ci** job
+from `.github/workflows/chart-ci.yaml` as required status checks in branch
+protection.
 
 `.github/workflows/chart-ci.yaml` (PR check, read-only `contents: read`):
 
@@ -121,25 +124,32 @@ checks in branch protection.
   (`ct`), kind, yamllint/yamale, and the `helm-unittest` plugin.
 - Runs `scripts/install-chart-ci-tools.sh` (version- and SHA-256-pinned
   downloads; skips work on cache hits).
-- Runs `make chart-test`: `helm lint --strict` (default + production values),
-  `helm unittest --strict` (golden snapshots for default, ingress, HPA,
-  ingress+HPA and production overlay; required labels/annotations; guard
-  tests), `helm template` + `kubeconform -strict -kubernetes-version 1.30.0`
-  for default/ingress+HPA/production scenarios, and negative render checks
-  proving missing required values, schema violations and invalid image
-  references fail.
+- Runs `make chart-test`: `helm unittest --strict` first (golden snapshots for
+  default, ingress, HPA, ingress+HPA and production overlay; required
+  labels/annotations; guard tests), then `helm lint --strict` (default +
+  production values), `helm template` + `kubeconform -strict -kubernetes-version
+  1.30.0` for default/ingress+HPA/production scenarios, and negative render
+  checks proving missing required values, schema violations and invalid image
+  references fail. Running the unittest suite first makes stale golden
+  snapshots fail fast with an actionable `--update-golden` instruction.
 - Runs `ct lint --config charts/hearth/tests/ct/config.yaml --all`.
 - Creates a kind cluster when Docker/kind are available and runs
   `ct install --all` with `charts/hearth/ci/kind-values.yaml`; if kind or
   Docker is unavailable the step reports the skip without failing.
-- Runs on `pull_request` (all PRs, unfiltered because `chart-ci` is a required
-  check), `push` to `main` only when chart/build inputs change, and
-  `workflow_dispatch`; it has no write permissions or secrets.
+- Runs on `pull_request` to `main` (all PRs), `push` to `main` (all pushes),
+  and `workflow_dispatch`; the `changes` job gates the `chart-ci` job so it is
+  skipped (terminal) for docs-only/unrelated diffs. It has no write permissions
+  or secrets.
 
 Golden snapshots (`charts/hearth/tests/__snapshot__/*.snap`) are regenerated
-with `make chart-test-update` (`helm unittest --update-snapshot`). The
-validator logic in `scripts/chart-test.mjs` has unit coverage in
-`tests/unit/chart-test.test.ts`.
+with `node scripts/chart-test.mjs --update-golden` (also
+`npm run chart:update-golden` or `make chart-test-update`, which runs
+`helm unittest --update-snapshot`). Any PR that edits `charts/**` values or
+templates must regenerate and commit the snapshots; `node scripts/chart-test.mjs`
+fails fast with an actionable hint (including the exact command) until they are
+updated. The validator logic in `scripts/chart-test.mjs` has unit coverage in
+`tests/unit/chart-test.test.ts`, and workflow trigger invariants are covered by
+`tests/unit/workflows.test.ts`.
 
 ## Branch protection
 
@@ -175,17 +185,42 @@ workflow never pushes directly to `main`, it squash-merges the
 [`CHART_RELEASE_TOKEN`](#chart_release_token) for the automation token that
 opens the bump PR so its check workflows run.
 
-### Path filters and required checks
+### PR squash-merge gate
 
-All three required PR checks are deliberately left unfiltered on
-`pull_request`: if a required workflow is skipped by `paths`/`paths-ignore`,
-GitHub leaves its status check pending and blocks the merge. Documentation-only
-pushes to `main` are filtered by explicit `paths` allowlists so they do not run
-CI, chart CI, the chart release pipeline, the Pages demo deploy, or the image
-build/publish. The **Hearth Image** workflow additionally guards tag pushes
-(GitHub ignores `paths` filters for tags) by diffing the tagged commit and
-skipping the build when it changes only documentation. Manual `workflow_dispatch`
-runs remain available for explicit validation or release approval.
+Local validation is the authoritative gate for ordinary change cards, and the
+expected merge condition is:
+
+1. The card's full local validation passes: `npm run lint`, `npm run typecheck`,
+   `npm run db:migrate`, `npm test`, `npm run build`, plus
+   `node scripts/chart-test.mjs` when `charts/**` changed (after regenerating
+   golden snapshots).
+2. The PR is opened against `main` and the branch is up to date.
+3. Squash-merge immediately. If the required checks are still queued/in progress
+   (`mergeStateStatus: BLOCKED` solely because `quality`/`chart-ci` are running),
+   the explicitly allowed command is:
+   ```bash
+   gh pr merge <number> --repo hcflabs/hearth --squash --delete-branch --admin
+   ```
+   `--admin` is legitimate here because branch protection has
+   `enforce_admins: false` and local validation has already passed; wait for or
+   fix any failing check instead of bypassing it. Automated bump PRs still use
+   normal auto-merge and wait for the required checks.
+
+### Workflow triggers and diff classification
+
+No workflow uses workflow-level `paths`/`paths-ignore` filters. If a required
+workflow were skipped by a path filter, GitHub would leave its status check
+pending and block the merge. Instead, every workflow triggers on all pull
+requests to `main`, all pushes to `main` (plus tags for **Hearth Image**), and
+`workflow_dispatch`, then runs a `changes` job (`scripts/ci-changes.mjs`) that
+classifies the diff. Heavy jobs are gated with
+`if: needs.changes.outputs.<key> == 'true'`; when skipped they report a terminal
+`skipped` check that counts as passing for branch protection. This applies
+uniformly to CI (`quality`), Chart CI (`chart-ci`), Chart Release (`validate`),
+Hearth Image, and Deploy Pages, so docs-only PRs/pushes produce terminal
+skipped checks instead of stalled or inconsistent statuses. Manual
+`workflow_dispatch` runs enable all jobs for explicit validation or release
+approval.
 
 ## Production environment and approval gate
 

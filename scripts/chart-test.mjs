@@ -2,14 +2,18 @@
 // Chart validation runner used by `make chart-test` and .github/workflows/chart-ci.yaml.
 //
 // Steps:
-//   1. `helm lint --strict` with default and production values.
-//   2. `helm unittest --strict` (golden snapshots, label/annotation and guard tests).
+//   1. `helm unittest --strict` first (golden snapshots, label/annotation and
+//      guard tests) so stale golden snapshots fail fast with an actionable
+//      `--update-golden` instruction.
+//   2. `helm lint --strict` with default and production values.
 //   3. `helm template` for default, ingress+HPA and production overlay scenarios,
 //      piped through `kubeconform -strict` for the target Kubernetes version.
 //   4. Negative checks proving missing required values, schema violations and
 //      invalid image references fail rendering.
 //
-// `--update-golden` regenerates the helm-unittest snapshot (golden) files.
+// `--update-golden` regenerates the helm-unittest snapshot (golden) files. Run
+// it whenever `charts/**` values or templates change, then review and commit
+// `charts/hearth/tests/__snapshot__/*.snap`.
 //
 // Only Node built-ins are used. Binaries can be overridden with HELM_BIN and
 // KUBECONFORM_BIN; the target Kubernetes version with KUBERNETES_VERSION.
@@ -125,6 +129,27 @@ export function runChartTests(options = {}) {
   const env = options.env || process.env;
   const prodValues = resolve(chartDir, "values-prod.yaml");
 
+  // Run the unittest suite first so stale golden snapshots fail fast (a few
+  // seconds) instead of after lint/template/kubeconform. helm-unittest reports
+  // "Expected to match snapshot" / snapshot diffs for stale goldens; turn that
+  // into an actionable instruction to regenerate and commit the snapshots.
+  console.log("==> helm unittest --strict (golden snapshots, labels/annotations, guards)");
+  const unitTest = run(helmBin, ["unittest", "--strict", chartDir], {
+    label: "helm unittest --strict",
+    cwd,
+    env,
+  });
+  if (unitTest.status !== 0) {
+    const detail = `${unitTest.stderr}\n${unitTest.stdout}`.trim();
+    const looksLikeSnapshotFailure = /snapshot|golden|match snapshot/i.test(detail);
+    const hint = looksLikeSnapshotFailure
+      ? "\nGolden snapshots are stale relative to charts/hearth values/templates. Regenerate them with `node scripts/chart-test.mjs --update-golden` (equivalently `make chart-test-update` or `npm run chart:update-golden`), review the diff under charts/hearth/tests/__snapshot__/, and commit the updated .snap files."
+      : "";
+    throw new Error(
+      `${unitTest.commandLabel} failed (exit ${unitTest.status})${detail ? `:\n${detail}` : ""}${hint}`,
+    );
+  }
+
   console.log("==> helm lint --strict (default values)");
   runOrThrow(helmBin, ["lint", "--strict", chartDir], {
     label: "helm lint --strict (default)",
@@ -135,13 +160,6 @@ export function runChartTests(options = {}) {
   console.log("==> helm lint --strict (production overlay)");
   runOrThrow(helmBin, ["lint", "--strict", chartDir, "--values", prodValues], {
     label: "helm lint --strict (production overlay)",
-    cwd,
-    env,
-  });
-
-  console.log("==> helm unittest --strict (golden snapshots, labels/annotations, guards)");
-  runOrThrow(helmBin, ["unittest", "--strict", chartDir], {
-    label: "helm unittest --strict",
     cwd,
     env,
   });
@@ -232,7 +250,7 @@ function main() {
     return;
   }
   if (options.updateGolden) {
-    updateGolden();
+    updateGolden(process.env.CHART_DIR || DEFAULT_CHART_DIR);
     console.log("Golden snapshots updated. Review charts/hearth/tests/__snapshot__/*.snap before committing.");
     return;
   }

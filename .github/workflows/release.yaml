@@ -35,32 +35,14 @@ name: Chart Release
 # See docs/release-automation.md for the full policy.
 
 on:
-  # `chart lint + template + kubeconform` is a required status check on main,
-  # so pull_request runs on every PR (no path filter) to avoid leaving the
-  # check pending on docs-only PRs. Pushes to main only prepare a release when
-  # a code/chart/build input changed; docs-only pushes do not run the release
-  # pipeline. workflow_dispatch remains the explicit approval gate.
+  # No workflow-level `paths` filter: `chart lint + template + kubeconform` is a
+  # required status check on main, so the workflow must always run and the
+  # `validate` job must always report a terminal state (success or skipped).
+  # The `changes` job classifies the diff and skips validation/release jobs for
+  # docs-only/unrelated changes. workflow_dispatch remains the explicit
+  # approval gate.
   push:
     branches: [main]
-    paths:
-      - 'src/**'
-      - 'public/**'
-      - 'drizzle/**'
-      - 'tests/**'
-      - 'scripts/**'
-      - 'docker/**'
-      - 'charts/**'
-      - 'package.json'
-      - 'package-lock.json'
-      - 'next.config.ts'
-      - 'tsconfig.json'
-      - 'postcss.config.mjs'
-      - 'eslint.config.mjs'
-      - 'components.json'
-      - 'drizzle.config.ts'
-      - 'Dockerfile'
-      - '.dockerignore'
-      - '.github/workflows/release.yaml'
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -78,8 +60,31 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  changes:
+    name: detect changed files
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      release: ${{ steps.diff.outputs.release }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Classify changed files
+        id: diff
+        env:
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          GITHUB_BASE_REF: ${{ github.base_ref }}
+          GITHUB_EVENT_BEFORE: ${{ github.event.before }}
+        run: node scripts/ci-changes.mjs
+
   validate:
     name: chart lint + template + kubeconform
+    needs: changes
+    if: needs.changes.outputs.release == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read

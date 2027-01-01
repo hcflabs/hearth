@@ -28,13 +28,24 @@ npm test                # unit + integration (needs Postgres on 5432)
 npm run build
 ```
 
-Integration tests expect `postgresql://hearth:***@localhost:5432/hearth_test`
-(created by `docker compose up -d db`). Docker acceptance checks:
+Integration tests expect `postgresql://hearth:***@localhost:5432/hearth_test` (created by
+`docker compose up -d db`). Docker acceptance checks:
 
 ```bash
 docker compose config >/dev/null
 docker build -t hearth:test .
 ```
+
+Chart changes additionally require:
+
+```bash
+node scripts/chart-test.mjs              # unittest snapshots first, lint, kubeconform, guards
+node scripts/chart-test.mjs --update-golden  # after changing charts/** values or templates
+```
+
+When `charts/**` values or templates change, regenerate and commit
+`charts/hearth/tests/__snapshot__/*.snap` in the same PR; `chart-test` fails
+fast with an actionable hint if the snapshots are stale.
 
 ## Static demo build
 
@@ -55,10 +66,11 @@ pre-rendered pages, `out/.nojekyll`, and `out/404.html` for deep-link
 fallback). `BASE_PATH` defaults to `/<package name>` (`/hearth`) and must match
 the repository name for a GitHub Pages project site. The build needs no
 `DATABASE_URL` or auth secret; API calls are answered in the browser from
-sample data. The workflow at `.github/workflows/deploy-pages.yml` rebuilds and
-deploys the demo on pushes to `main` that touch app source, assets, build
-configuration, scripts, or the workflow itself; documentation-only pushes are
-skipped. It can also be run manually with `workflow_dispatch`.
+sample data. The workflow at `.github/workflows/deploy-pages.yml` triggers on
+every push to `main` and uses `scripts/ci-changes.mjs` to classify the diff:
+it rebuilds and deploys the demo when app source, assets, build configuration,
+scripts, or the workflow changed, and reports a terminal skipped state for
+documentation-only pushes. It can also be run manually with `workflow_dispatch`.
 
 ## Release and chart automation
 

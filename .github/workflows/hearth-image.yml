@@ -19,49 +19,17 @@ name: Hearth Image
 # `GITHUB_TOKEN` (`${{ secrets.GITHUB_TOKEN }}`).
 
 on:
-  # Branch and PR runs use an explicit allowlist of image build inputs so
-  # docs-only commits do not build or publish an image. Tag pushes cannot be
-  # path-filtered by GitHub (`paths` is ignored for tags), so the `changes` job
-  # below gates tag-triggered builds on a real image-relevant diff.
+  # No workflow-level `paths` filter so every push/PR produces a terminal run
+  # (success or skipped) instead of inconsistently missing/skipped workflow
+  # runs. The `changes` job classifies the diff (including tag pushes, which
+  # GitHub cannot path-filter) and skips the build job when only docs changed.
   push:
     branches: [main]
-    paths:
-      - 'src/**'
-      - 'public/**'
-      - 'drizzle/**'
-      - 'docker/**'
-      - 'package.json'
-      - 'package-lock.json'
-      - 'next.config.ts'
-      - 'tsconfig.json'
-      - 'postcss.config.mjs'
-      - 'eslint.config.mjs'
-      - 'components.json'
-      - 'drizzle.config.ts'
-      - 'Dockerfile'
-      - '.dockerignore'
-      - '.github/workflows/hearth-image.yml'
     tags:
       - "v*.*.*"
       - "chart-hearth-v*.*.*"
   pull_request:
     branches: [main]
-    paths:
-      - 'src/**'
-      - 'public/**'
-      - 'drizzle/**'
-      - 'docker/**'
-      - 'package.json'
-      - 'package-lock.json'
-      - 'next.config.ts'
-      - 'tsconfig.json'
-      - 'postcss.config.mjs'
-      - 'eslint.config.mjs'
-      - 'components.json'
-      - 'drizzle.config.ts'
-      - 'Dockerfile'
-      - '.dockerignore'
-      - '.github/workflows/hearth-image.yml'
   workflow_dispatch:
     inputs:
       push_image:
@@ -80,45 +48,33 @@ env:
   IMAGE: ghcr.io/${{ github.repository_owner }}/hearth
 
 jobs:
-  # GitHub ignores `paths` filters for tag pushes, so a tag placed on a
-  # docs-only commit would otherwise build and publish an image. For tag
-  # events, inspect the tagged commit's diff and skip the build when nothing
-  # image-relevant changed. Branch pushes and PRs are already path-filtered.
+  # Classify the changed files (for PRs, branch pushes, tag pushes and manual
+  # dispatch) so the image build only runs when image-relevant inputs changed.
   changes:
-    name: detect build-relevant changes for tag pushes
-    if: startsWith(github.ref, 'refs/tags/')
+    name: detect changed files
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     outputs:
-      run: ${{ steps.diff.outputs.run }}
+      run: ${{ steps.diff.outputs.image }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 3
+          fetch-depth: 0
 
-      - name: Check changed files on tagged commit
+      - name: Classify changed files
         id: diff
-        run: |
-          set -euo pipefail
-          if ! git rev-parse --verify --quiet HEAD~1 >/dev/null; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          changed="$(git diff --name-only HEAD~1 HEAD)"
-          echo "${changed}"
-          if grep -Eq '^(src/|public/|drizzle/|docker/|package\.json$|package-lock\.json$|next\.config\.ts$|tsconfig\.json$|postcss\.config\.mjs$|eslint\.config\.mjs$|components\.json$|drizzle\.config\.ts$|Dockerfile$|\.dockerignore$|charts/hearth/Chart\.yaml$|\.github/workflows/hearth-image\.yml$)' <<<"${changed}"; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "Tagged commit only changes documentation; skipping image build."
-            echo "run=false" >> "$GITHUB_OUTPUT"
-          fi
+        env:
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          GITHUB_BASE_REF: ${{ github.base_ref }}
+          GITHUB_EVENT_BEFORE: ${{ github.event.before }}
+        run: node scripts/ci-changes.mjs
 
   build-scan-push:
     name: build, scan and publish hearth image
     needs: changes
-    if: >-
-      always() &&
-      (needs.changes.result == 'skipped' || needs.changes.outputs.run == 'true')
+    if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read

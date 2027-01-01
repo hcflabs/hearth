@@ -8,7 +8,7 @@ HELM ?= helm
 
 help:
 	@printf '%s\n' \
-		'chart-test         Run helm lint, helm unittest snapshots, kubeconform and guard checks' \
+		'chart-test         Run helm unittest snapshots (fail fast), helm lint, kubeconform and guard checks' \
 		'chart-test-update  Regenerate helm unittest golden snapshot files' \
 		'chart-test-ct      Run chart-testing lint and kind install smoke (requires ct/kind)'
 

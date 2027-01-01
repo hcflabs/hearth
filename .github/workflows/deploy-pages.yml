@@ -10,23 +10,11 @@ name: Deploy demo to GitHub Pages
 # `id-token: write` and is bound to the `github-pages` environment.
 
 on:
+  # No workflow-level `paths` filter: every push to main triggers a run with a
+  # terminal state. The `changes` job classifies the diff and skips the build
+  # and deploy jobs for docs-only/unrelated changes.
   push:
     branches: [main]
-    paths:
-      - 'src/**'
-      - 'public/**'
-      - 'drizzle/**'
-      - 'scripts/**'
-      - 'package.json'
-      - 'package-lock.json'
-      - 'next.config.ts'
-      - 'tsconfig.json'
-      - 'postcss.config.mjs'
-      - 'eslint.config.mjs'
-      - 'vitest.config.mts'
-      - 'components.json'
-      - 'drizzle.config.ts'
-      - '.github/workflows/deploy-pages.yml'
   workflow_dispatch:
 
 permissions:
@@ -39,8 +27,31 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  changes:
+    name: detect changed files
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      pages: ${{ steps.diff.outputs.pages }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Classify changed files
+        id: diff
+        env:
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          GITHUB_BASE_REF: ${{ github.base_ref }}
+          GITHUB_EVENT_BEFORE: ${{ github.event.before }}
+        run: node scripts/ci-changes.mjs
+
   build:
     name: Validate and build static demo
+    needs: changes
+    if: needs.changes.outputs.pages == 'true'
     runs-on: ubuntu-latest
     env:
       DATABASE_URL: postgresql://hearth:hearth@localhost:5432/hearth_test
