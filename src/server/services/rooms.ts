@@ -12,6 +12,7 @@ import {
   type RoomType,
 } from "@/server/db/schema/rooms";
 import type { Actor } from "@/server/auth/types";
+import { hasAnyReadScope } from "@/server/auth/scopes";
 import { config } from "@/server/config";
 import {
   ConflictError,
@@ -1307,11 +1308,7 @@ export async function listSelectableRooms(
   actor: Actor,
   query: SelectableRoomsQuery = {},
 ): Promise<SelectableRoomsResult> {
-  if (
-    actor.token &&
-    !actor.token.scopes.includes("read") &&
-    !actor.token.scopes.includes("write")
-  ) {
+  if (actor.token && !hasAnyReadScope(actor.token.scopes)) {
     throw new ForbiddenError("This API key can't read this property.");
   }
 

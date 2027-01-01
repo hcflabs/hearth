@@ -1,4 +1,5 @@
 import type { Actor } from "@/server/auth/types";
+import { normalizeStoredScopes } from "@/server/auth/scopes";
 import { verifyApiToken } from "@/server/services/tokens";
 
 /** Safe startup failure: message never contains the token or a stack trace. */
@@ -38,10 +39,15 @@ export async function resolveMcpActor(
     throw new McpAuthError("HEARTH_API_TOKEN is invalid, revoked, expired, or belongs to a banned user.");
   }
 
-  const scopes = actor.token?.scopes ?? [];
-  if (!scopes.includes("read") && !scopes.includes("write")) {
-    throw new McpAuthError("HEARTH_API_TOKEN needs read or write scope.");
+  const scopes = normalizeStoredScopes(actor.token?.scopes ?? []);
+  if (scopes.length === 0) {
+    throw new McpAuthError(
+      "HEARTH_API_TOKEN has no valid scopes. Create a new key in Settings → API token keys.",
+    );
   }
 
-  return actor;
+  return {
+    ...actor,
+    token: actor.token ? { ...actor.token, scopes } : undefined,
+  };
 }

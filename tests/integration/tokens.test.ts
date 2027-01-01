@@ -143,14 +143,14 @@ describe("API token keys", () => {
     expect(record.tokenHash).not.toBe(token);
     expect(record.tokenHash).toBe(createHash("sha256").update(token).digest("hex"));
     expect(record.tokenPrefix).toBe(token.slice(0, 8));
-    expect(record.scopes).toEqual(["read"]);
+    expect(record.scopes).toEqual(["read:all"]);
     expect(record.propertyId).toBe(propertyA.id);
 
     const actor = await verifyApiToken(token);
     expect(actor).not.toBeNull();
     expect(actor?.userId).toBe(editor.id);
     expect(actor?.isAdmin).toBe(false);
-    expect(actor?.token?.scopes).toEqual(["read"]);
+    expect(actor?.token?.scopes).toEqual(["read:all"]);
     expect(actor?.token?.propertyId).toBe(propertyA.id);
 
     await expect(requirePropertyAccess(actor!, propertyA.id, "viewer", "read")).resolves.toBe(
@@ -229,7 +229,7 @@ describe("API token keys", () => {
       propertyId: propertyA.id,
     });
     const writerActor = await verifyApiToken(writeKey.token);
-    expect(writerActor?.token?.scopes).toEqual(["write"]);
+    expect(writerActor?.token?.scopes).toEqual(["write:all"]);
     await expect(requirePropertyAccess(writerActor!, propertyA.id, "editor", "write")).resolves.toBe(
       "editor",
     );

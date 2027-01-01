@@ -6,11 +6,13 @@ import {
   BadRequestError,
   ConflictError,
   ForbiddenError,
+  InsufficientScopeError,
   NotFoundError,
   RateLimitError,
   UnauthorizedError,
   ValidationError,
 } from "@/server/http/errors";
+import { jsonError } from "@/server/http/response";
 import { rateLimit, resetRateLimits } from "@/server/http/rate-limit";
 
 afterEach(() => resetRateLimits());
@@ -42,6 +44,41 @@ describe("apiHandler error envelopes", () => {
       expect(body.error.code).toBe(code);
       expect(body.error.message).toBe(error.message);
     }
+  });
+
+  it("returns a 403 insufficient_scope envelope with required and missing scopes", async () => {
+    const error = new InsufficientScopeError(
+      "This API key doesn't have permission to change items. It needs write:item.",
+      ["write:item"],
+      ["write:item"],
+    );
+    const res = await apiHandler(async () => {
+      throw error;
+    })(new Request("http://x"), { params: Promise.resolve({}) });
+    expect(res.status).toBe(403);
+    expect(res.headers.get("x-request-id")).toBeTruthy();
+    expect(res.headers.get("www-authenticate")).toBe(
+      'Bearer error="insufficient_scope", scope="write:item"',
+    );
+    expect(await res.json()).toEqual({
+      error: {
+        code: "insufficient_scope",
+        message: error.message,
+        required_scopes: ["write:item"],
+        missing_scopes: ["write:item"],
+      },
+    });
+
+    const jsonRes = jsonError(error);
+    expect(jsonRes.status).toBe(403);
+    expect(await jsonRes.json()).toEqual({
+      error: {
+        code: "insufficient_scope",
+        message: error.message,
+        required_scopes: ["write:item"],
+        missing_scopes: ["write:item"],
+      },
+    });
   });
 
   it("hides unknown error details and never leaks stacks", async () => {

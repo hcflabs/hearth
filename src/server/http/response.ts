@@ -1,4 +1,4 @@
-import { AppError, RateLimitError, UnauthenticatedError, ValidationError } from "./errors";
+import { AppError, InsufficientScopeError, RateLimitError, UnauthenticatedError, ValidationError } from "./errors";
 import { logger } from "@/server/logger";
 
 export function jsonOk(data: unknown, status = 200): Response {
@@ -12,6 +12,7 @@ const CODE_MAP: Record<string, string> = {
   BAD_REQUEST: "bad_request",
   CONFLICT: "conflict",
   RATE_LIMITED: "rate_limited",
+  INSUFFICIENT_SCOPE: "insufficient_scope",
   INTERNAL: "internal",
   EMAIL_NOT_CONFIGURED: "email_not_configured",
 };
@@ -29,9 +30,19 @@ export function jsonError(error: unknown): Response {
     if (error instanceof RateLimitError && error.retryAfterSeconds !== undefined) {
       body.retryAfterSeconds = error.retryAfterSeconds;
     }
+    if (error instanceof InsufficientScopeError) {
+      body.required_scopes = error.requiredScopes;
+      body.missing_scopes = error.missingScopes;
+    }
     const response = Response.json({ error: body }, { status: error.status });
     if (error instanceof RateLimitError && error.retryAfterSeconds !== undefined) {
       response.headers.set("retry-after", String(error.retryAfterSeconds));
+    }
+    if (error instanceof InsufficientScopeError && error.missingScopes.length > 0) {
+      response.headers.set(
+        "www-authenticate",
+        `Bearer error="insufficient_scope", scope="${error.missingScopes.join(" ")}"`,
+      );
     }
     return response;
   }

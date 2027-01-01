@@ -22,13 +22,21 @@ import {
   TOOL_DEFINITIONS,
 } from "./schemas";
 import { scrubSecrets } from "./scrub";
+import {
+  assertMcpScopes,
+  requiredScopesForResource,
+  requiredScopesForTool,
+} from "./scopes";
 import { validateToolInput } from "./validate";
 
 export interface ToolLogEntry {
-  tool: string;
+  event?: string;
+  tool?: string;
+  uri?: string;
   durationMs: number;
   actorUserId: string;
   errorCode?: string;
+  missingScopes?: string[];
 }
 
 function logToolCall(entry: ToolLogEntry): void {
@@ -36,11 +44,15 @@ function logToolCall(entry: ToolLogEntry): void {
     const payload: Record<string, unknown> = {
       level: entry.errorCode ? "warn" : "info",
       component: "mcp",
-      event: "tools/call",
-      tool: entry.tool.slice(0, 100),
+      event: entry.event ?? "tools/call",
+      ...(entry.tool !== undefined ? { tool: entry.tool.slice(0, 100) } : {}),
+      ...(entry.uri !== undefined ? { uri: entry.uri.slice(0, 200) } : {}),
       durationMs: entry.durationMs,
       actorUserId: entry.actorUserId,
       ...(entry.errorCode ? { errorCode: entry.errorCode } : {}),
+      ...(entry.missingScopes && entry.missingScopes.length > 0
+        ? { missing_scopes: entry.missingScopes }
+        : {}),
     };
     process.stderr.write(`${JSON.stringify(payload)}\n`);
   } catch {
@@ -101,6 +113,7 @@ export function createHearthMcpServer(actor: Actor): Server {
     }
 
     try {
+      assertMcpScopes(actor, requiredScopesForTool(name));
       const result = await handler(actor, validation.value);
       const safe = scrubSecrets(result);
       logToolCall({
@@ -118,6 +131,7 @@ export function createHearthMcpServer(actor: Actor): Server {
         durationMs: Date.now() - startedAt,
         actorUserId: actor.userId,
         errorCode: info.code,
+        missingScopes: info.missingScopes,
       });
       return errorResult(info);
     }
@@ -133,7 +147,9 @@ export function createHearthMcpServer(actor: Actor): Server {
 
   server.setRequestHandler(ReadResourceRequestSchema, async (request) => {
     const uri = request.params.uri;
+    const startedAt = Date.now();
     try {
+      assertMcpScopes(actor, requiredScopesForResource(uri));
       const { mimeType, payload } = await readResourcePayload(actor, uri);
       return {
         contents: [
@@ -146,6 +162,14 @@ export function createHearthMcpServer(actor: Actor): Server {
       };
     } catch (error) {
       const info = mapError(error);
+      logToolCall({
+        event: "resources/read",
+        uri,
+        durationMs: Date.now() - startedAt,
+        actorUserId: actor.userId,
+        errorCode: info.code,
+        missingScopes: info.missingScopes,
+      });
       throw new McpError(
         ErrorCode.InvalidParams,
         JSON.stringify(errorPayload(info)),

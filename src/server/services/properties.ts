@@ -5,6 +5,7 @@ import { properties, propertyMembers, type PropertyKind } from "@/server/db/sche
 import { items } from "@/server/db/schema/inventory";
 import { user } from "@/server/db/schema/auth";
 import type { Actor } from "@/server/auth/types";
+import { hasAnyWriteScope } from "@/server/auth/scopes";
 import { config } from "@/server/config";
 import {
   ConflictError,
@@ -653,6 +654,6 @@ export async function removeMember(
 export async function canManageProperty(actor: Actor, propertyId: string): Promise<boolean> {
   const role = await getEffectiveRole(actor, propertyId);
   if (!role) return false;
-  if (actor.token && !actor.token.scopes.includes("write")) return false;
+  if (actor.token && !hasAnyWriteScope(actor.token.scopes)) return false;
   return role === "admin" || role === "owner";
 }
