@@ -18,6 +18,7 @@ import {
   type ItemRelation,
   type ItemStatus,
   type MaintenanceIntervalUnit,
+  type MaintenanceTriggerType,
 } from "@/server/db/schema/inventory";
 import {
   metricReadings,
@@ -129,7 +130,15 @@ const ITEM_RELATIONS: readonly ItemRelation[] = [
   "spare_for",
   "related",
 ];
-const INTERVAL_UNITS: readonly MaintenanceIntervalUnit[] = ["days", "weeks", "months", "years"];
+const INTERVAL_UNITS: readonly MaintenanceIntervalUnit[] = [
+  "days",
+  "weeks",
+  "months",
+  "years",
+  "miles",
+  "kilometers",
+];
+const TRIGGER_TYPES: readonly MaintenanceTriggerType[] = ["time", "mileage", "manual"];
 const PROJECT_STATUSES: readonly ProjectStatus[] = [
   "planned",
   "active",
@@ -878,6 +887,7 @@ async function importPlans(
     const values = {
       itemId,
       name,
+      triggerType: optionalEnum(row.triggerType, TRIGGER_TYPES, "maintenance trigger type") ?? "time",
       instructions: optionalText(row.instructions),
       partsNeeded: Array.isArray(row.partsNeeded) ? toTextArray(row.partsNeeded) : null,
       provider: optionalText(row.provider),

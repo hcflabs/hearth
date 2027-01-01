@@ -186,6 +186,12 @@ export const maintenancePlans = pgTable(
       .notNull()
       .references(() => items.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
+    /**
+     * How this upkeep is scheduled: `time` (calendar interval), `mileage`
+     * (distance interval in miles/kilometers), or `manual` (no automatic due
+     * date). Defaults to `time` for existing rows.
+     */
+    triggerType: text("trigger_type").$type<MaintenanceTriggerType>().notNull().default("time"),
     instructions: text("instructions"),
     partsNeeded: text("parts_needed").array().$type<string[]>(),
     provider: text("provider"),
@@ -206,6 +212,10 @@ export const maintenancePlans = pgTable(
   (table) => [
     index("maintenance_plans_property_idx").on(table.propertyId),
     index("maintenance_plans_item_idx").on(table.itemId),
+    check(
+      "maintenance_plans_trigger_type_check",
+      sql`${table.triggerType} in ('time', 'mileage', 'manual')`,
+    ),
   ],
 );
 
@@ -323,5 +333,6 @@ export interface ItemFieldValidationRules {
   pattern?: string;
   patternMessage?: string;
 }
-export type MaintenanceIntervalUnit = "days" | "weeks" | "months" | "years";
+export type MaintenanceTriggerType = "time" | "mileage" | "manual";
+export type MaintenanceIntervalUnit = "days" | "weeks" | "months" | "years" | "miles" | "kilometers";
 export type ItemRelation = "accessory_of" | "component_of" | "spare_for" | "related";

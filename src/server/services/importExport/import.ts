@@ -19,6 +19,7 @@ import {
   type ItemFieldType,
   type ItemRelation,
   type MaintenanceIntervalUnit,
+  type MaintenanceTriggerType,
 } from "@/server/db/schema/inventory";
 import { metricReadings, metrics, type MetricAggregation, type MetricKind } from "@/server/db/schema/metrics";
 import { projectExpenses, projects, tasks, type ProjectPriority, type ProjectStatus, type TaskStatus } from "@/server/db/schema/projects";
@@ -96,7 +97,17 @@ const ITEM_RELATIONS: readonly ItemRelation[] = [
   "spare_for",
   "related",
 ];
-const INTERVAL_UNITS: readonly MaintenanceIntervalUnit[] = ["days", "weeks", "months", "years"];
+const INTERVAL_UNITS: readonly MaintenanceIntervalUnit[] = [
+  "days",
+  "weeks",
+  "months",
+  "years",
+  "miles",
+  "kilometers",
+];
+const TIME_INTERVAL_UNITS: readonly MaintenanceIntervalUnit[] = ["days", "weeks", "months", "years"];
+const MILEAGE_INTERVAL_UNITS: readonly MaintenanceIntervalUnit[] = ["miles", "kilometers"];
+const TRIGGER_TYPES: readonly MaintenanceTriggerType[] = ["time", "mileage", "manual"];
 const PROJECT_STATUSES: readonly ProjectStatus[] = [
   "planned",
   "active",
@@ -560,33 +571,54 @@ async function normalizeMaintenancePlanRow(
 ): Promise<Record<string, unknown>> {
   const itemId = await lookupItemId(propertyId, fields);
   const name = requireText(getField(fields, "name"), "name", "Give this plan a name.", 200);
-  const intervalValue = optionalInt(getField(fields, "interval_value"), "interval_value", 1, 100000);
-  if (intervalValue === undefined) issue("interval_value", "Enter how often this comes around.");
-  const intervalUnit = parseEnum(
-    getField(fields, "interval_unit"),
-    INTERVAL_UNITS,
-    "interval_unit",
-    "interval unit",
-  );
+  const rawTriggerType = optionalRaw(getField(fields, "trigger_type"));
+  const triggerType: MaintenanceTriggerType = rawTriggerType
+    ? parseEnum(rawTriggerType, TRIGGER_TYPES, "trigger_type", "trigger type")
+    : "time";
+  let intervalValue: number | null = null;
+  let intervalUnit: MaintenanceIntervalUnit | null = null;
   const lastPerformedOn = optionalDate(getField(fields, "last_performed_on"), "last_performed_on");
   let nextDueOn = optionalDate(getField(fields, "next_due_on"), "next_due_on");
-  if (!nextDueOn) {
-    nextDueOn = formatDueDate(
-      computeNextDue({
-        intervalValue: intervalValue!,
-        intervalUnit,
-        lastPerformedOn,
-        createdAt: new Date(),
-      }),
+  if (triggerType !== "manual") {
+    const parsedIntervalValue = optionalInt(
+      getField(fields, "interval_value"),
+      "interval_value",
+      1,
+      100000,
     );
+    if (parsedIntervalValue === undefined) issue("interval_value", "Enter how often this comes around.");
+    intervalValue = parsedIntervalValue!;
+    intervalUnit = parseEnum(
+      getField(fields, "interval_unit"),
+      INTERVAL_UNITS,
+      "interval_unit",
+      "interval unit",
+    );
+    if (triggerType === "time" && !TIME_INTERVAL_UNITS.includes(intervalUnit)) {
+      issue("interval_unit", "Choose days, weeks, months, or years.");
+    }
+    if (triggerType === "mileage" && !MILEAGE_INTERVAL_UNITS.includes(intervalUnit)) {
+      issue("interval_unit", "Choose miles or kilometers.");
+    }
+    if (triggerType === "time" && !nextDueOn) {
+      nextDueOn = formatDueDate(
+        computeNextDue({
+          intervalValue: intervalValue!,
+          intervalUnit,
+          lastPerformedOn,
+          createdAt: new Date(),
+        }),
+      );
+    }
   }
   const values: Record<string, unknown> = {
     itemId,
     name,
+    triggerType,
     intervalValue,
     intervalUnit,
     lastPerformedOn,
-    nextDueOn,
+    nextDueOn: nextDueOn ?? null,
     isActive: getField(fields, "is_active") !== undefined
       ? parseBool(getField(fields, "is_active"), "is_active", true)
       : true,
@@ -1514,14 +1546,15 @@ async function applyMaintenancePlan(
         .set({
           itemId: values.itemId as string,
           name: values.name as string,
+          triggerType: values.triggerType as MaintenanceTriggerType,
           instructions: values.instructions as string | null,
           partsNeeded: values.partsNeeded as string[] | null,
           provider: values.provider as string | null,
           contact: values.contact as string | null,
-          intervalValue: values.intervalValue as number,
-          intervalUnit: values.intervalUnit as MaintenanceIntervalUnit,
+          intervalValue: values.intervalValue as number | null,
+          intervalUnit: values.intervalUnit as MaintenanceIntervalUnit | null,
           lastPerformedOn: values.lastPerformedOn as string | null,
-          nextDueOn: values.nextDueOn as string,
+          nextDueOn: values.nextDueOn as string | null,
           estimatedCostCents: values.estimatedCostCents as number | null,
           isActive: Boolean(values.isActive),
           updatedAt: new Date(),
@@ -1535,14 +1568,15 @@ async function applyMaintenancePlan(
     propertyId: state.propertyId,
     itemId: values.itemId as string,
     name: values.name as string,
+    triggerType: values.triggerType as MaintenanceTriggerType,
     instructions: (values.instructions as string | null) ?? null,
     partsNeeded: (values.partsNeeded as string[] | null) ?? null,
     provider: (values.provider as string | null) ?? null,
     contact: (values.contact as string | null) ?? null,
-    intervalValue: values.intervalValue as number,
-    intervalUnit: values.intervalUnit as MaintenanceIntervalUnit,
+    intervalValue: values.intervalValue as number | null,
+    intervalUnit: values.intervalUnit as MaintenanceIntervalUnit | null,
     lastPerformedOn: (values.lastPerformedOn as string | null) ?? null,
-    nextDueOn: values.nextDueOn as string,
+    nextDueOn: (values.nextDueOn as string | null) ?? null,
     estimatedCostCents: (values.estimatedCostCents as number | null) ?? null,
     isActive: Boolean(values.isActive),
     externalId,

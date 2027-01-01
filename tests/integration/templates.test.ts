@@ -15,9 +15,15 @@ import {
   instantiateItemFromTemplate,
   listTemplates,
 } from "@/server/services/inventory/templates";
+import {
+  listItemMaintenanceAlerts,
+  listPlans,
+  updatePlan,
+} from "@/server/services/inventory/maintenance";
 import { GET as listTemplatesRoute } from "@/app/api/v1/templates/route";
 import { GET as getTemplateRoute } from "@/app/api/v1/templates/[templateId]/route";
 import { POST as instantiateRoute } from "@/app/api/v1/properties/[propertyId]/items/from-template/route";
+import { GET as listItemAlertsRoute } from "@/app/api/v1/items/[itemId]/maintenance-alerts/route";
 
 const createdUserIds: string[] = [];
 const createdPropertyIds: string[] = [];
@@ -73,6 +79,148 @@ describe("template catalog", () => {
       "computer",
     ]);
     expect(getTemplate("car").fields.some((field) => field.key === "vin")).toBe(true);
+  });
+
+  it("ships default maintenance rules on the car and appliance templates", () => {
+    const carRules = getTemplate("car").maintenanceRules;
+    expect(carRules.map((rule) => rule.name).sort()).toEqual([
+      "Change oil",
+      "Change tires",
+      "Windshield wiper replacement",
+    ]);
+    expect(carRules.find((rule) => rule.name === "Change oil")).toMatchObject({
+      triggerType: "mileage",
+      intervalValue: 5000,
+      intervalUnit: "miles",
+    });
+    expect(
+      carRules.find((rule) => rule.name === "Windshield wiper replacement"),
+    ).toMatchObject({
+      triggerType: "time",
+      intervalValue: 12,
+      intervalUnit: "months",
+    });
+
+    const applianceRules = getTemplate("appliance").maintenanceRules;
+    expect(applianceRules.map((rule) => rule.name)).toEqual(["Change filter"]);
+    expect(applianceRules[0]).toMatchObject({
+      triggerType: "time",
+      intervalValue: 6,
+      intervalUnit: "months",
+    });
+  });
+});
+
+describe("template maintenance alert inheritance", () => {
+  it("creates the default car alerts automatically and links them to the item", async () => {
+    const car = await instantiateItemFromTemplate(admin, propertyId, {
+      templateId: "car",
+      name: "Inherited alerts car",
+      metadata: { make: "Toyota", model: "Corolla", year: 2021, fuel_type: "gasoline" },
+    });
+
+    const alerts = await listPlans(admin, propertyId, "all", car.id);
+    expect(alerts).toHaveLength(3);
+    expect(alerts.map((alert) => alert.name).sort()).toEqual([
+      "Change oil",
+      "Change tires",
+      "Windshield wiper replacement",
+    ]);
+    for (const alert of alerts) {
+      expect(alert.itemId).toBe(car.id);
+      expect(alert.isActive).toBe(true);
+    }
+    expect(alerts.find((alert) => alert.name === "Change oil")).toMatchObject({
+      triggerType: "mileage",
+      intervalValue: 5000,
+      intervalUnit: "miles",
+    });
+    expect(
+      alerts.find((alert) => alert.name === "Windshield wiper replacement"),
+    ).toMatchObject({
+      triggerType: "time",
+      intervalValue: 12,
+      intervalUnit: "months",
+    });
+    expect(alerts.find((alert) => alert.name === "Windshield wiper replacement")?.nextDueOn).toBeTruthy();
+
+    const viaItemLookup = await listItemMaintenanceAlerts(admin, car.id);
+    expect(viaItemLookup.map((alert) => alert.id).sort()).toEqual(
+      alerts.map((alert) => alert.id).sort(),
+    );
+  });
+
+  it("creates the default appliance alert automatically", async () => {
+    const appliance = await instantiateItemFromTemplate(admin, propertyId, {
+      templateId: "appliance",
+      name: "Inherited filter appliance",
+      metadata: { appliance_category: "hvac", model_number: "AC-900" },
+    });
+
+    const alerts = await listItemMaintenanceAlerts(admin, appliance.id);
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]).toMatchObject({
+      itemId: appliance.id,
+      name: "Change filter",
+      triggerType: "time",
+      intervalValue: 6,
+      intervalUnit: "months",
+      isActive: true,
+    });
+  });
+
+  it("creates no maintenance alerts for templates without default rules", async () => {
+    const computer = await instantiateItemFromTemplate(admin, propertyId, {
+      templateId: "computer",
+      name: "Quiet laptop",
+      metadata: { cpu: "M3", ram_gb: 16, storage_gb: 512, os: "macOS" },
+    });
+    expect(await listItemMaintenanceAlerts(admin, computer.id)).toEqual([]);
+  });
+
+  it("keeps template defaults intact when a user edits or disables an item's alert", async () => {
+    const templateRulesBefore = structuredClone(getTemplate("car").maintenanceRules);
+    const car = await instantiateItemFromTemplate(admin, propertyId, {
+      templateId: "car",
+      name: "Overridden car",
+      metadata: { make: "Honda", model: "Civic", year: 2020, fuel_type: "gasoline" },
+    });
+    const [alert] = await listItemMaintenanceAlerts(admin, car.id);
+    expect(alert).toBeTruthy();
+
+    const edited = await updatePlan(admin, alert!.id, {
+      name: "My customized oil change",
+      intervalValue: 3000,
+      intervalUnit: "miles",
+      triggerType: "mileage",
+      isActive: false,
+    });
+    expect(edited).toMatchObject({
+      name: "My customized oil change",
+      intervalValue: 3000,
+      intervalUnit: "miles",
+      triggerType: "mileage",
+      isActive: false,
+    });
+
+    expect(getTemplate("car").maintenanceRules).toEqual(templateRulesBefore);
+
+    const nextCar = await instantiateItemFromTemplate(admin, propertyId, {
+      templateId: "car",
+      name: "Fresh defaults car",
+      metadata: { make: "Ford", model: "Focus", year: 2019, fuel_type: "diesel" },
+    });
+    const nextAlerts = await listItemMaintenanceAlerts(admin, nextCar.id);
+    expect(nextAlerts.map((row) => row.name).sort()).toEqual([
+      "Change oil",
+      "Change tires",
+      "Windshield wiper replacement",
+    ]);
+    expect(nextAlerts.every((row) => row.isActive)).toBe(true);
+    expect(nextAlerts.find((row) => row.name === "Change oil")).toMatchObject({
+      intervalValue: 5000,
+      intervalUnit: "miles",
+    });
   });
 });
 
@@ -363,6 +511,33 @@ describe("template API routes", () => {
     };
     expect(createdBody.item.type).toBe("car");
     expect(createdBody.item.metadata).toMatchObject({ make: "Mazda" });
+
+    const alertsResponse = await listItemAlertsRoute(
+      new Request(
+        `http://localhost:3000/api/v1/items/${createdBody.item.id}/maintenance-alerts`,
+        { headers: { cookie } },
+      ),
+      { params: Promise.resolve({ itemId: createdBody.item.id }) },
+    );
+    expect(alertsResponse.status).toBe(200);
+    const alertsBody = (await alertsResponse.json()) as {
+      alerts: { itemId: string; name: string }[];
+    };
+    expect(alertsBody.alerts).toHaveLength(3);
+    expect(alertsBody.alerts.map((alert) => alert.name).sort()).toEqual([
+      "Change oil",
+      "Change tires",
+      "Windshield wiper replacement",
+    ]);
+    expect(alertsBody.alerts.every((alert) => alert.itemId === createdBody.item.id)).toBe(true);
+
+    const unauthAlerts = await listItemAlertsRoute(
+      new Request(
+        `http://localhost:3000/api/v1/items/${createdBody.item.id}/maintenance-alerts`,
+      ),
+      { params: Promise.resolve({ itemId: createdBody.item.id }) },
+    );
+    expect(unauthAlerts.status).toBe(401);
 
     const invalid = await instantiateRoute(
       new Request(`http://localhost:3000/api/v1/properties/${property.id}/items/from-template`, {

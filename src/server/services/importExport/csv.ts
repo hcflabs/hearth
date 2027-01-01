@@ -205,6 +205,7 @@ const MODULE_FIELDS: Record<ExportModule, string[]> = {
     "item_id",
     "item_asset_tag",
     "name",
+    "trigger_type",
     "instructions",
     "parts_needed",
     "provider",
