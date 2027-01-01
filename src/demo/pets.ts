@@ -22,7 +22,11 @@ import type {
   PetListResponse,
   PetPhoto,
   PetSex,
+  PetSittingInstructionOverride,
   PetSummary,
+  SittingInstruction,
+  SittingInstructionKind,
+  SittingInstructionScope,
   Vaccination,
   VaccinationListResponse,
   VaccinationReminder,
@@ -54,6 +58,8 @@ interface DemoStore {
   insurance: InsurancePolicy[];
   emergencyVets: EmergencyVet[];
   handling: HandlingInstructions[];
+  sittingInstructions: SittingInstruction[];
+  sittingOverrides: PetSittingInstructionOverride[];
   files: DemoFileRecord[];
 }
 
@@ -454,6 +460,51 @@ function createSeedStore(): DemoStore {
         ownerContactEmail: "maya@hearth.demo",
         backupContactName: null,
         backupContactPhone: null,
+        createdBy: DEMO_ADMIN.id,
+        updatedBy: DEMO_ADMIN.id,
+        createdAt: created,
+        updatedAt: created,
+        archivedAt: null,
+      },
+    ],
+    sittingInstructions: [
+      {
+        id: "98000000-0000-4000-8000-000000000001",
+        kind: "house_sitting",
+        title: "While you're away",
+        content:
+          "Keep the doors locked and the porch light on at night. Bins go out Tuesday evening. The spare key stays with Sam.",
+        scope: "all_pets",
+        petIds: [],
+        createdBy: DEMO_ADMIN.id,
+        updatedBy: DEMO_ADMIN.id,
+        createdAt: created,
+        updatedAt: created,
+        archivedAt: null,
+      },
+      {
+        id: "98000000-0000-4000-8000-000000000002",
+        kind: "pet_sitting",
+        title: "Daily pet routine",
+        content:
+          "Fresh water at all times. Morning and evening meals as listed on each pet's page. Call Maya right away if a pet skips a meal.",
+        scope: "all_pets",
+        petIds: [],
+        createdBy: DEMO_ADMIN.id,
+        updatedBy: DEMO_ADMIN.id,
+        createdAt: created,
+        updatedAt: created,
+        archivedAt: null,
+      },
+    ],
+    sittingOverrides: [
+      {
+        id: "99000000-0000-4000-8000-000000000001",
+        petId: firstPet,
+        content:
+          "Care notes: Loves a slow morning walk. Keep water fresh all day.\n\nFeeding instructions: One cup of kibble twice a day. No table scraps.\n\nBehavior warnings: Nervous around bicycles; keep a firm grip on the leash.",
+        needsReview: true,
+        reviewedAt: null,
         createdBy: DEMO_ADMIN.id,
         updatedBy: DEMO_ADMIN.id,
         createdAt: created,
@@ -921,7 +972,14 @@ function handleUpload(petId: string, body: Json): Response {
 }
 
 export function handlePetsApi(method: string, path: string, search: string, body: Json): Response | null {
-  if (path !== "/api/v1/pets" && !path.startsWith("/api/v1/pets/")) return null;
+  if (
+    path !== "/api/v1/pets" &&
+    !path.startsWith("/api/v1/pets/") &&
+    path !== "/api/v1/sitting-instructions" &&
+    !path.startsWith("/api/v1/sitting-instructions/")
+  ) {
+    return null;
+  }
 
   const current = getStore();
   const params = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);
@@ -976,6 +1034,10 @@ export function handlePetsApi(method: string, path: string, search: string, body
         current.insurance = current.insurance.filter((item) => item.petId !== demoId);
         current.emergencyVets = current.emergencyVets.filter((item) => item.petId !== demoId);
         current.handling = current.handling.filter((item) => item.petId !== demoId);
+        current.sittingOverrides = current.sittingOverrides.filter((item) => item.petId !== demoId);
+        for (const instruction of current.sittingInstructions) {
+          instruction.petIds = instruction.petIds.filter((petId) => petId !== demoId);
+        }
         current.files = current.files.filter((item) => item.petId !== demoId);
       }
       const record: DemoPetRecord = {
@@ -1029,6 +1091,172 @@ export function handlePetsApi(method: string, path: string, search: string, body
         a.vaccinationId.localeCompare(b.vaccinationId),
     );
     return json({ reminders });
+  }
+
+  // --- Global sitting instructions -----------------------------------------
+  if (path === "/api/v1/sitting-instructions") {
+    if (method === "GET") {
+      const includeArchived = params.get("includeArchived") === "true";
+      const kind = params.get("kind");
+      const scope = params.get("scope");
+      const petId = params.get("petId");
+      if (petId && !findPet(petId)) return notFound();
+      let items = current.sittingInstructions.filter(
+        (item) => includeArchived || item.archivedAt === null,
+      );
+      if (kind) items = items.filter((item) => item.kind === kind);
+      if (scope) items = items.filter((item) => item.scope === scope);
+      if (petId) {
+        items = items.filter(
+          (item) => item.scope === "all_pets" || item.petIds.includes(petId),
+        );
+      }
+      items = [...items].sort(
+        (a, b) =>
+          a.kind.localeCompare(b.kind) ||
+          a.createdAt.localeCompare(b.createdAt) ||
+          a.id.localeCompare(b.id),
+      );
+      const paged = listResponse(items, params, 100);
+      return json({
+        sittingInstructions: paged.items,
+        total: paged.total,
+        page: paged.page,
+        limit: paged.limit,
+      });
+    }
+    if (method === "POST") {
+      const issues: Record<string, string[]> = {};
+      const kind = body.kind;
+      if (!isOneOf(kind, ["house_sitting", "pet_sitting"] as const)) {
+        issues.kind = ["Choose house_sitting or pet_sitting."];
+      }
+      const title = optionalText(body.title);
+      if (!title) issues.title = ["Title is required."];
+      else if (title.length > 120) issues.title = ["Title is a little too long."];
+      const content = optionalText(body.content);
+      if (!content) issues.content = ["Instructions are required."];
+      else if (content.length > 20000) issues.content = ["Instructions are a little too long."];
+      const scope = has(body, "scope") ? body.scope : "all_pets";
+      if (!isOneOf(scope, ["all_pets", "selected_pets"] as const)) {
+        issues.scope = ["Choose all_pets or selected_pets."];
+      }
+      let petIds: string[] = [];
+      if (scope === "selected_pets") {
+        const rawPetIds = Array.isArray(body.petIds) ? body.petIds : [];
+        const candidateIds = [
+          ...new Set(rawPetIds.filter((value): value is string => typeof value === "string")),
+        ];
+        const valid = candidateIds.filter((petId) => {
+          const pet = findPet(petId);
+          return Boolean(pet && pet.archivedAt === null);
+        });
+        if (candidateIds.length === 0) issues.petIds = ["Choose at least one pet."];
+        else if (valid.length !== candidateIds.length) {
+          issues.petIds = ["Choose pets that exist and aren't archived."];
+        }
+        petIds = valid;
+      }
+      if (Object.keys(issues).length > 0) return badRequest(undefined, issues);
+      const timestamp = nowIso();
+      const record: SittingInstruction = {
+        id: newId(),
+        kind: kind as SittingInstructionKind,
+        title: title ?? "",
+        content: content ?? "",
+        scope: scope as SittingInstructionScope,
+        petIds,
+        createdBy: DEMO_ADMIN.id,
+        updatedBy: DEMO_ADMIN.id,
+        createdAt: timestamp,
+        updatedAt: timestamp,
+        archivedAt: null,
+      };
+      current.sittingInstructions.push(record);
+      return json({ sittingInstruction: record }, 201);
+    }
+    return null;
+  }
+
+  const sittingItemMatch = /^\/api\/v1\/sitting-instructions\/([^/]+)$/.exec(path);
+  if (sittingItemMatch) {
+    const record = current.sittingInstructions.find((item) => item.id === sittingItemMatch[1]);
+    if (!record) return notFound();
+    if (method === "GET") return json({ sittingInstruction: record });
+    if (method === "PATCH") {
+      if (record.archivedAt) return conflictArchived();
+      let changed = false;
+      if (has(body, "kind")) {
+        if (!isOneOf(body.kind, ["house_sitting", "pet_sitting"] as const)) {
+          return badRequest(undefined, { kind: ["Choose house_sitting or pet_sitting."] });
+        }
+        record.kind = body.kind;
+        changed = true;
+      }
+      if (has(body, "title")) {
+        const value = optionalText(body.title);
+        if (!value) return badRequest(undefined, { title: ["Title is required."] });
+        if (value.length > 120) {
+          return badRequest(undefined, { title: ["Title is a little too long."] });
+        }
+        record.title = value;
+        changed = true;
+      }
+      if (has(body, "content")) {
+        const value = optionalText(body.content);
+        if (!value) return badRequest(undefined, { content: ["Instructions are required."] });
+        if (value.length > 20000) {
+          return badRequest(undefined, { content: ["Instructions are a little too long."] });
+        }
+        record.content = value;
+        changed = true;
+      }
+      const nextScope = has(body, "scope") ? body.scope : record.scope;
+      if (!isOneOf(nextScope, ["all_pets", "selected_pets"] as const)) {
+        return badRequest(undefined, { scope: ["Choose all_pets or selected_pets."] });
+      }
+      if (nextScope === "all_pets") {
+        if (record.scope !== "all_pets" || record.petIds.length > 0) changed = true;
+        record.scope = "all_pets";
+        record.petIds = [];
+      } else if (has(body, "petIds") || record.scope !== "selected_pets") {
+        const rawPetIds = Array.isArray(body.petIds) ? body.petIds : record.petIds;
+        const candidateIds = [
+          ...new Set(rawPetIds.filter((value): value is string => typeof value === "string")),
+        ];
+        if (candidateIds.length === 0) {
+          return badRequest(undefined, { petIds: ["Choose at least one pet."] });
+        }
+        const valid = candidateIds.filter((petId) => {
+          const pet = findPet(petId);
+          return Boolean(pet && pet.archivedAt === null);
+        });
+        if (valid.length !== candidateIds.length) {
+          return badRequest(undefined, {
+            petIds: ["Choose pets that exist and aren't archived."],
+          });
+        }
+        record.scope = "selected_pets";
+        record.petIds = valid;
+        changed = true;
+      }
+      if (!changed) return badRequest("Nothing to update.");
+      record.updatedBy = DEMO_ADMIN.id;
+      record.updatedAt = nowIso();
+      return json({ sittingInstruction: record });
+    }
+    if (method === "DELETE") {
+      if (params.get("purge") === "true") {
+        current.sittingInstructions = current.sittingInstructions.filter(
+          (item) => item.id !== record.id,
+        );
+      } else if (!record.archivedAt) {
+        record.archivedAt = nowIso();
+        record.updatedAt = nowIso();
+      }
+      return json({ ok: true });
+    }
+    return null;
   }
 
   // --- Sitter handoff -------------------------------------------------------
@@ -1113,6 +1341,10 @@ export function handlePetsApi(method: string, path: string, search: string, body
         current.insurance = current.insurance.filter((item) => item.petId !== pet.id);
         current.emergencyVets = current.emergencyVets.filter((item) => item.petId !== pet.id);
         current.handling = current.handling.filter((item) => item.petId !== pet.id);
+        current.sittingOverrides = current.sittingOverrides.filter((item) => item.petId !== pet.id);
+        for (const instruction of current.sittingInstructions) {
+          instruction.petIds = instruction.petIds.filter((petId) => petId !== pet.id);
+        }
         current.files = current.files.filter((item) => item.petId !== pet.id);
       } else if (!pet.archivedAt) {
         pet.archivedAt = nowIso();
@@ -1743,6 +1975,100 @@ export function handlePetsApi(method: string, path: string, search: string, body
   }
 
   // --- Handling instructions ------------------------------------------------
+  // --- Pet sitting instructions --------------------------------------------
+  const petSittingMatch = /^\/api\/v1\/pets\/([^/]+)\/sitting-instructions$/.exec(path);
+  if (petSittingMatch) {
+    const pet = findPet(petSittingMatch[1]);
+    if (!pet) return notFound();
+    if (method === "GET") {
+      const kind = params.get("kind");
+      const sittingInstructions = current.sittingInstructions
+        .filter(
+          (item) =>
+            item.archivedAt === null &&
+            (item.scope === "all_pets" || item.petIds.includes(pet.id)) &&
+            (!kind || item.kind === kind),
+        )
+        .sort(
+          (a, b) =>
+            a.kind.localeCompare(b.kind) ||
+            a.createdAt.localeCompare(b.createdAt) ||
+            a.id.localeCompare(b.id),
+        );
+      const override =
+        current.sittingOverrides.find(
+          (item) => item.petId === pet.id && item.archivedAt === null,
+        ) ?? null;
+      return json({ sittingInstructions, override });
+    }
+    return null;
+  }
+
+  const petSittingOverrideMatch =
+    /^\/api\/v1\/pets\/([^/]+)\/sitting-instruction-override$/.exec(path);
+  if (petSittingOverrideMatch) {
+    const pet = findPet(petSittingOverrideMatch[1]);
+    if (!pet) return notFound();
+    const existing =
+      current.sittingOverrides.find(
+        (item) => item.petId === pet.id && item.archivedAt === null,
+      ) ?? null;
+    if (method === "GET") return json({ override: existing });
+    if (method === "PUT") {
+      if (pet.archivedAt) return conflictArchived();
+      const content = optionalText(body.content);
+      if (!content) {
+        return badRequest("Add a note for this pet first.", {
+          content: ["Add a note for this pet first."],
+        });
+      }
+      if (content.length > 20000) {
+        return badRequest("That note is a little too long.", {
+          content: ["That note is a little too long."],
+        });
+      }
+      const timestamp = nowIso();
+      if (existing) {
+        existing.content = content;
+        existing.needsReview = false;
+        existing.reviewedAt = timestamp;
+        existing.updatedBy = DEMO_ADMIN.id;
+        existing.updatedAt = timestamp;
+        return json({ override: existing });
+      }
+      const record: PetSittingInstructionOverride = {
+        id: newId(),
+        petId: pet.id,
+        content,
+        needsReview: false,
+        reviewedAt: timestamp,
+        createdBy: DEMO_ADMIN.id,
+        updatedBy: DEMO_ADMIN.id,
+        createdAt: timestamp,
+        updatedAt: timestamp,
+        archivedAt: null,
+      };
+      current.sittingOverrides.push(record);
+      return json({ override: record });
+    }
+    if (method === "DELETE") {
+      if (params.get("purge") === "true") {
+        current.sittingOverrides = current.sittingOverrides.filter(
+          (item) => item.petId !== pet.id,
+        );
+      } else {
+        if (pet.archivedAt) return conflictArchived();
+        if (existing) {
+          existing.archivedAt = nowIso();
+          existing.updatedBy = DEMO_ADMIN.id;
+          existing.updatedAt = nowIso();
+        }
+      }
+      return json({ ok: true });
+    }
+    return null;
+  }
+
   const handlingMatch = /^\/api\/v1\/pets\/([^/]+)\/handling-instructions$/.exec(path);
   if (handlingMatch) {
     const pet = findPet(handlingMatch[1]!);

@@ -35,6 +35,7 @@ import {
   SectionLoading,
 } from "./ui";
 import { SitterHandoffDialog } from "./sitter-handoff-dialog";
+import { PetSittingInstructions } from "./pet-sitting-instructions";
 
 interface HandlingInstructionsSectionProps {
   petId: string;
@@ -196,6 +197,7 @@ export function HandlingInstructionsSection({
 
   return (
     <div className="space-y-5">
+      <PetSittingInstructions petId={petId} canWrite={canWrite} />
       <PetSectionCard
         title="Handling instructions"
         description="Feeding, medication, behavior, and contact notes for whoever is caring for this pet."

@@ -5,9 +5,11 @@ import {
   petHandlingInstructions,
   petHealthRecords,
   petInsurancePolicies,
+  petSittingInstructionOverrides,
   pets,
   petVaccinations,
   petWeightEntries,
+  sittingInstructions,
 } from "@/server/db/schema/pets";
 import {
   PET_FIELD_MANIFEST,
@@ -26,6 +28,8 @@ const TABLE_PREFIXES = [
   ["emergencyVet", petEmergencyVets],
   ["handlingInstructions", petHandlingInstructions],
   ["petFile", petFiles],
+  ["sittingInstruction", sittingInstructions],
+  ["petSittingInstructionOverride", petSittingInstructionOverrides],
 ] as const;
 
 const DERIVED_KEYS = [
@@ -39,6 +43,7 @@ const DERIVED_KEYS = [
   "healthRecord.fileCount",
   "petFile.contentUrl",
   "petFile.thumbnailUrl",
+  "sittingInstruction.petIds",
 ];
 
 describe("pet sensitivity registry", () => {
@@ -96,6 +101,9 @@ describe("pet sensitivity registry", () => {
       "handlingInstructions.ownerContactEmail",
       "handlingInstructions.backupContactName",
       "handlingInstructions.backupContactPhone",
+      "sittingInstruction.title",
+      "sittingInstruction.content",
+      "petSittingInstructionOverride.content",
       "handoff.generatedAt",
     ]);
   });

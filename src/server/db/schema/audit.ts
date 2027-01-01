@@ -46,6 +46,8 @@ export type AuditEntityType =
   | "pet_insurance_policy"
   | "pet_emergency_vet"
   | "pet_handling_instructions"
+  | "pet_sitting_instruction_override"
+  | "sitting_instruction"
   | "pet_file"
   | "share_booklet"
   | "room"

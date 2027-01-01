@@ -5,6 +5,7 @@ import {
   index,
   integer,
   numeric,
+  primaryKey,
   pgTable,
   text,
   timestamp,
@@ -34,6 +35,10 @@ export type HealthProcedureType =
 export type PetFileKind = "photo" | "document" | "medical_record" | "insurance" | "other";
 
 export type VaccinationStatus = "overdue" | "due_soon" | "ok";
+
+export type SittingInstructionKind = "house_sitting" | "pet_sitting";
+
+export type SittingInstructionScope = "all_pets" | "selected_pets";
 
 export const pets = pgTable(
   "pets",
@@ -213,6 +218,71 @@ export const petHandlingInstructions = pgTable(
   },
   (table) => [
     uniqueIndex("pet_handling_instructions_one_active_unique")
+      .on(table.petId)
+      .where(sql`archived_at IS NULL`),
+  ],
+);
+
+export const sittingInstructions = pgTable(
+  "sitting_instructions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    kind: text("kind").$type<SittingInstructionKind>().notNull(),
+    title: text("title").notNull(),
+    content: text("content").notNull(),
+    scope: text("scope").$type<SittingInstructionScope>().notNull().default("all_pets"),
+    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+    updatedBy: text("updated_by").references(() => user.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+  },
+  (table) => [
+    index("sitting_instructions_kind_idx").on(table.kind),
+    index("sitting_instructions_archived_idx").on(table.archivedAt),
+  ],
+);
+
+export const sittingInstructionPets = pgTable(
+  "sitting_instruction_pets",
+  {
+    instructionId: uuid("instruction_id")
+      .notNull()
+      .references(() => sittingInstructions.id, { onDelete: "cascade" }),
+    petId: uuid("pet_id")
+      .notNull()
+      .references(() => pets.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({
+      columns: [table.instructionId, table.petId],
+      name: "sitting_instruction_pets_pk",
+    }),
+    index("sitting_instruction_pets_pet_idx").on(table.petId),
+    index("sitting_instruction_pets_instruction_idx").on(table.instructionId),
+  ],
+);
+
+export const petSittingInstructionOverrides = pgTable(
+  "pet_sitting_instruction_overrides",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    petId: uuid("pet_id")
+      .notNull()
+      .references(() => pets.id, { onDelete: "cascade" }),
+    content: text("content").notNull(),
+    needsReview: boolean("needs_review").notNull().default(false),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+    updatedBy: text("updated_by").references(() => user.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+  },
+  (table) => [
+    index("pet_sitting_instruction_overrides_pet_idx").on(table.petId),
+    uniqueIndex("pet_sitting_instruction_overrides_one_active_unique")
       .on(table.petId)
       .where(sql`archived_at IS NULL`),
   ],

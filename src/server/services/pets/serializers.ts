@@ -6,6 +6,8 @@ import type {
   HealthProcedureType,
   PetFileKind,
   PetSex,
+  SittingInstructionKind,
+  SittingInstructionScope,
   VaccinationStatus,
   WeightUnit,
 } from "@/server/db/schema/pets";
@@ -15,9 +17,11 @@ import type {
   petHandlingInstructions,
   petHealthRecords,
   petInsurancePolicies,
+  petSittingInstructionOverrides,
   pets,
   petVaccinations,
   petWeightEntries,
+  sittingInstructions,
 } from "@/server/db/schema/pets";
 import { isoString, isoStringOrNull } from "./common";
 
@@ -134,6 +138,33 @@ export interface HandlingInstructionsDto {
   ownerContactEmail: string | null;
   backupContactName: string | null;
   backupContactPhone: string | null;
+  createdBy: string | null;
+  updatedBy: string | null;
+  createdAt: string;
+  updatedAt: string;
+  archivedAt: string | null;
+}
+
+export interface SittingInstructionDto {
+  id: string;
+  kind: SittingInstructionKind;
+  title: string;
+  content: string;
+  scope: SittingInstructionScope;
+  petIds: string[];
+  createdBy: string | null;
+  updatedBy: string | null;
+  createdAt: string;
+  updatedAt: string;
+  archivedAt: string | null;
+}
+
+export interface PetSittingInstructionOverrideDto {
+  id: string;
+  petId: string;
+  content: string;
+  needsReview: boolean;
+  reviewedAt: string | null;
   createdBy: string | null;
   updatedBy: string | null;
   createdAt: string;
@@ -319,6 +350,42 @@ export function serializeHandlingInstructions(
     ownerContactEmail: row.ownerContactEmail,
     backupContactName: row.backupContactName,
     backupContactPhone: row.backupContactPhone,
+    createdBy: row.createdBy,
+    updatedBy: row.updatedBy,
+    createdAt: isoString(row.createdAt),
+    updatedAt: isoString(row.updatedAt),
+    archivedAt: isoStringOrNull(row.archivedAt),
+  };
+}
+
+export function serializeSittingInstruction(
+  row: typeof sittingInstructions.$inferSelect,
+  petIds: string[],
+): SittingInstructionDto {
+  return {
+    id: row.id,
+    kind: row.kind,
+    title: row.title,
+    content: row.content,
+    scope: row.scope,
+    petIds: row.scope === "selected_pets" ? petIds : [],
+    createdBy: row.createdBy,
+    updatedBy: row.updatedBy,
+    createdAt: isoString(row.createdAt),
+    updatedAt: isoString(row.updatedAt),
+    archivedAt: isoStringOrNull(row.archivedAt),
+  };
+}
+
+export function serializePetSittingInstructionOverride(
+  row: typeof petSittingInstructionOverrides.$inferSelect,
+): PetSittingInstructionOverrideDto {
+  return {
+    id: row.id,
+    petId: row.petId,
+    content: row.content,
+    needsReview: row.needsReview,
+    reviewedAt: isoStringOrNull(row.reviewedAt),
     createdBy: row.createdBy,
     updatedBy: row.updatedBy,
     createdAt: isoString(row.createdAt),

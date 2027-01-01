@@ -304,6 +304,50 @@ const handlingContentFields = {
 export const handlingInstructionsSchema = z.object(handlingContentFields);
 
 /* -------------------------------------------------------------------------- */
+/* Global sitting instructions                                                */
+/* -------------------------------------------------------------------------- */
+
+export const sittingInstructionKindSchema = z.enum(["house_sitting", "pet_sitting"]);
+export const sittingInstructionScopeSchema = z.enum(["all_pets", "selected_pets"]);
+
+const sittingInstructionPetIds = z
+  .array(z.string().uuid("Choose a valid pet."))
+  .max(200, "Choose 200 pets or fewer.")
+  .optional();
+
+export const createSittingInstructionSchema = z
+  .object({
+    kind: sittingInstructionKindSchema,
+    title: requiredText("Title", 120),
+    content: requiredText("Instructions", 20000),
+    scope: sittingInstructionScopeSchema.optional().default("all_pets"),
+    petIds: sittingInstructionPetIds,
+  })
+  .superRefine((value, ctx) => {
+    if (value.scope === "selected_pets" && (!value.petIds || value.petIds.length === 0)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["petIds"],
+        message: "Choose at least one pet.",
+      });
+    }
+  });
+
+export const updateSittingInstructionSchema = z
+  .object({
+    kind: sittingInstructionKindSchema.optional(),
+    title: requiredText("Title", 120).optional(),
+    content: requiredText("Instructions", 20000).optional(),
+    scope: sittingInstructionScopeSchema.optional(),
+    petIds: sittingInstructionPetIds,
+  })
+  .refine(hasAnyField, { message: "Nothing to update." });
+
+export const petSittingInstructionOverrideSchema = z.object({
+  content: requiredText("Pet-specific sitting notes", 20000),
+});
+
+/* -------------------------------------------------------------------------- */
 /* Sitter handoff                                                              */
 /* -------------------------------------------------------------------------- */
 
@@ -436,6 +480,33 @@ export function parsePetSortQuery(searchParams: URLSearchParams): PetSortParam {
     queryIssue("sort", "Choose name, createdAt, or updatedAt (optionally prefixed with -).");
   }
   return raw as PetSortParam;
+}
+
+export function parseSittingInstructionKindQuery(
+  searchParams: URLSearchParams,
+): "house_sitting" | "pet_sitting" | null {
+  const raw = searchParams.get("kind");
+  if (raw === null || raw === "") return null;
+  if (raw === "house_sitting" || raw === "pet_sitting") return raw;
+  queryIssue("kind", "Choose house_sitting or pet_sitting.");
+}
+
+export function parseSittingInstructionScopeQuery(
+  searchParams: URLSearchParams,
+): "all_pets" | "selected_pets" | null {
+  const raw = searchParams.get("scope");
+  if (raw === null || raw === "") return null;
+  if (raw === "all_pets" || raw === "selected_pets") return raw;
+  queryIssue("scope", "Choose all_pets or selected_pets.");
+}
+
+export function parseSittingInstructionPetQuery(searchParams: URLSearchParams): string | null {
+  const raw = searchParams.get("petId");
+  if (raw === null || raw === "") return null;
+  if (!z.string().uuid().safeParse(raw).success) {
+    queryIssue("petId", "Choose a valid pet.");
+  }
+  return raw;
 }
 
 export function parseSitterHandoffFormat(searchParams: URLSearchParams): "html" | "txt" {

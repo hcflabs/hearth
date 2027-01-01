@@ -277,6 +277,40 @@ export const handlingInstructionsSchema = z.object({
   backupContactPhone: optionalNullableText(40),
 });
 
+export const sittingInstructionFormSchema = z
+  .object({
+    kind: z.enum(["house_sitting", "pet_sitting"]),
+    title: z
+      .string()
+      .trim()
+      .min(1, "Title is required.")
+      .max(120, "That title is a little too long."),
+    content: z
+      .string()
+      .trim()
+      .min(1, "Write the instructions first.")
+      .max(20000, "Those instructions are a little too long."),
+    scope: z.enum(["all_pets", "selected_pets"]),
+    petIds: z.array(z.string()).optional(),
+  })
+  .superRefine((value, ctx) => {
+    if (value.scope === "selected_pets" && (!value.petIds || value.petIds.length === 0)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["petIds"],
+        message: "Choose at least one pet.",
+      });
+    }
+  });
+
+export const petSittingOverrideFormSchema = z.object({
+  content: z
+    .string()
+    .trim()
+    .min(1, "Add a note for this pet first.")
+    .max(20000, "That note is a little too long."),
+});
+
 export const filePatchSchema = z
   .object({
     caption: z.union([z.string().trim().max(500, "That caption is a little too long."), z.null()]).optional(),

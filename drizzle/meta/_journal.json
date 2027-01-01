@@ -64,6 +64,13 @@
       "when": 1798787096844,
       "tag": "0008_mcp_key_scopes",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798834963248,
+      "tag": "0009_sitting_instructions",
+      "breakpoints": true
     }
   ]
 }
