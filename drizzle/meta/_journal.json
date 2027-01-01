@@ -29,6 +29,13 @@
       "when": 1798770889108,
       "tag": "0003_room_design_catalog",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798775250595,
+      "tag": "0004_acoustic_sugar_man",
+      "breakpoints": true
     }
   ]
 }

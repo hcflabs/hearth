@@ -33,6 +33,7 @@ import {
 } from "@/components/maintenance/maintenance-section";
 import { LoanSection, type LoanRow } from "@/components/inventory/loan-section";
 import { QrLabelDialog } from "@/components/inventory/qr-label-dialog";
+import { ItemRooms, type ItemRoomLinkItem } from "@/components/inventory/item-rooms";
 import {
   RelatedItems,
   type RelatedItemLinkRow,
@@ -78,6 +79,7 @@ interface ItemDetailProps {
   categories: ItemFormOption[];
   definitions: ItemFormDefinition[];
   parentOptions: ItemFormOption[];
+  rooms: ItemRoomLinkItem[];
   history: ItemDetailAuditEvent[];
   canWrite: boolean;
   attachments: AttachmentView[];
@@ -101,6 +103,8 @@ const ACTION_LABELS: Record<string, string> = {
   "item_loan.return": "Item returned",
   "item_link.create": "Link added",
   "item_link.delete": "Link removed",
+  "item.room_link": "Design room linked",
+  "item.room_unlink": "Design room unlinked",
   "item.label.generate": "QR label generated",
 };
 
@@ -124,6 +128,7 @@ export function ItemDetail({
   categories,
   definitions,
   parentOptions,
+  rooms,
   history,
   canWrite,
   attachments,
@@ -446,6 +451,8 @@ export function ItemDetail({
                 ) : null}
               </DetailGroup>
             ) : null}
+
+            <ItemRooms itemId={item.id} initialRooms={rooms} canWrite={canWrite} />
 
             {hasMoney ? (
               <DetailGroup title="Money">

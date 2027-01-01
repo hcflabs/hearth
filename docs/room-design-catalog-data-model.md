@@ -20,10 +20,13 @@ a property (`rooms.property_id NOT NULL`).
 | `room_changes` | Design entries / ideas and recorded changes for a room. | `property_id`, `room_id` FK → `rooms.id`, `title`, `description`, `status` (`dreaming` \| `planned` \| `in_progress` \| `done`), optional `project_id` |
 | `room_media_assets` | Uploaded photos for a room. | `property_id`, `room_id`, `category` (`inspiration` \| `other`), `filename`, `caption`, `mime_type`, `size_bytes`, `storage_key`, `thumbnail_storage_key`, `sort_order`, `uploaded_by`, `archived_at` |
 | `room_projects` | Links a room to an internal project or an external project URL. | `property_id`, `room_id`, nullable `project_id` FK → `projects.id`, nullable `url`, `title`; check enforces exactly one target |
+| `item_room_links` | Inventory selection: links an inventory item to a catalog room. | `property_id`, `item_id` FK → `items.id`, `room_id` FK → `rooms.id`, `created_by`; unique `(item_id, room_id)` prevents duplicate links |
 
-All four tables cascade from `properties`; `room_changes`, `room_media_assets`,
+All four catalog tables cascade from `properties`; `room_changes`, `room_media_assets`,
 and `room_projects` cascade from `rooms`. `room_changes.project_id` sets null on
 project deletion; `room_projects.project_id` cascades on project deletion.
+`item_room_links` cascades from both its item and its room so an archived or
+deleted catalog room never leaves a dangling inventory link.
 
 ## Indexes and constraints
 

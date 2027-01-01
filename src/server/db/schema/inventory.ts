@@ -15,6 +15,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { user } from "./auth";
 import { properties } from "./properties";
+import { rooms } from "./rooms";
 
 export const locations = pgTable(
   "locations",
@@ -240,6 +241,37 @@ export const itemLinks = pgTable(
   ],
 );
 
+/**
+ * Links an inventory item to a room in its house's design catalog. Replaces
+ * free-text room entry on inventory: the picker reads active catalog rooms
+ * grouped by accessible house, and a unique `(item_id, room_id)` index keeps
+ * the same room from being linked twice.
+ */
+export const itemRoomLinks = pgTable(
+  "item_room_links",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    propertyId: uuid("property_id")
+      .notNull()
+      .references(() => properties.id, { onDelete: "cascade" }),
+    itemId: uuid("item_id")
+      .notNull()
+      .references(() => items.id, { onDelete: "cascade" }),
+    roomId: uuid("room_id")
+      .notNull()
+      .references(() => rooms.id, { onDelete: "cascade" }),
+    createdBy: text("created_by").references(() => user.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("item_room_links_item_room_unique").on(table.itemId, table.roomId),
+    index("item_room_links_property_idx").on(table.propertyId),
+    index("item_room_links_item_idx").on(table.itemId),
+    index("item_room_links_room_idx").on(table.roomId),
+  ],
+);
+
+export type ItemRoomLink = typeof itemRoomLinks.$inferSelect;
 export type ItemCondition = "new" | "good" | "fair" | "poor" | "unknown";
 export type ItemStatus = "owned" | "loaned" | "sold" | "disposed" | "lost";
 export type ItemFieldType = "text" | "number" | "date" | "boolean" | "select";
