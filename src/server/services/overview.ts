@@ -10,6 +10,7 @@ import {
 import { projects, tasks } from "@/server/db/schema/projects";
 import { properties } from "@/server/db/schema/properties";
 import type { Actor } from "@/server/auth/types";
+import { hasAnyReadScope } from "@/server/auth/scopes";
 import { config } from "@/server/config";
 import { ForbiddenError, NotFoundError } from "@/server/http/errors";
 import { getEffectiveRole, requirePropertyAccess } from "./authorization";
@@ -467,7 +468,7 @@ export async function getPropertyValue(
  * summed across different currencies.
  */
 export async function getPortfolioOverview(actor: Actor): Promise<PortfolioOverview> {
-  if (actor.token && !actor.token.scopes.includes("read") && !actor.token.scopes.includes("write")) {
+  if (actor.token && !hasAnyReadScope(actor.token.scopes)) {
     throw new ForbiddenError("This API key can't read this property.");
   }
 

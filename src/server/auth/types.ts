@@ -1,4 +1,7 @@
-export type TokenScope = "read" | "write";
+import type { ApiTokenScope, LegacyScope } from "./scopes";
+
+/** Stored/runtime token scope value. Legacy aliases are accepted for rolling deploys. */
+export type TokenScope = ApiTokenScope | LegacyScope;
 
 export interface Actor {
   userId: string;

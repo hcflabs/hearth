@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { db } from "@/server/db";
 import { propertyMembers } from "@/server/db/schema/properties";
 import type { Actor, TokenScope } from "@/server/auth/types";
+import { hasAnyReadScope, hasAnyWriteScope } from "@/server/auth/scopes";
 import { ForbiddenError, ValidationError } from "@/server/http/errors";
 
 export type PropertyRole = "owner" | "editor" | "viewer";
@@ -51,8 +52,8 @@ export function evaluateAccess({
 }: EvaluateAccessInput): EffectivePropertyRole {
   if (token) {
     const allowed = mode === "write"
-      ? token.scopes.includes("write")
-      : token.scopes.includes("read") || token.scopes.includes("write");
+      ? hasAnyWriteScope(token.scopes)
+      : hasAnyReadScope(token.scopes);
     if (!allowed) {
       throw new ForbiddenError(
         mode === "write"

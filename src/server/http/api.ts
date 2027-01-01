@@ -4,6 +4,7 @@ import {
   AppError,
   ConflictError,
   ForbiddenError,
+  InsufficientScopeError,
   NotFoundError,
   RateLimitError,
   UnauthenticatedError,
@@ -38,6 +39,7 @@ const ERROR_CODES: Record<string, string> = {
   BAD_REQUEST: "bad_request",
   CONFLICT: "conflict",
   RATE_LIMITED: "rate_limited",
+  INSUFFICIENT_SCOPE: "insufficient_scope",
   INTERNAL: "internal",
   EMAIL_NOT_CONFIGURED: "email_not_configured",
 };
@@ -59,10 +61,20 @@ export function errorEnvelope(error: AppError, requestId: string): Response {
   if (error instanceof RateLimitError && error.retryAfterSeconds !== undefined) {
     body.retryAfterSeconds = error.retryAfterSeconds;
   }
+  if (error instanceof InsufficientScopeError) {
+    body.required_scopes = error.requiredScopes;
+    body.missing_scopes = error.missingScopes;
+  }
   const response = Response.json({ error: body }, { status: error.status });
   response.headers.set("x-request-id", requestId);
   if (error instanceof RateLimitError && error.retryAfterSeconds !== undefined) {
     response.headers.set("retry-after", String(error.retryAfterSeconds));
+  }
+  if (error instanceof InsufficientScopeError && error.missingScopes.length > 0) {
+    response.headers.set(
+      "www-authenticate",
+      `Bearer error="insufficient_scope", scope="${error.missingScopes.join(" ")}"`,
+    );
   }
   return response;
 }

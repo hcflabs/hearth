@@ -267,6 +267,8 @@ async function cleanup(): Promise<void> {
 }
 
 let client: McpStdioClient;
+let scopedClient: McpStdioClient | undefined;
+let scopedToken: string;
 let propertyId: string;
 let propertyName: string;
 let itemId: string;
@@ -303,12 +305,19 @@ beforeAll(async () => {
     scopes: ["read"],
     propertyId: primary.id,
   });
+  const { token: itemReaderToken } = await createTokenKey(admin.actor, {
+    name: "mcp-stdio-item-reader",
+    scopes: ["read:item"],
+    propertyId: primary.id,
+  });
+  scopedToken = itemReaderToken;
 
   client = new McpStdioClient({ HEARTH_API_TOKEN: token });
 });
 
 afterAll(async () => {
   await client?.close();
+  await scopedClient?.close();
   await cleanup();
   await pool.end();
 });
@@ -424,5 +433,82 @@ describe("MCP server over stdio", () => {
     });
 
     expect(client.getStderr()).toContain("Hearth MCP server ready on stdio.");
-  });
+  }, 20_000);
+
+  it("enforces per-type scopes at the protocol boundary before tool and resource loaders run", async () => {
+    scopedClient = new McpStdioClient({ HEARTH_API_TOKEN: scopedToken });
+    await scopedClient.request("initialize", {
+      protocolVersion: LATEST_PROTOCOL_VERSION,
+      capabilities: {},
+      clientInfo: { name: "hearth-scoped-test-client", version: "1.0.0" },
+    });
+    scopedClient.notify("notifications/initialized");
+
+    const searchResponse = await scopedClient.callTool("search_items", {
+      property_id: propertyId,
+      q: itemName,
+    });
+    expect(searchResponse.isError).not.toBe(true);
+    const searchPayload = parseToolJson(searchResponse) as {
+      items?: Array<Record<string, unknown>>;
+    };
+    expect(searchPayload.items?.[0]?.id).toBe(itemId);
+
+    const projectsResponse = await scopedClient.callTool("list_projects", {
+      property_id: propertyId,
+    });
+    expect(projectsResponse.isError).toBe(true);
+    expect(parseToolJson(projectsResponse)).toEqual({
+      error: {
+        code: "insufficient_scope",
+        message: expect.stringContaining("read:project"),
+        required_scopes: ["read:project"],
+        missing_scopes: ["read:project"],
+      },
+    });
+
+    const getItemResponse = await scopedClient.callTool("get_item", { item_id: itemId });
+    expect(getItemResponse.isError).toBe(true);
+    const getItemPayload = parseToolJson(getItemResponse) as {
+      error: {
+        code: string;
+        required_scopes: string[];
+        missing_scopes: string[];
+      };
+    };
+    expect(getItemPayload.error.code).toBe("insufficient_scope");
+    expect(getItemPayload.error.required_scopes).toEqual([
+      "read:item",
+      "read:loan",
+      "read:maintenance_plan",
+      "read:maintenance_log",
+    ]);
+    expect(getItemPayload.error.missing_scopes).toEqual([
+      "read:loan",
+      "read:maintenance_plan",
+      "read:maintenance_log",
+    ]);
+    expect(JSON.stringify(getItemPayload)).not.toContain(itemName);
+
+    const propertiesResponse = await scopedClient.callTool("list_properties", {});
+    expect(propertiesResponse.isError).toBe(true);
+    const propertiesPayload = parseToolJson(propertiesResponse) as {
+      error: { code: string; missing_scopes: string[] };
+    };
+    expect(propertiesPayload.error.code).toBe("insufficient_scope");
+    expect(propertiesPayload.error.missing_scopes).toEqual([
+      "read:property",
+      "read:property_member",
+    ]);
+    expect(JSON.stringify(propertiesPayload)).not.toContain(propertyName);
+
+    await expect(
+      scopedClient.request("resources/read", {
+        uri: `hearth://properties/${propertyId}/taxonomy`,
+      }),
+    ).rejects.toThrow(/insufficient_scope/);
+    await expect(
+      scopedClient.request("resources/read", { uri: "hearth://system/status" }),
+    ).rejects.toThrow(/insufficient_scope/);
+  }, 20_000);
 });

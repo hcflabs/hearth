@@ -3,7 +3,13 @@ import { and, desc, eq, isNull } from "drizzle-orm";
 import { db } from "@/server/db";
 import { user } from "@/server/db/schema/auth";
 import { apiTokens, properties } from "@/server/db/schema/properties";
-import type { Actor, TokenScope } from "@/server/auth/types";
+import type { Actor } from "@/server/auth/types";
+import {
+  normalizeNewScopes,
+  normalizeStoredScopes,
+  type ApiTokenScope,
+  type ScopeInput,
+} from "@/server/auth/scopes";
 import { NotFoundError, ValidationError } from "@/server/http/errors";
 import { writeAudit } from "./audit";
 import { requirePropertyAccess } from "./authorization";
@@ -15,7 +21,7 @@ export interface TokenKeyView {
   id: string;
   name: string;
   tokenPrefix: string;
-  scopes: TokenScope[];
+  scopes: ApiTokenScope[];
   propertyId: string | null;
   propertyName: string | null;
   lastUsedAt: Date | null;
@@ -27,7 +33,7 @@ export interface TokenKeyView {
 
 export interface CreateTokenKeyInput {
   name: string;
-  scopes: TokenScope[];
+  scopes?: readonly ScopeInput[] | null;
   propertyId?: string | null;
   expiresAt?: Date | string | null;
 }
@@ -41,7 +47,6 @@ const TOKEN_PREFIX = "hsk_";
 const TOKEN_PREFIX_LENGTH = 8;
 const MAX_TOKEN_LENGTH = 200;
 const MAX_NAME_LENGTH = 100;
-const VALID_SCOPES: readonly TokenScope[] = ["read", "write"];
 
 function hashToken(rawToken: string): string {
   return createHash("sha256").update(rawToken).digest("hex");
@@ -52,25 +57,6 @@ function hashesMatch(rawHash: string, storedHash: string): boolean {
   const right = Buffer.from(storedHash, "hex");
   if (left.length !== right.length) return false;
   return timingSafeEqual(left, right);
-}
-
-function normalizeScopes(input: unknown): TokenScope[] {
-  if (!Array.isArray(input) || input.length === 0) {
-    throw new ValidationError("Choose what this key can do.", {
-      scopes: ["Pick at least one of read or write."],
-    });
-  }
-  const scopes: TokenScope[] = [];
-  for (const value of input) {
-    if (typeof value !== "string" || !(VALID_SCOPES as readonly string[]).includes(value)) {
-      throw new ValidationError("Choose read, write, or both.", {
-        scopes: ["Scopes must be read or write."],
-      });
-    }
-    const scope = value as TokenScope;
-    if (!scopes.includes(scope)) scopes.push(scope);
-  }
-  return scopes;
 }
 
 function normalizeName(input: unknown): string {
@@ -120,7 +106,7 @@ function toTokenView(
     id: token.id,
     name: token.name,
     tokenPrefix: token.tokenPrefix,
-    scopes: token.scopes,
+    scopes: normalizeStoredScopes(token.scopes),
     propertyId: token.propertyId,
     propertyName,
     lastUsedAt: token.lastUsedAt,
@@ -153,7 +139,7 @@ export async function createTokenKey(
   input: CreateTokenKeyInput,
 ): Promise<CreateTokenKeyResult> {
   const name = normalizeName(input.name);
-  const scopes = normalizeScopes(input.scopes);
+  const scopes = normalizeNewScopes(input.scopes);
   const expiresAt = normalizeExpiry(input.expiresAt);
 
   let propertyId: string | null = null;
@@ -298,7 +284,7 @@ export async function verifyApiToken(raw: string): Promise<Actor | null> {
     userId: row.user.id,
     isAdmin: row.user.role === "admin",
     token: {
-      scopes: row.token.scopes,
+      scopes: normalizeStoredScopes(row.token.scopes),
       propertyId: row.token.propertyId,
     },
   };

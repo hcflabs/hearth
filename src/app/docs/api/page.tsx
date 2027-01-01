@@ -53,9 +53,11 @@ export default function ApiDocsPage() {
 {`curl -H "Authorization: Bearer hsk_…" \\\n  http://localhost:3000/api/v1/properties`}
         </pre>
         <p className="mt-3 text-sm text-muted-foreground">
-          API keys are created in Settings → API keys. A <code>read</code> key can
-          only call GET routes; a <code>write</code> key can also change data. A key
-          scoped to one home cannot touch another.
+          API keys are created in Settings → API keys. Each key carries scopes like{" "}
+          <code>read:item</code>, <code>write:item</code>, <code>read:all</code>, or{" "}
+          <code>write:all</code>; a key with only <code>read:all</code> cannot change data, and a{" "}
+          <code>write:&lt;type&gt;</code> scope also includes read access for that type. A key scoped
+          to one home cannot touch another.
         </p>
       </section>
 

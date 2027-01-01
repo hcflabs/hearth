@@ -3,6 +3,7 @@ import {
   AppError,
   ConflictError,
   ForbiddenError,
+  InsufficientScopeError,
   NotFoundError,
   RateLimitError,
   UnauthenticatedError,
@@ -13,6 +14,7 @@ export type McpErrorCode =
   | "validation_error"
   | "unauthorized"
   | "forbidden"
+  | "insufficient_scope"
   | "not_found"
   | "conflict"
   | "rate_limited"
@@ -22,6 +24,8 @@ export interface McpErrorInfo {
   code: McpErrorCode;
   message: string;
   issues?: Record<string, string[]>;
+  requiredScopes?: string[];
+  missingScopes?: string[];
 }
 
 const INTERNAL_MESSAGE = "Something went wrong on our side. Try again.";
@@ -30,6 +34,7 @@ const APP_ERROR_CODES: Record<string, McpErrorCode> = {
   BAD_REQUEST: "validation_error",
   UNAUTHENTICATED: "unauthorized",
   FORBIDDEN: "forbidden",
+  INSUFFICIENT_SCOPE: "insufficient_scope",
   NOT_FOUND: "not_found",
   CONFLICT: "conflict",
   RATE_LIMITED: "rate_limited",
@@ -38,6 +43,15 @@ const APP_ERROR_CODES: Record<string, McpErrorCode> = {
 
 /** Maps a thrown service error to the structured, secret-free MCP error shape. */
 export function mapError(error: unknown): McpErrorInfo {
+  if (error instanceof InsufficientScopeError) {
+    return {
+      code: "insufficient_scope",
+      message: error.message,
+      requiredScopes: [...error.requiredScopes],
+      missingScopes: [...error.missingScopes],
+    };
+  }
+
   if (error instanceof ValidationError) {
     const info: McpErrorInfo = {
       code: "validation_error",
@@ -75,6 +89,8 @@ export function errorPayload(info: McpErrorInfo): Record<string, unknown> {
   if (info.issues && Object.keys(info.issues).length > 0) {
     error.issues = info.issues;
   }
+  if (info.requiredScopes) error.required_scopes = info.requiredScopes;
+  if (info.missingScopes) error.missing_scopes = info.missingScopes;
   return { error };
 }
 

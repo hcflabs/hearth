@@ -1,4 +1,6 @@
-import { index, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { check, index, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import type { ApiTokenScope } from "@/server/auth/scopes";
 import { user } from "./auth";
 
 export const properties = pgTable("properties", {
@@ -76,7 +78,14 @@ export const apiTokens = pgTable(
     revokedAt: timestamp("revoked_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [index("api_tokens_user_idx").on(table.userId)],
+  (table) => [
+    index("api_tokens_user_idx").on(table.userId),
+    check("api_tokens_scopes_nonempty_check", sql`cardinality(${table.scopes}) > 0`),
+    check(
+      "api_tokens_scopes_not_legacy_check",
+      sql`NOT (${table.scopes} && ARRAY['read', 'write']::text[])`,
+    ),
+  ],
 );
 
 export type PropertyKind =
@@ -90,4 +99,4 @@ export type PropertyKind =
 
 export type PropertyMemberRole = "owner" | "editor" | "viewer";
 
-export type ApiTokenScope = "read" | "write";
+export type { ApiTokenScope } from "@/server/auth/scopes";

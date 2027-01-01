@@ -1,4 +1,5 @@
 import type { Actor } from "@/server/auth/types";
+import { hasAnyReadScope } from "@/server/auth/scopes";
 import { ForbiddenError, ValidationError } from "@/server/http/errors";
 import { listAccessibleProperties, type Property } from "./properties";
 import {
@@ -78,7 +79,7 @@ function parseLimit(value: GlobalAggregationQuery["limit"]): number {
 
 function assertTokenCanRead(actor: Actor): void {
   if (!actor.token) return;
-  if (!actor.token.scopes.includes("read") && !actor.token.scopes.includes("write")) {
+  if (!hasAnyReadScope(actor.token.scopes)) {
     throw new ForbiddenError("This API key can't read the global view.");
   }
 }

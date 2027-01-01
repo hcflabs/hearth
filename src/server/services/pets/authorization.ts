@@ -1,4 +1,5 @@
 import type { Actor, TokenScope } from "@/server/auth/types";
+import { hasAnyReadScope, hasAnyWriteScope } from "@/server/auth/scopes";
 import { ForbiddenError } from "@/server/http/errors";
 import { requireActor } from "@/server/http/response";
 
@@ -23,8 +24,8 @@ export function evaluatePetAccess({ mode, token }: EvaluatePetAccessInput): void
 
   const allowed =
     mode === "write"
-      ? token.scopes.includes("write")
-      : token.scopes.includes("read") || token.scopes.includes("write");
+      ? hasAnyWriteScope(token.scopes)
+      : hasAnyReadScope(token.scopes);
 
   if (!allowed) {
     throw new ForbiddenError(

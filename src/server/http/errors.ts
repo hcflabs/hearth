@@ -5,6 +5,7 @@ export type AppErrorCode =
   | "NOT_FOUND"
   | "CONFLICT"
   | "RATE_LIMITED"
+  | "INSUFFICIENT_SCOPE"
   | "INTERNAL"
   | "EMAIL_NOT_CONFIGURED";
 
@@ -65,6 +66,21 @@ export class RateLimitError extends AppError {
   constructor(message = "Too many requests. Take a breath and try again shortly.", retryAfterSeconds?: number) {
     super(429, "RATE_LIMITED", message);
     this.retryAfterSeconds = retryAfterSeconds;
+  }
+}
+
+export class InsufficientScopeError extends AppError {
+  readonly requiredScopes: string[];
+  readonly missingScopes: string[];
+
+  constructor(
+    message = "This API key doesn't have permission for that.",
+    requiredScopes: readonly string[] = [],
+    missingScopes: readonly string[] = [],
+  ) {
+    super(403, "INSUFFICIENT_SCOPE", message);
+    this.requiredScopes = [...requiredScopes];
+    this.missingScopes = [...missingScopes];
   }
 }
 

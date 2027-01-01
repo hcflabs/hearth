@@ -57,6 +57,13 @@
       "when": 1798780621000,
       "tag": "0007_template_maintenance_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798787096844,
+      "tag": "0008_mcp_key_scopes",
+      "breakpoints": true
     }
   ]
 }
