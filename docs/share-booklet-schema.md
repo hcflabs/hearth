@@ -16,6 +16,13 @@ Implementations:
   [`tests/fixtures/share-booklet/`](../tests/fixtures/share-booklet/)
 - Schema and redaction tests:
   [`tests/unit/share-booklet-schema.test.ts`](../tests/unit/share-booklet-schema.test.ts)
+- Selection workflow, draft service, preview/export document hook, and HTTP
+  routes:
+  [`src/server/services/booklets.ts`](../src/server/services/booklets.ts),
+  [`src/server/validation/booklets.ts`](../src/server/validation/booklets.ts),
+  and [`src/app/api/v1/properties/[propertyId]/booklets`](../src/app/api/v1/properties/[propertyId]/booklets/route.ts)
+- User-facing workflow at `/booklets`:
+  [`src/components/booklets/booklet-builder.tsx`](../src/components/booklets/booklet-builder.tsx)
 
 This is separate from the full property export bundle (`GET
 /api/v1/export/:propertyId/json`). The full bundle is a backup/restore format;
@@ -429,6 +436,40 @@ invalid fixture is rejected with issues, structural invalid fixtures fail the
 JSON Schema specifically, semantic/cross-field fixtures fail through Zod, and
 the redaction helpers strip private fields while producing a booklet that
 validates.
+
+## Selection workflow and draft storage
+
+The `/booklets` page lets an owner choose a property, tick rooms, room-design
+fields, metrics, and owner notes, preview the validated booklet, and save or
+revise a draft selection. Drafts live in `share_booklets`: they store only the
+selection (`room_ids`, `room_design_fields`, `metric_ids`, owner-note inclusion
+and owner-authored text) plus title/locale and audit metadata. The booklet
+document itself is rebuilt from live source rows with the `redact*` helpers on
+every preview or export, so only selected, shareable fields appear and stale
+source data cannot be smuggled through the draft.
+
+HTTP routes under `/api/v1/properties/:propertyId/booklets`:
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/booklets` | List this property's saved drafts. |
+| `POST` | `/booklets` | Create a draft selection (editor/owner). |
+| `GET` | `/booklets/source` | Shareable room, room-design, metric, and property options. |
+| `POST` | `/booklets/preview` | Preview an unsaved selection; returns `{ ok, booklet }` or `{ ok: false, issues }`. |
+| `GET` | `/booklets/:bookletId` | Read one draft. |
+| `PATCH` | `/booklets/:bookletId` | Revise title, selection, or owner notes. |
+| `GET` | `/booklets/:bookletId/preview` | Preview a saved draft. |
+
+Export implementations must call `buildShareBookletForExport(actor, propertyId,
+bookletId)` from `src/server/services/booklets.ts`. It rebuilds the redacted
+document, runs the full v1 validation (including the private-field scan), and
+returns a validated `ShareBooklet` for both JSON serialization and PDF
+rendering. A draft that is incomplete (for example owner notes selected with no
+text) throws a `ValidationError` with the same `issues` shown in preview.
+
+`src/server/db/schema/rooms.ts` defines the room-design catalog tables
+(`rooms`, `room_changes`, `room_projects`) that the selection workflow reads;
+the room-type and design-field lists must stay in sync with the schema contract.
 
 ## Import-as-new-house mapping (compatibility)
 
