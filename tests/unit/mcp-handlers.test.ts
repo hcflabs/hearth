@@ -16,6 +16,9 @@ const mocks = vi.hoisted(() => ({
   listRows: vi.fn(),
   listAttachments: vi.fn(),
   listItems: vi.fn(),
+  createItem: vi.fn(),
+  updateItem: vi.fn(),
+  archiveItem: vi.fn(),
   listPropertyLoans: vi.fn(),
   listPlans: vi.fn(),
   listRecentLogs: vi.fn(),
@@ -30,6 +33,7 @@ const mocks = vi.hoisted(() => ({
   getOverview: vi.fn(),
   getPortfolioOverview: vi.fn(),
   listProjects: vi.fn(),
+  createProject: vi.fn(),
 }));
 
 vi.mock("@/server/services/audit", () => ({
@@ -49,6 +53,9 @@ vi.mock("@/server/services/inventory/attachments", () => ({
 
 vi.mock("@/server/services/inventory/items", () => ({
   listItems: mocks.listItems,
+  createItem: mocks.createItem,
+  updateItem: mocks.updateItem,
+  archiveItem: mocks.archiveItem,
 }));
 
 vi.mock("@/server/services/inventory/loans", () => ({
@@ -88,6 +95,7 @@ vi.mock("@/server/services/overview", () => ({
 
 vi.mock("@/server/services/projects", () => ({
   listProjects: mocks.listProjects,
+  createProject: mocks.createProject,
 }));
 
 const PROPERTY_ID = "11111111-1111-4111-8111-111111111111";
@@ -1073,6 +1081,161 @@ describe("MCP handler edge cases", () => {
     const result = validateToolInput("list_audit_events", { from: "not-a-date" });
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.issues.from).toBeTruthy();
+  });
+});
+
+describe("MCP write tool handlers", () => {
+  it("create_item maps snake_case fields to the inventory service", async () => {
+    mocks.createItem.mockResolvedValue({ id: ITEM_ID, name: "Drill", propertyId: PROPERTY_ID });
+    const result = await invoke("create_item", adminActor, {
+      property_id: PROPERTY_ID,
+      name: "Drill",
+      condition: "good",
+      category_id: CATEGORY_ID,
+      location_id: LOCATION_ID,
+      current_value_cents: 2500,
+      purchase_date: "2026-01-15",
+      tags: ["tools"],
+      custom_fields: { battery: "18V" },
+    });
+    expect(result).toEqual({
+      item: { id: ITEM_ID, name: "Drill", propertyId: PROPERTY_ID },
+    });
+    expect(mocks.createItem).toHaveBeenCalledWith(adminActor, PROPERTY_ID, {
+      name: "Drill",
+      description: undefined,
+      categoryId: CATEGORY_ID,
+      locationId: LOCATION_ID,
+      parentItemId: undefined,
+      status: undefined,
+      condition: "good",
+      quantity: undefined,
+      unit: undefined,
+      notes: undefined,
+      serialNumber: undefined,
+      sku: undefined,
+      barcode: undefined,
+      assetTag: undefined,
+      model: undefined,
+      manufacturer: undefined,
+      brand: undefined,
+      purchaseDate: "2026-01-15",
+      purchaseCostCents: undefined,
+      currentValueCents: 2500,
+      warrantyExpiresOn: undefined,
+      expiresOn: undefined,
+      tags: ["tools"],
+      customFields: { battery: "18V" },
+      externalId: undefined,
+    });
+  });
+
+  it("create_item requires a valid property and name", () => {
+    const invalid = validateToolInput("create_item", { property_id: "bad", name: "" });
+    expect(invalid.ok).toBe(false);
+    if (!invalid.ok) {
+      expect(invalid.issues.property_id).toBeTruthy();
+      expect(invalid.issues.name).toBeTruthy();
+    }
+  });
+
+  it("update_item maps fields and rejects an update with no changes", async () => {
+    mocks.updateItem.mockResolvedValue({
+      id: ITEM_ID,
+      name: "Drill",
+      notes: "Updated",
+      propertyId: PROPERTY_ID,
+    });
+    const result = await invoke("update_item", adminActor, {
+      item_id: ITEM_ID,
+      notes: "Updated",
+    });
+    expect(result).toMatchObject({ item: { id: ITEM_ID, notes: "Updated" } });
+    expect(mocks.updateItem).toHaveBeenCalledWith(adminActor, ITEM_ID, {
+      name: undefined,
+      description: undefined,
+      categoryId: undefined,
+      locationId: undefined,
+      parentItemId: undefined,
+      status: undefined,
+      condition: undefined,
+      quantity: undefined,
+      unit: undefined,
+      notes: "Updated",
+      serialNumber: undefined,
+      sku: undefined,
+      barcode: undefined,
+      assetTag: undefined,
+      model: undefined,
+      manufacturer: undefined,
+      brand: undefined,
+      purchaseDate: undefined,
+      purchaseCostCents: undefined,
+      currentValueCents: undefined,
+      warrantyExpiresOn: undefined,
+      expiresOn: undefined,
+      tags: undefined,
+      customFields: undefined,
+      externalId: undefined,
+    });
+
+    await expect(invoke("update_item", adminActor, { item_id: ITEM_ID })).rejects.toBeInstanceOf(
+      ValidationError,
+    );
+  });
+
+  it("archive_item archives the item and returns ok", async () => {
+    mocks.archiveItem.mockResolvedValue(undefined);
+    await expect(invoke("archive_item", adminActor, { item_id: ITEM_ID })).resolves.toEqual({
+      ok: true,
+    });
+    expect(mocks.archiveItem).toHaveBeenCalledWith(adminActor, ITEM_ID);
+  });
+
+  it("create_project maps snake_case fields to the projects service", async () => {
+    mocks.createProject.mockResolvedValue({
+      id: PROJECT_ID,
+      name: "Deck repair",
+      status: "planned",
+      propertyId: PROPERTY_ID,
+    });
+    const result = await invoke("create_project", adminActor, {
+      property_id: PROPERTY_ID,
+      name: "Deck repair",
+      budget_cents: 50000,
+      start_date: "2026-02-01",
+      tags: ["outdoor"],
+    });
+    expect(result).toMatchObject({ project: { id: PROJECT_ID, name: "Deck repair" } });
+    expect(mocks.createProject).toHaveBeenCalledWith(adminActor, PROPERTY_ID, {
+      name: "Deck repair",
+      description: undefined,
+      status: undefined,
+      priority: undefined,
+      budgetCents: 50000,
+      startDate: "2026-02-01",
+      targetDate: undefined,
+      tags: ["outdoor"],
+      externalId: undefined,
+    });
+  });
+
+  it("rejects invalid write payloads before the handler runs", () => {
+    const badStatus = validateToolInput("create_project", {
+      property_id: PROPERTY_ID,
+      name: "Deck",
+      status: "unknown",
+    });
+    expect(badStatus.ok).toBe(false);
+    if (!badStatus.ok) expect(badStatus.issues.status).toBeTruthy();
+
+    const badMoney = validateToolInput("create_project", {
+      property_id: PROPERTY_ID,
+      name: "Deck",
+      budget_cents: -1,
+    });
+    expect(badMoney.ok).toBe(false);
+    if (!badMoney.ok) expect(badMoney.issues.budget_cents).toBeTruthy();
   });
 });
 

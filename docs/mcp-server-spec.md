@@ -67,8 +67,11 @@ could learn from the source. "Primitive" is the v1 MCP decision.
 
 ## 3. Design rules for the surface
 
-1. **Read-only v1.** Every tool and resource is a read. No create/update/archive/
-   delete/import/loan/maintenance-log writes are exposed in v1.
+1. **Read-first surface with guarded writes.** The 14 read tools are
+   read-only. Four guarded write tools (item create/update/archive and project
+   create) are exposed; each requires its `write:<type>` scope. No
+   create/update/delete/import/loan/maintenance-log writes beyond these are
+   exposed yet.
 2. **Thin adapters only.** Every tool maps to an existing service function or
    one of the small new functions listed in section 7. No SQL or business logic
    is duplicated in the MCP layer.
@@ -76,8 +79,9 @@ could learn from the source. "Primitive" is the v1 MCP decision.
    existing `requirePropertyAccess`/`getEffectiveRole` authorization path.
 4. **One parameterized tool per query shape.** Filters, paging, date windows,
    and grouping are schema parameters rather than one tool per filter.
-5. **Small surface.** 14 tools and 1 resource template. No tool for admin/account/token
-   management, imports, exports, or binary file content.
+5. **Small surface.** 18 tools (14 read + 4 write) and 1 resource template. No
+   tool for admin/account/token management, imports, exports, or binary file
+   content.
 6. **Bounded responses.** List limits are capped at 200; metric series capped at
    5,000 buckets by the existing service; dataset rows capped at 200 per page.
 7. **Input names are `snake_case`; returned payloads keep Hearth's existing
@@ -117,7 +121,7 @@ could learn from the source. "Primitive" is the v1 MCP decision.
 
 | Environment variable | Required | Meaning |
 |---|---|---|
-| `HEARTH_API_TOKEN` | yes | Raw Hearth API token (`hsk_...`) used to authenticate the MCP session. Must be active (not revoked/expired) and carry `read` or `write` scope. May be property-scoped; if so, every call is confined to that property. |
+| `HEARTH_API_TOKEN` | yes | Raw Hearth API token (`hsk_...`) used to authenticate the MCP session. Must be active (not revoked/expired) and carry at least one recognized scope (`read:<type>`, `write:<type>`, or their `all` wildcards; new keys default to `read:all`). May be property-scoped; if so, every call is confined to that property. |
 | `DATABASE_URL`, `BETTER_AUTH_SECRET`, and other keys in `src/server/config.ts` | yes (as today) | Existing app config loaded through `loadConfig`/`config`. No new config keys are introduced by v1. |
 
 Startup contract:
@@ -125,8 +129,8 @@ Startup contract:
 - Resolve the token once via `verifyApiToken(rawToken)` (`src/server/services/tokens.ts`)
   and keep the resulting `Actor` for the session.
 - Missing `HEARTH_API_TOKEN`, an invalid/revoked/expired token, or a token with
-  no `read`/`write` scope: print a plain message to stderr and exit non-zero
-  before serving requests.
+  no recognized scope: print a plain message to stderr and exit non-zero before
+  serving requests.
 - Never accept passwords or session cookies for MCP auth; never echo or log the
   raw token. `Authorization`-style values must be redacted from logs.
 
@@ -157,8 +161,14 @@ Shared type references used below:
   `type: "string"`, `format: "date"` (`YYYY-MM-DD`). Money is integer minor
   units (cents), bounded `0..1000000000000`.
 
-All tool definitions set MCP annotations:
+All read-only tools set MCP annotations:
 `{ "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false }`.
+Write tools set per-tool annotations: `create_item` and `create_project`
+`{ "readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": false }`,
+`update_item`
+`{ "readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false }`,
+and `archive_item`
+`{ "readOnlyHint": false, "destructiveHint": true, "idempotentHint": true, "openWorldHint": false }`.
 
 ### 5.1 `get_overview`
 
@@ -610,6 +620,182 @@ Return: `InsuranceReportData` — `{ currency, groupBy, totalsByCurrency, groups
 Maps to: `getInsuranceReport(actor, property_id, filters)`
 (`src/server/services/inventory/reports.ts`).
 
+### 5.15 `create_item`
+
+Description: "Create an inventory item in a property. Returns the created item. Requires write:item."
+
+Input schema:
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "property_id": { "type": "string", "format": "uuid" },
+    "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "description": { "type": ["string", "null"], "maxLength": 5000 },
+    "category_id": { "type": ["string", "null"], "format": "uuid" },
+    "location_id": { "type": ["string", "null"], "format": "uuid" },
+    "parent_item_id": { "type": ["string", "null"], "format": "uuid" },
+    "status": { "enum": ["owned", "loaned", "sold", "disposed", "lost"] },
+    "condition": { "enum": ["new", "good", "fair", "poor", "unknown"] },
+    "quantity": {
+      "oneOf": [
+        { "type": ["number", "null"], "minimum": 0, "maximum": 1000000000 },
+        { "type": "string", "minLength": 1, "maxLength": 40 }
+      ]
+    },
+    "unit": { "type": ["string", "null"], "maxLength": 40 },
+    "notes": { "type": ["string", "null"], "maxLength": 5000 },
+    "serial_number": { "type": ["string", "null"], "maxLength": 200 },
+    "sku": { "type": ["string", "null"], "maxLength": 200 },
+    "barcode": { "type": ["string", "null"], "maxLength": 200 },
+    "asset_tag": { "type": ["string", "null"], "maxLength": 200 },
+    "model": { "type": ["string", "null"], "maxLength": 200 },
+    "manufacturer": { "type": ["string", "null"], "maxLength": 200 },
+    "brand": { "type": ["string", "null"], "maxLength": 200 },
+    "purchase_date": { "type": ["string", "null"], "format": "date" },
+    "purchase_cost_cents": { "type": ["integer", "null"], "minimum": 0, "maximum": 1000000000000 },
+    "current_value_cents": { "type": ["integer", "null"], "minimum": 0, "maximum": 1000000000000 },
+    "warranty_expires_on": { "type": ["string", "null"], "format": "date" },
+    "expires_on": { "type": ["string", "null"], "format": "date" },
+    "tags": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1, "maxLength": 64 },
+      "maxItems": 50
+    },
+    "custom_fields": { "type": ["object", "null"] },
+    "external_id": { "type": ["string", "null"], "maxLength": 200 }
+  },
+  "required": ["property_id", "name"],
+  "additionalProperties": false
+}
+```
+
+Return: `{ "item": Item }`.
+
+Maps to: `createItem(actor, property_id, input)`
+(`src/server/services/inventory/items.ts`), translating snake_case inputs to
+camelCase service fields. Requires `write:item`; the service enforces editor
+role and property binding and writes an audit event.
+
+### 5.16 `update_item`
+
+Description: "Update fields on an existing inventory item. Only supplied fields change; provide at least one field besides item_id. Returns the updated item. Requires write:item."
+
+Input schema:
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "item_id": { "type": "string", "format": "uuid" },
+    "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "description": { "type": ["string", "null"], "maxLength": 5000 },
+    "category_id": { "type": ["string", "null"], "format": "uuid" },
+    "location_id": { "type": ["string", "null"], "format": "uuid" },
+    "parent_item_id": { "type": ["string", "null"], "format": "uuid" },
+    "status": { "enum": ["owned", "loaned", "sold", "disposed", "lost"] },
+    "condition": { "enum": ["new", "good", "fair", "poor", "unknown"] },
+    "quantity": {
+      "oneOf": [
+        { "type": ["number", "null"], "minimum": 0, "maximum": 1000000000 },
+        { "type": "string", "minLength": 1, "maxLength": 40 }
+      ]
+    },
+    "unit": { "type": ["string", "null"], "maxLength": 40 },
+    "notes": { "type": ["string", "null"], "maxLength": 5000 },
+    "serial_number": { "type": ["string", "null"], "maxLength": 200 },
+    "sku": { "type": ["string", "null"], "maxLength": 200 },
+    "barcode": { "type": ["string", "null"], "maxLength": 200 },
+    "asset_tag": { "type": ["string", "null"], "maxLength": 200 },
+    "model": { "type": ["string", "null"], "maxLength": 200 },
+    "manufacturer": { "type": ["string", "null"], "maxLength": 200 },
+    "brand": { "type": ["string", "null"], "maxLength": 200 },
+    "purchase_date": { "type": ["string", "null"], "format": "date" },
+    "purchase_cost_cents": { "type": ["integer", "null"], "minimum": 0, "maximum": 1000000000000 },
+    "current_value_cents": { "type": ["integer", "null"], "minimum": 0, "maximum": 1000000000000 },
+    "warranty_expires_on": { "type": ["string", "null"], "format": "date" },
+    "expires_on": { "type": ["string", "null"], "format": "date" },
+    "tags": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1, "maxLength": 64 },
+      "maxItems": 50
+    },
+    "custom_fields": { "type": ["object", "null"] },
+    "external_id": { "type": ["string", "null"], "maxLength": 200 }
+  },
+  "required": ["item_id"],
+  "additionalProperties": false
+}
+```
+
+Validation: at least one field besides `item_id` must be supplied; otherwise a
+`validation_error` ("Nothing to update.") is returned.
+
+Return: `{ "item": Item }`.
+
+Maps to: `updateItem(actor, item_id, input)`
+(`src/server/services/inventory/items.ts`). Requires `write:item`.
+
+### 5.17 `archive_item`
+
+Description: "Archive an inventory item and its active maintenance plans. Archiving hides the item without permanently deleting it. Requires write:item."
+
+Input schema:
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "item_id": { "type": "string", "format": "uuid" }
+  },
+  "required": ["item_id"],
+  "additionalProperties": false
+}
+```
+
+Return: `{ "ok": true }`.
+
+Maps to: `archiveItem(actor, item_id)`
+(`src/server/services/inventory/items.ts`), which also archives the item's
+active maintenance plans and writes an audit event. Requires `write:item`.
+
+### 5.18 `create_project`
+
+Description: "Create a project in a property. Returns the created project. Requires write:project."
+
+Input schema:
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "property_id": { "type": "string", "format": "uuid" },
+    "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "description": { "type": ["string", "null"], "maxLength": 5000 },
+    "status": { "enum": ["planned", "active", "on_hold", "completed", "cancelled"] },
+    "priority": { "enum": ["low", "medium", "high", "urgent"] },
+    "budget_cents": { "type": ["integer", "null"], "minimum": 0, "maximum": 1000000000000 },
+    "start_date": { "type": ["string", "null"], "format": "date" },
+    "target_date": { "type": ["string", "null"], "format": "date" },
+    "tags": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1, "maxLength": 60 },
+      "maxItems": 50
+    },
+    "external_id": { "type": ["string", "null"], "maxLength": 200 }
+  },
+  "required": ["property_id", "name"],
+  "additionalProperties": false
+}
+```
+
+Return: `{ "project": ProjectView }`.
+
+Maps to: `createProject(actor, property_id, input)`
+(`src/server/services/projects.ts`). Requires `write:project`; the service
+enforces editor role, validates date order and writes an audit event.
+
 ## 6. Resources
 
 Resources are read-only, addressed by URI. No subscriptions/notifications in v1.
@@ -642,8 +828,8 @@ Resources are read-only, addressed by URI. No subscriptions/notifications in v1.
   (`inventory/categories.ts`), `listFieldDefinitions`
   (`inventory/fieldDefinitions.ts`).
 
-No fixed resources are exposed in v1; `tools/list`, `resources/list`, and
-`resources/templates/list` return the 14-tool / 1-template surface above.
+No fixed resources are exposed; `tools/list`, `resources/list`, and
+`resources/templates/list` return the 18-tool / 1-template surface above.
 
 ## 7. New functions (mapping summary)
 
@@ -681,37 +867,46 @@ loans, and input-name mapping (`snake_case` → existing camelCase parameters).
 | `list_attachments` | `listAttachments` + `toPublicAttachment` (new) |
 | `list_audit_events` | `listAuditEvents` / `listPropertyAuditEvents` (new) |
 | `get_insurance_report` | `getInsuranceReport` |
+| `create_item` | `createItem` |
+| `update_item` | `updateItem` |
+| `archive_item` | `archiveItem` |
+| `create_project` | `createProject` |
 | resource taxonomy | `getPropertyTaxonomy` (new) |
 
 ## 8. Authentication, scope, sensitivity, redaction
 
 ### 8.1 Authentication and authorization
 
-- **Credential:** a Hearth API token created in Settings → API tokens
-  (`tokens.ts`: prefix `hsk_`, SHA-256 hash stored, optional expiry, `read` /
-  `write` scopes, optional property binding). The token is supplied through
-  `HEARTH_API_TOKEN`; it is not passed on individual MCP calls.
+- **Credential:** a Hearth API token created in Settings → API token keys
+  (`tokens.ts`: prefix `hsk_`, SHA-256 hash stored, optional expiry, canonical
+  `read:<type>` / `write:<type>` scopes, optional property binding). The token
+  is supplied through `HEARTH_API_TOKEN`; it is not passed on individual MCP
+  calls. New keys default to `["read:all"]`; writes are opt-in per type.
 - **Actor resolution:** `verifyApiToken` returns `Actor { userId, isAdmin,
   token: { scopes, propertyId } }` or `null`. Invalid/revoked/expired tokens
   fail startup.
 - **Enforcement:** every service call invokes `requirePropertyAccess` /
   `getEffectiveRole`. Rules preserved from `src/server/services/authorization.ts`:
   - app admins have implicit read/write on every property;
-  - owners/editors/viewers can read; every write needs editor (mutation tools
-    are out of scope anyway);
+  - owners/editors/viewers can read; every write needs editor;
   - a property-scoped token can only touch its bound property, including for
     app admins (enforced by `getEffectiveRole`; tools that bypass it, such as
     admin audit reads, must apply the same binding explicitly);
-  - token `read` scope (or `write`) is required to read;
+  - a recognized read scope (`read:<type>`, `write:<type>`, or `all` wildcard)
+    is required to read; a `write:<type>` or `write:all` scope is required for
+    each write tool (write implies read on that type);
+  - scope checks are all-of for every type a tool returns or changes and run
+    before the handler; missing scopes return `insufficient_scope` with
+    `required_scopes` and `missing_scopes`;
   - callers who cannot see a property receive `not_found`/`forbidden` without
     revealing whether another property exists.
-- **Read-only v1 is sufficient.** The stated goal is AI access to home data;
-  every useful question (find items, what needs maintenance, what is on loan,
-  project status, metric trends, dataset contents, valuations, alerts) is a
-  read. Mutation tools are deliberately deferred until write-auth, audit
-  attribution, and confirmation UX are designed.
+- **Guarded writes.** `create_item`, `update_item`, `archive_item` require
+  `write:item`; `create_project` requires `write:project`. Every write goes
+  through the same service functions as the HTTP API, so editor-role checks,
+  property binding, validation, and audit attribution still apply.
 - **Property-scoped tokens for AI clients are recommended.** A token limited to
-  the household property and only `read` scope is the least-privilege default.
+  the household property with only `read:all` is the least-privilege default;
+  add the narrowest `write:<type>` scopes needed.
 - **Audit scope:** `list_audit_events` allows admins a global view but gives
   non-admins only property-scoped events. Per-object scope requirements are
   defined in `docs/mcp/api-key-scopes.md`.
@@ -743,10 +938,11 @@ Additional rules:
 
 ## 9. Out of scope for v1
 
-- Any write/mutation tool: item/category/location/field-definition CRUD, bulk
-  actions, loans create/return, maintenance plan/log writes, project/task/
+- Write/mutation tools beyond item create/update/archive and project create:
+  item bulk actions and purge, category/location/field-definition CRUD, loans
+  create/return, maintenance plan/log writes, project update/archive, task/
   expense writes, metric/reading writes, dataset/row writes, attachments
-  upload/delete, property/member/invitation/token/user administration.
+  upload/delete, and property/member/invitation/token/user administration.
 - Attachment download, thumbnail fetch, or any binary content over MCP.
 - Import (dry-run or commit), CSV export, and JSON bundle export (including
   ZIP attachment bundles).
@@ -767,8 +963,9 @@ Additional rules:
 
 - A server using the official MCP SDK starts over stdio with `HEARTH_API_TOKEN`
   and completes the `initialize`/`initialized` handshake.
-- `tools/list` returns exactly the 14 tools in section 5 with matching schemas,
-  names, descriptions, and read-only annotations.
+- `tools/list` returns exactly the 18 tools in section 5 with matching schemas,
+  names, descriptions, and annotations (read-only hints for read tools;
+  per-tool write annotations for write tools).
 - `resources/templates/list` exposes the 1 resource template in section 6 and
   `resources/list` returns no fixed resources.
 - Each handler is a thin adapter over the mapped existing function or one of

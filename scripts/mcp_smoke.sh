@@ -168,12 +168,14 @@ results.push(
 );
 
 results.push(
-  await check("tools/list exposes the 14 read-only tools", async () => {
+  await check("tools/list exposes the 18 tools (14 read + 4 write)", async () => {
     const result = await request("tools/list");
     listedTools = Array.isArray(result?.tools) ? result.tools : [];
-    assert(listedTools.length === 14, `expected 14 tools, got ${listedTools.length}`);
+    assert(listedTools.length === 18, `expected 18 tools, got ${listedTools.length}`);
     assert(listedTools.some((tool) => tool.name === "get_overview"), "get_overview missing");
     assert(listedTools.some((tool) => tool.name === "search_items"), "search_items missing");
+    assert(listedTools.some((tool) => tool.name === "create_item"), "create_item missing");
+    assert(listedTools.some((tool) => tool.name === "create_project"), "create_project missing");
     assert(
       !listedTools.some((tool) => tool.name === "list_properties"),
       "list_properties should be merged into get_overview",
@@ -182,9 +184,14 @@ results.push(
       !listedTools.some((tool) => tool.name === "list_maintenance_logs"),
       "list_maintenance_logs should be merged into list_maintenance",
     );
+    const writeTools = new Set(["create_item", "update_item", "archive_item", "create_project"]);
     for (const tool of listedTools) {
-      assert(tool.annotations?.readOnlyHint === true, `${tool.name} is not marked read-only`);
-      assert(tool.annotations?.destructiveHint === false, `${tool.name} is marked destructive`);
+      const isWrite = writeTools.has(tool.name);
+      assert(
+        tool.annotations?.readOnlyHint === !isWrite,
+        `${tool.name} has an unexpected readOnlyHint`,
+      );
+      assert(tool.annotations?.openWorldHint === false, `${tool.name} is marked open-world`);
     }
   }),
 );

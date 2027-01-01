@@ -53,11 +53,12 @@ export default function ApiDocsPage() {
 {`curl -H "Authorization: Bearer hsk_…" \\\n  http://localhost:3000/api/v1/properties`}
         </pre>
         <p className="mt-3 text-sm text-muted-foreground">
-          API keys are created in Settings → API keys. Each key carries scopes like{" "}
-          <code>read:item</code>, <code>write:item</code>, <code>read:all</code>, or{" "}
-          <code>write:all</code>; a key with only <code>read:all</code> cannot change data, and a{" "}
-          <code>write:&lt;type&gt;</code> scope also includes read access for that type. A key scoped
-          to one home cannot touch another.
+          API keys are created in Settings → API token keys. Each key carries canonical
+          scopes like <code>read:item</code>, <code>write:item</code>,{" "}
+          <code>read:all</code>, or <code>write:all</code>; new keys default to read-only
+          (<code>read:all</code>), a <code>write:&lt;type&gt;</code> scope also includes read
+          access for that type, and write access is always opt-in per object type. A key
+          scoped to one home cannot touch another.
         </p>
       </section>
 
@@ -68,6 +69,20 @@ export default function ApiDocsPage() {
         </p>
         <pre className="mt-3 overflow-x-auto rounded-lg bg-muted p-3 text-xs">
 {`{ "error": { "code": "forbidden", "message": "You don't have access to this property." } }`}
+        </pre>
+        <p className="mt-3 text-sm text-muted-foreground">
+          A key missing a required scope gets <code>insufficient_scope</code> with the
+          scopes it needs:
+        </p>
+        <pre className="mt-3 overflow-x-auto rounded-lg bg-muted p-3 text-xs">
+{`{
+  "error": {
+    "code": "insufficient_scope",
+    "message": "This API key doesn't have permission to change items. It needs write:item.",
+    "required_scopes": ["write:item"],
+    "missing_scopes": ["write:item"]
+  }
+}`}
         </pre>
         <p className="mt-3 text-sm text-muted-foreground">
           Every response carries an <code>x-request-id</code> header for support.

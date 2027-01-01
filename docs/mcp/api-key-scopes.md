@@ -1,9 +1,9 @@
 # Hearth MCP API key scope model
 
-Status: design specification for implementation by cards `t_dcd6da7f`
-(enforcement), `t_c13bcec9` (tool manifest), and `t_c729ee06` (tests/docs).
-This document defines the permission vocabulary for Hearth API keys used by
-the MCP server and by `/api/v1/*`.
+Status: implemented design specification (enforcement landed in `t_dcd6da7f`,
+tool pruning in `t_c13bcec9`, and end-to-end tests/docs plus the guarded write
+tools in `t_c729ee06`). This document defines the permission vocabulary for
+Hearth API keys used by the MCP server and by `/api/v1/*`.
 
 ## 1. Summary of decisions
 
@@ -418,10 +418,19 @@ Resources:
 | --- | --- |
 | `hearth://properties/{propertyId}/taxonomy` | `read:location`, `read:category`, `read:field_definition` |
 
-All current tools are reads; `read:all` satisfies every row. Each surviving
-KEEP/MERGE tool has an explicit entry, and removed tools have no entry.
+All current read tools are reads; `read:all` satisfies every row. Each surviving
+KEEP/MERGE read tool has an explicit entry, and removed tools have no entry.
 `get_overview` is intentionally all-of over every type it summarizes; a key
 with only `read:item` cannot call it and must use `search_items` instead.
+
+Current write tools (each is a single-type requirement):
+
+| Tool | Required scopes |
+| --- | --- |
+| `create_item` | `write:item` |
+| `update_item` | `write:item` |
+| `archive_item` | `write:item` |
+| `create_project` | `write:project` |
 
 ### 7.3.1 Alignment with `docs/mcp/tool-audit.md`
 
@@ -441,12 +450,19 @@ scope types defined here, with finance values covered by `read:item` and
 - `hearth://system/status` was removed; the `system` scope type stays in the
   catalog for future derived/admin resources.
 
-### 7.4 Write tools (when added)
+### 7.4 Write tools
 
 Every mutating tool declares `write:<type>` for each type it creates, updates,
 archives, or deletes, and `read:<type>` for any type it only reads. Because
 `write:<type>` implies `read:<type>`, a mutating tool does not also list
-`read` for types it mutates. Representative expected declarations:
+`read` for types it mutates. Implemented declarations:
+
+| Tool | Required scopes |
+| --- | --- |
+| `create_item` / `update_item` / `archive_item` | `write:item` |
+| `create_project` | `write:project` |
+
+Representative future declarations (not yet implemented):
 
 | Tool (illustrative) | Required scopes |
 | --- | --- |
@@ -628,20 +644,19 @@ Content-Type: application/json
 
 ## 11. Acceptance checklist for downstream implementation
 
-- **`t_dcd6da7f` (enforcement):** add `src/server/auth/scopes.ts` catalog and
-  parser; add `src/server/mcp/scopes.ts` with `hasScope`, `TOOL_REQUIRED_SCOPES`,
-  `requiredScopesForResource`, `assertMcpScopes`; call it in
-  `server.ts` before handlers; normalize in `verifyApiToken` and
-  `resolveMcpActor`; add `InsufficientScopeError` and error mapping; generate
-  migration `0008` + rollback and add constraints; update
-  `evaluateAccess`/`requirePetAccess`; unit tests cover allow/deny read/write
-  for at least `item` and `project`, legacy compatibility, and startup rules.
-- **`t_c13bcec9` (tool manifest):** every KEEP/MERGE tool in the audit gets an
-  entry in `TOOL_REQUIRED_SCOPES`; removed tools get no entry and no dangling
+- **`t_dcd6da7f` (enforcement):** completed — `src/server/auth/scopes.ts` catalog
+  and parser, `src/server/mcp/scopes.ts` with `hasScope`,
+  `TOOL_REQUIRED_SCOPES`, `requiredScopesForResource`, `assertMcpScopes`,
+  server-boundary enforcement, normalization, `InsufficientScopeError`, error
+  mapping, migration `0008` + rollback, and shared authorization helpers.
+- **`t_c13bcec9` (tool manifest):** completed — every KEEP/MERGE tool has an
+  entry in `TOOL_REQUIRED_SCOPES`; removed tools have no entry and no dangling
   references.
-- **`t_c729ee06` (tests/docs):** end-to-end tests for read-only vs scoped-write
-  keys, default scopes, error body/status, and migration; user docs updated
-  with the examples in section 10 and the migration note in section 9.
+- **`t_c729ee06` (tests/docs):** completed — end-to-end stdio tests cover
+  read-only default keys, scoped-write keys, the `insufficient_scope` error
+  body, default scopes, migration, and the pruned tool surface; user docs cover
+  key creation, per-type scopes, defaults, the error shape, and the legacy-key
+  migration note.
 
 Definition of done for the model: every table above is covered by a scope
 type; the only authoritative enforcement point for tool/resource calls is
