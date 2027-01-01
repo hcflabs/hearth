@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { CalendarDays, LayoutGrid, List, Search, SlidersHorizontal, X } from "lucide-react";
+import { CalendarDays, Home, LayoutGrid, List, Search, SlidersHorizontal, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -24,7 +24,9 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { PlaceRoomFilterBar } from "@/components/list/place-room-filter-bar";
 import { formatDate } from "@/lib/items";
+import type { PlaceFilterOption, RoomFilterOption } from "@/lib/place-filter";
 import {
   PROJECT_PRIORITY_OPTIONS,
   PROJECT_STATUS_OPTIONS,
@@ -41,14 +43,23 @@ export interface ProjectFilterValues {
   status?: string;
   priority?: string;
   includeArchived?: boolean;
+  place?: string;
+  room?: string;
 }
 
 interface ProjectTableProps {
-  propertySlug: string;
-  currency: string;
+  propertySlug?: string;
+  currency?: string;
   projects: ProjectListRow[];
   filters: ProjectFilterValues;
   view: "cards" | "table";
+  places: PlaceFilterOption[];
+  rooms: RoomFilterOption[];
+  overallTotal: number;
+  selectedPlaceSlug?: string | null;
+  selectedRoomId?: string | null;
+  invalidPlace?: boolean;
+  invalidRoom?: boolean;
 }
 
 const ANY_VALUE = "__any__";
@@ -58,11 +69,18 @@ const VIEW_OPTIONS: { value: "cards" | "table"; label: string; icon: typeof Layo
 ];
 
 export function ProjectTable({
-  propertySlug,
-  currency,
+  propertySlug = "",
+  currency = "USD",
   projects,
   filters,
   view,
+  places,
+  rooms,
+  overallTotal,
+  selectedPlaceSlug,
+  selectedRoomId,
+  invalidPlace,
+  invalidRoom,
 }: ProjectTableProps) {
   const router = useRouter();
   const pathname = usePathname();
@@ -123,6 +141,18 @@ export function ProjectTable({
     });
   }
 
+  function clearEverything() {
+    setSearch("");
+    navigate({
+      q: undefined,
+      status: undefined,
+      priority: undefined,
+      includeArchived: undefined,
+      place: undefined,
+      room: undefined,
+    });
+  }
+
   const statusItems = [{ value: ANY_VALUE, label: "Any status" }].concat(
     PROJECT_STATUS_OPTIONS.map((option) => ({ value: option.value as string, label: option.label })),
   );
@@ -133,10 +163,32 @@ export function ProjectTable({
     })),
   );
 
+  const isPlaceRoomFiltered = Boolean(selectedPlaceSlug || selectedRoomId);
+  const selectedPlace = places.find((place) => place.slug === selectedPlaceSlug);
+  const selectedRoom = rooms.find((room) => room.id === selectedRoomId);
+  const emptyCopy = selectedRoom
+    ? `No projects in ${selectedRoom.name}${selectedPlace ? ` at ${selectedPlace.name}` : ""}.`
+    : selectedPlace
+      ? `No projects in ${selectedPlace.name} with those filters.`
+      : "Try clearing a filter or two to see what's here.";
+
   return (
     <div className="space-y-5">
       <div className="rounded-[1rem] bg-card p-4 ring-1 ring-foreground/10">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <PlaceRoomFilterBar
+          places={places}
+          rooms={rooms}
+          selectedPlaceSlug={selectedPlaceSlug}
+          selectedRoomId={selectedRoomId}
+          total={projects.length}
+          overallTotal={overallTotal}
+          noun="project"
+          onNavigate={navigate}
+          invalidPlace={invalidPlace}
+          invalidRoom={invalidRoom}
+        />
+
+        <div className="mt-3 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <form onSubmit={submitSearch} className="flex flex-1 items-center gap-2">
             <div className="relative flex-1">
               <Search
@@ -165,7 +217,7 @@ export function ProjectTable({
               onClick={() => setPanelOpen((open) => !open)}
             >
               <SlidersHorizontal className="size-4" aria-hidden />
-              Filters
+              More filters
               {activeFilterEntries.length > 0 ? (
                 <span className="ml-1 rounded-full bg-primary/15 px-1.5 text-xs text-primary">
                   {activeFilterEntries.length}
@@ -283,11 +335,8 @@ export function ProjectTable({
         ) : null}
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-muted-foreground">
-          {projects.length === 1 ? "1 project" : `${projects.length} projects`}
-        </p>
-        {activeFilterEntries.length > 0 ? (
+      {activeFilterEntries.length > 0 ? (
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
             {activeFilterEntries.map((entry) => (
               <Badge key={entry.key} variant="secondary" className="h-6 gap-1 px-2 text-xs">
@@ -310,8 +359,8 @@ export function ProjectTable({
               Clear all
             </button>
           </div>
-        ) : null}
-      </div>
+        </div>
+      ) : null}
 
       {projects.length === 0 ? (
         <section className="rounded-[1rem] bg-card p-8 text-center ring-1 ring-foreground/10">
@@ -319,11 +368,42 @@ export function ProjectTable({
             Nothing matches those filters
           </h2>
           <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-muted-foreground">
-            Try clearing a filter or two to see what&apos;s here.
+            {emptyCopy}
           </p>
-          <Button type="button" variant="outline" className="mt-5 h-9 px-4" onClick={clearAll}>
-            Clear filters
-          </Button>
+          <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+            {selectedRoom ? (
+              <Button
+                type="button"
+                variant="outline"
+                className="h-9 px-4"
+                onClick={() => navigate({ room: undefined })}
+              >
+                Clear room
+              </Button>
+            ) : selectedPlace ? (
+              <Button
+                type="button"
+                variant="outline"
+                className="h-9 px-4"
+                onClick={() => navigate({ place: undefined, room: undefined })}
+              >
+                Clear place
+              </Button>
+            ) : null}
+            {activeFilterEntries.length > 0 && !isPlaceRoomFiltered ? (
+              <Button type="button" variant="outline" className="h-9 px-4" onClick={clearAll}>
+                Clear filters
+              </Button>
+            ) : null}
+            <Button
+              type="button"
+              variant="outline"
+              className="h-9 px-4"
+              onClick={clearEverything}
+            >
+              Show everything
+            </Button>
+          </div>
         </section>
       ) : view === "table" ? (
         <div className="overflow-x-auto rounded-[1rem] ring-1 ring-foreground/10">
@@ -331,6 +411,8 @@ export function ProjectTable({
             <TableHeader>
               <TableRow className="bg-muted/40 hover:bg-muted/40">
                 <TableHead className="h-11 px-3">Project</TableHead>
+                <TableHead className="h-11 px-3">Place</TableHead>
+                <TableHead className="h-11 px-3">Room</TableHead>
                 <TableHead className="h-11 px-3">Status</TableHead>
                 <TableHead className="h-11 px-3">Priority</TableHead>
                 <TableHead className="h-11 px-3">Budget</TableHead>
@@ -342,7 +424,7 @@ export function ProjectTable({
                 <TableRow key={project.id}>
                   <TableCell className="max-w-[320px] px-3 py-3">
                     <Link
-                      href={`/p/${propertySlug}/projects/${project.id}`}
+                      href={`/p/${project.propertySlug ?? propertySlug}/projects/${project.id}`}
                       className="font-medium text-foreground hover:text-primary"
                     >
                       {project.name}
@@ -352,6 +434,25 @@ export function ProjectTable({
                         {project.description}
                       </p>
                     ) : null}
+                  </TableCell>
+                  <TableCell className="px-3 py-3">
+                    <Badge variant="secondary" className="gap-1">
+                      <Home className="size-3" strokeWidth={1.5} aria-hidden />
+                      {project.propertyName ?? "—"}
+                    </Badge>
+                  </TableCell>
+                  <TableCell className="px-3 py-3">
+                    {project.roomNames.length > 0 ? (
+                      <div className="flex flex-wrap gap-1">
+                        {project.roomNames.map((roomName) => (
+                          <Badge key={roomName} variant="outline">
+                            {roomName}
+                          </Badge>
+                        ))}
+                      </div>
+                    ) : (
+                      <span className="text-sm text-muted-foreground">—</span>
+                    )}
                   </TableCell>
                   <TableCell className="px-3 py-3">
                     <Badge variant={projectStatusBadgeVariant(project.status)}>
@@ -367,7 +468,7 @@ export function ProjectTable({
                     <BudgetBar
                       budgetCents={project.budgetCents}
                       actualCents={project.actualCents}
-                      currency={currency}
+                      currency={project.currency ?? currency}
                       compact
                     />
                   </TableCell>
@@ -388,7 +489,7 @@ export function ProjectTable({
             >
               <div className="flex items-start justify-between gap-3">
                 <Link
-                  href={`/p/${propertySlug}/projects/${project.id}`}
+                  href={`/p/${project.propertySlug ?? propertySlug}/projects/${project.id}`}
                   className="font-heading text-lg font-semibold leading-snug text-foreground hover:text-primary"
                 >
                   {project.name}
@@ -403,6 +504,15 @@ export function ProjectTable({
                 </p>
               ) : null}
               <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                <Badge variant="secondary" className="gap-1">
+                  <Home className="size-3" strokeWidth={1.5} aria-hidden />
+                  {project.propertyName ?? "—"}
+                </Badge>
+                {project.roomNames.map((roomName) => (
+                  <Badge key={roomName} variant="outline">
+                    {roomName}
+                  </Badge>
+                ))}
                 <Badge variant={projectPriorityBadgeVariant(project.priority)}>
                   {projectPriorityLabel(project.priority)}
                 </Badge>
@@ -417,7 +527,7 @@ export function ProjectTable({
                 <BudgetBar
                   budgetCents={project.budgetCents}
                   actualCents={project.actualCents}
-                  currency={currency}
+                  currency={project.currency ?? currency}
                   compact
                 />
               </div>

@@ -5,7 +5,7 @@ import { properties, propertyMembers, type PropertyKind } from "@/server/db/sche
 import { items } from "@/server/db/schema/inventory";
 import { user } from "@/server/db/schema/auth";
 import type { Actor } from "@/server/auth/types";
-import { hasAnyWriteScope } from "@/server/auth/scopes";
+import { hasAnyReadScope, hasAnyWriteScope } from "@/server/auth/scopes";
 import { config } from "@/server/config";
 import {
   ConflictError,
@@ -262,6 +262,22 @@ export async function listAccessibleProperties(actor: Actor): Promise<Property[]
     .orderBy(asc(properties.name));
 
   return rows.map((row) => row.property);
+}
+
+/**
+ * Properties an actor may read for unified list pages: active accessible
+ * properties, narrowed to a scoped API token's property when present. API
+ * tokens must hold at least one read scope.
+ */
+export async function resolveReadableProperties(actor: Actor): Promise<Property[]> {
+  if (actor.token && !hasAnyReadScope(actor.token.scopes)) {
+    throw new ForbiddenError("This API key can't read this property.");
+  }
+  const accessible = await listAccessibleProperties(actor);
+  if (actor.token?.propertyId) {
+    return accessible.filter((property) => property.id === actor.token?.propertyId);
+  }
+  return accessible;
 }
 
 /** App-admin only. Creator becomes the property's first owner. */

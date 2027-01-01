@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, ilike, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import { db } from "@/server/db";
 import { attachments } from "@/server/db/schema/attachments";
 import { user } from "@/server/db/schema/auth";
@@ -10,11 +10,13 @@ import {
   type ProjectStatus,
   type TaskStatus,
 } from "@/server/db/schema/projects";
-import { propertyMembers } from "@/server/db/schema/properties";
+import { properties, propertyMembers } from "@/server/db/schema/properties";
+import { roomChanges, roomProjects, rooms } from "@/server/db/schema/rooms";
 import type { Actor } from "@/server/auth/types";
 import { NotFoundError, ValidationError } from "@/server/http/errors";
 import { writeAudit } from "./audit";
 import { requirePropertyAccess } from "./authorization";
+import { resolveReadableProperties } from "./properties";
 
 export type Project = typeof projects.$inferSelect;
 export type Task = typeof tasks.$inferSelect;
@@ -28,13 +30,23 @@ export interface ProjectSummary {
   overBudget: boolean;
 }
 
-export type ProjectView = Omit<Project, "budgetCents"> & ProjectSummary;
+export type ProjectView = Omit<Project, "budgetCents"> &
+  ProjectSummary & {
+    propertyName: string | null;
+    propertySlug: string | null;
+    currency: string | null;
+    roomNames: string[];
+  };
 
 export interface ListProjectsQuery {
   status?: ProjectStatus | string | null;
   priority?: ProjectPriority | string | null;
   search?: string | null;
   includeArchived?: boolean;
+  /** Optional narrower place filter (authorized multi-property wrappers). */
+  propertyId?: string;
+  /** Optional room filter joined through room_projects / room_changes. */
+  roomId?: string | null;
 }
 
 export interface CreateProjectInput {
@@ -330,6 +342,8 @@ async function sumProjectExpenses(projectId: string): Promise<number> {
 export interface ProjectListResult {
   projects: ProjectView[];
   total: number;
+  /** Counts by property for the place filter popover. */
+  propertyCounts: Record<string, number>;
 }
 
 /**
@@ -342,7 +356,7 @@ export async function listProjectsForProperties(
   query: ListProjectsQuery = {},
   limit?: number,
 ): Promise<ProjectListResult> {
-  if (propertyIds.length === 0) return { projects: [], total: 0 };
+  if (propertyIds.length === 0) return { projects: [], total: 0, propertyCounts: {} };
 
   const conditions: SQL[] = [inArray(projects.propertyId, propertyIds)];
   if (!query.includeArchived) conditions.push(isNull(projects.archivedAt));
@@ -359,6 +373,35 @@ export async function listProjectsForProperties(
     );
     if (searchFilter) conditions.push(searchFilter);
   }
+  if (query.roomId) {
+    if (!isUuid(query.roomId)) {
+      conditions.push(sql`false`);
+    } else {
+      conditions.push(sql`(
+        EXISTS (
+          SELECT 1 FROM room_projects rp
+          INNER JOIN rooms r
+            ON r.id = rp.room_id
+           AND r.property_id = rp.property_id
+           AND r.archived_at IS NULL
+          WHERE rp.project_id = ${projects.id}
+            AND rp.property_id = ${projects.propertyId}
+            AND rp.room_id = ${query.roomId}
+        )
+        OR EXISTS (
+          SELECT 1 FROM room_changes rc
+          INNER JOIN rooms r
+            ON r.id = rc.room_id
+           AND r.property_id = rc.property_id
+           AND r.archived_at IS NULL
+          WHERE rc.project_id = ${projects.id}
+            AND rc.property_id = ${projects.propertyId}
+            AND rc.room_id = ${query.roomId}
+            AND rc.archived_at IS NULL
+        )
+      )`);
+    }
+  }
 
   const where = and(...conditions);
   const countRows = await db
@@ -367,14 +410,51 @@ export async function listProjectsForProperties(
     .where(where);
   const total = countRows[0]?.n ?? 0;
 
-  const baseQuery = db
-    .select()
+  const countByProperty = await db
+    .select({ propertyId: projects.propertyId, n: sql<number>`count(*)::int` })
     .from(projects)
+    .where(where)
+    .groupBy(projects.propertyId);
+  const propertyCounts: Record<string, number> = {};
+  for (const row of countByProperty) {
+    propertyCounts[row.propertyId] = row.n;
+  }
+
+  const baseQuery = db
+    .select({
+      ...getTableColumns(projects),
+      propertyName: properties.name,
+      propertySlug: properties.slug,
+      currency: properties.currency,
+      roomNames: sql<string[]>`coalesce((
+        SELECT ARRAY(
+          SELECT DISTINCT rm.name FROM (
+            SELECT rp.room_id AS room_id
+            FROM room_projects rp
+            WHERE rp.project_id = ${projects.id}
+              AND rp.property_id = ${projects.propertyId}
+            UNION
+            SELECT rc.room_id AS room_id
+            FROM room_changes rc
+            WHERE rc.project_id = ${projects.id}
+              AND rc.property_id = ${projects.propertyId}
+              AND rc.archived_at IS NULL
+          ) linked
+          INNER JOIN rooms rm
+            ON rm.id = linked.room_id
+           AND rm.property_id = ${projects.propertyId}
+           AND rm.archived_at IS NULL
+          ORDER BY rm.name
+        )
+      ), '{}'::text[])`,
+    })
+    .from(projects)
+    .leftJoin(properties, eq(projects.propertyId, properties.id))
     .where(where)
     .orderBy(desc(projects.createdAt), asc(projects.id));
   const rows = limit === undefined ? await baseQuery : await baseQuery.limit(limit);
 
-  if (rows.length === 0) return { projects: [], total };
+  if (rows.length === 0) return { projects: [], total, propertyCounts };
 
   const totals = await db
     .select({
@@ -392,11 +472,19 @@ export async function listProjectsForProperties(
   const totalsByProject = new Map(totals.map((row) => [row.projectId, Number(row.total) || 0]));
 
   return {
-    projects: rows.map((project) => ({
-      ...project,
-      ...buildSummary(project.budgetCents ?? 0, totalsByProject.get(project.id) ?? 0),
-    })),
+    projects: rows.map((row) => {
+      const { propertyName, propertySlug, currency, roomNames, ...project } = row;
+      return {
+        ...project,
+        ...buildSummary(project.budgetCents ?? 0, totalsByProject.get(project.id) ?? 0),
+        propertyName: propertyName ?? null,
+        propertySlug: propertySlug ?? null,
+        currency: currency ?? null,
+        roomNames: Array.isArray(roomNames) ? roomNames : [],
+      };
+    }),
     total,
+    propertyCounts,
   };
 }
 
@@ -410,11 +498,70 @@ export async function listProjects(
   return result.projects;
 }
 
+/**
+ * Unified list entry point: every project the actor can read across their
+ * places, optionally narrowed by `propertyId` (place) and/or `roomId` (room).
+ * Unknown or inaccessible ids match nothing; combined filters use AND.
+ */
+export async function listProjectsForActor(
+  actor: Actor,
+  query: ListProjectsQuery = {},
+): Promise<ProjectListResult> {
+  const accessible = await resolveReadableProperties(actor);
+  let propertyIds = accessible.map((property) => property.id);
+  if (query.propertyId) {
+    propertyIds = propertyIds.filter((id) => id === query.propertyId);
+  }
+  if (propertyIds.length === 0) return { projects: [], total: 0, propertyCounts: {} };
+  return listProjectsForProperties(propertyIds, query);
+}
+
 export async function getProject(actor: Actor, projectId: string): Promise<ProjectView> {
   const project = await getRawProject(projectId);
   await requirePropertyAccess(actor, project.propertyId, "viewer", "read");
   const actualCents = await sumProjectExpenses(project.id);
-  return { ...project, ...buildSummary(project.budgetCents ?? 0, actualCents) };
+  const propertyRows = await db
+    .select({ name: properties.name, slug: properties.slug, currency: properties.currency })
+    .from(properties)
+    .where(eq(properties.id, project.propertyId))
+    .limit(1);
+  const property = propertyRows[0];
+  const roomNames = new Set<string>();
+  const linkedProjects = await db
+    .select({ name: rooms.name })
+    .from(roomProjects)
+    .innerJoin(rooms, eq(roomProjects.roomId, rooms.id))
+    .where(
+      and(
+        eq(roomProjects.projectId, project.id),
+        eq(roomProjects.propertyId, project.propertyId),
+        eq(rooms.propertyId, project.propertyId),
+        isNull(rooms.archivedAt),
+      ),
+    );
+  for (const row of linkedProjects) roomNames.add(row.name);
+  const linkedChanges = await db
+    .select({ name: rooms.name })
+    .from(roomChanges)
+    .innerJoin(rooms, eq(roomChanges.roomId, rooms.id))
+    .where(
+      and(
+        eq(roomChanges.projectId, project.id),
+        eq(roomChanges.propertyId, project.propertyId),
+        eq(rooms.propertyId, project.propertyId),
+        isNull(roomChanges.archivedAt),
+        isNull(rooms.archivedAt),
+      ),
+    );
+  for (const row of linkedChanges) roomNames.add(row.name);
+  return {
+    ...project,
+    ...buildSummary(project.budgetCents ?? 0, actualCents),
+    propertyName: property?.name ?? null,
+    propertySlug: property?.slug ?? null,
+    currency: property?.currency ?? null,
+    roomNames: [...roomNames].sort((a, b) => a.localeCompare(b)),
+  };
 }
 
 export async function createProject(

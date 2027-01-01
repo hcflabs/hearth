@@ -159,6 +159,11 @@ export function groupTasksByStatus<T extends TaskStatusGroupable>(
 
 export interface ProjectListRow {
   id: string;
+  propertyId: string;
+  propertyName: string | null;
+  propertySlug: string | null;
+  currency: string | null;
+  roomNames: string[];
   name: string;
   description: string | null;
   status: string;

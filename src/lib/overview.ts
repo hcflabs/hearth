@@ -1,4 +1,5 @@
 import type { BadgeTone } from "./items";
+import { listFilterHref } from "./place-filter";
 
 export {
   buildChartSeries,
@@ -87,14 +88,14 @@ export function overviewShortcuts(
     {
       key: "inventory",
       label: "Inventory",
-      href: `/p/${propertySlug}/inventory`,
+      href: listFilterHref("/inventory", { place: propertySlug }),
       count: counts.inventoryCount,
       hint: inventoryHint,
     },
     {
       key: "projects",
       label: "Projects",
-      href: `/p/${propertySlug}/projects`,
+      href: listFilterHref("/projects", { place: propertySlug }),
       count: counts.activeProjects,
       hint: projectsHint,
     },

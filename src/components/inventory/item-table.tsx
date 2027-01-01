@@ -70,6 +70,9 @@ interface ItemTableProps {
   locations: LocationFilterOption[];
   selectedIds: string[];
   canWrite: boolean;
+  writablePropertyIds: string[];
+  placeName?: string | null;
+  roomName?: string | null;
   onToggle: (id: string, checked: boolean) => void;
   onSelectMany: (ids: string[], checked: boolean) => void;
 }
@@ -114,6 +117,9 @@ export function ItemTable({
   locations,
   selectedIds,
   canWrite,
+  writablePropertyIds,
+  placeName,
+  roomName,
   onToggle,
   onSelectMany,
 }: ItemTableProps) {
@@ -239,6 +245,27 @@ export function ItemTable({
   );
 
   if (items.length === 0) {
+    const clearEverything = () =>
+      navigate({
+        q: undefined,
+        locationId: undefined,
+        categoryId: undefined,
+        status: undefined,
+        condition: undefined,
+        tag: undefined,
+        warrantyBefore: undefined,
+        maintenanceDue: undefined,
+        hasAttachments: undefined,
+        minValueCents: undefined,
+        maxValueCents: undefined,
+        place: undefined,
+        room: undefined,
+      });
+    const emptyCopy = roomName
+      ? `No items in ${roomName}${placeName ? ` at ${placeName}` : ""}.`
+      : placeName
+        ? `No items in ${placeName} with those filters.`
+        : "Try widening the search, or clear a filter to see more of your things.";
     return (
       <div className="mt-5 rounded-[1rem] bg-card p-10 text-center ring-1 ring-foreground/10">
         <div className="mx-auto flex size-12 items-center justify-center rounded-full bg-accent text-accent-foreground">
@@ -248,8 +275,37 @@ export function ItemTable({
           Nothing matches those filters
         </h3>
         <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-muted-foreground">
-          Try widening the search, or clear a filter to see more of your things.
+          {emptyCopy}
         </p>
+        <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+          {roomName ? (
+            <Button
+              type="button"
+              variant="outline"
+              className="h-9 px-3.5"
+              onClick={() => navigate({ room: undefined })}
+            >
+              Clear room
+            </Button>
+          ) : placeName ? (
+            <Button
+              type="button"
+              variant="outline"
+              className="h-9 px-3.5"
+              onClick={() => navigate({ place: undefined, room: undefined })}
+            >
+              Clear place
+            </Button>
+          ) : null}
+          <Button
+            type="button"
+            variant="outline"
+            className="h-9 px-3.5"
+            onClick={clearEverything}
+          >
+            Show everything
+          </Button>
+        </div>
       </div>
     );
   }
@@ -264,6 +320,7 @@ export function ItemTable({
           locations={locations}
           selectedIds={selectedIds}
           canWrite={canWrite}
+          placeName={placeName}
           onToggle={onToggle}
         />
         {pagination}
@@ -292,6 +349,8 @@ export function ItemTable({
               </TableHead>
             ) : null}
             <TableHead className="h-12 px-3">Item</TableHead>
+            <TableHead className="h-12 px-3">Place</TableHead>
+            <TableHead className="h-12 px-3">Room</TableHead>
             <TableHead className="h-12 px-3">Category</TableHead>
             <TableHead className="h-12 px-3">Location</TableHead>
             <TableHead className="h-12 px-3 text-right">Qty</TableHead>
@@ -333,7 +392,7 @@ export function ItemTable({
                     </span>
                     <div className="min-w-0">
                       <Link
-                        href={`/p/${propertySlug}/inventory/items/${item.id}`}
+                        href={`/p/${item.propertySlug ?? propertySlug}/inventory/items/${item.id}`}
                         className="block max-w-[220px] truncate font-medium text-foreground hover:text-primary"
                       >
                         {item.name}
@@ -343,6 +402,16 @@ export function ItemTable({
                       </span>
                     </div>
                   </div>
+                </TableCell>
+                <TableCell className="px-3 text-sm text-muted-foreground">
+                  <span className="block max-w-[160px] truncate">
+                    {item.propertyName ?? placeName ?? "—"}
+                  </span>
+                </TableCell>
+                <TableCell className="px-3 text-sm text-muted-foreground">
+                  <span className="block max-w-[160px] truncate">
+                    {item.roomNames.length > 0 ? item.roomNames.join(", ") : "—"}
+                  </span>
                 </TableCell>
                 <TableCell className="px-3 text-sm text-muted-foreground">
                   {item.categoryName ?? "—"}
@@ -369,7 +438,7 @@ export function ItemTable({
                   </Badge>
                 </TableCell>
                 <TableCell className="px-3 text-right text-sm font-medium text-foreground">
-                  {formatMoney(item.currentValueCents, currency)}
+                  {formatMoney(item.currentValueCents, item.currency ?? currency)}
                 </TableCell>
                 <TableCell className="px-3">
                   {warranty.tone !== "none" ? (
@@ -411,12 +480,16 @@ export function ItemTable({
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end" className="w-44">
                       <DropdownMenuItem
-                        onClick={() => router.push(`/p/${propertySlug}/inventory/items/${item.id}`)}
+                        onClick={() =>
+                          router.push(
+                            `/p/${item.propertySlug ?? propertySlug}/inventory/items/${item.id}`,
+                          )
+                        }
                       >
                         <ExternalLink className="size-4" aria-hidden />
                         Open item
                       </DropdownMenuItem>
-                      {canWrite ? (
+                      {writablePropertyIds.includes(item.propertyId) ? (
                         <>
                           <DropdownMenuSeparator />
                           <DropdownMenuItem
