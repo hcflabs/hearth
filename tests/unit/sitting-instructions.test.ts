@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { _resetDemoPetsForTests, handlePetsApi } from "@/demo/pets";
+import { inspectPdf, normalizePdfWhitespace } from "../support/pdf-inspect";
 
 const FIRST_PET = "90000000-0000-4000-8000-000000000001";
 const SECOND_PET = "90000000-0000-4000-8000-000000000002";
@@ -99,5 +100,42 @@ describe("demo sitting instructions endpoints", () => {
     };
     expect(savedBody.override.needsReview).toBe(false);
     expect(savedBody.override.content).toBe("Reviewed note.");
+  });
+
+  it("exports both instruction sections and the applicable pets as a PDF", async () => {
+    const response = handlePetsApi("GET", "/api/v1/sitting-instructions/export", "", {});
+    expect(response?.status).toBe(200);
+    expect(response!.headers.get("content-type")).toBe("application/pdf");
+    expect(response!.headers.get("content-disposition")).toMatch(
+      /^attachment; filename="sitting-instructions-\d{4}-\d{2}-\d{2}\.pdf"$/,
+    );
+
+    const buffer = Buffer.from(await response!.arrayBuffer());
+    expect(buffer.subarray(0, 5).toString("latin1")).toBe("%PDF-");
+    const parsed = inspectPdf(buffer);
+    const text = normalizePdfWhitespace(parsed.text);
+    expect(text).toContain("House and pet sitting instructions");
+    expect(text).toContain("House-sitting instructions");
+    expect(text).toContain("Pet-sitting instructions");
+    expect(text).toContain("While you're away");
+    expect(text).toContain("Daily pet routine");
+    expect(text).toContain("Pets these instructions cover");
+    expect(text).toContain("Biscuit");
+    expect(text).toContain("Mochi");
+    expect(text).not.toContain("Edit");
+    expect(text).not.toContain("New instructions");
+  });
+
+  it("returns a clear error when there is nothing to export", async () => {
+    const list = handlePetsApi("GET", "/api/v1/sitting-instructions", "", {});
+    const body = (await list!.json()) as { sittingInstructions: Array<{ id: string }> };
+    for (const item of body.sittingInstructions) {
+      handlePetsApi("DELETE", `/api/v1/sitting-instructions/${item.id}`, "", {});
+    }
+    const response = handlePetsApi("GET", "/api/v1/sitting-instructions/export", "", {});
+    expect(response?.status).toBe(404);
+    const errorBody = (await response!.json()) as { error: { code: string; message: string } };
+    expect(errorBody.error.code).toBe("not_found");
+    expect(errorBody.error.message).toContain("no sitting instructions to export");
   });
 });

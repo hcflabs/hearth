@@ -20,6 +20,7 @@ import {
   archiveSittingInstruction,
   createSittingInstruction,
   describePetsError,
+  fetchSittingInstructionsPdf,
   listPets,
   listSittingInstructions,
   updateSittingInstruction,
@@ -46,6 +47,10 @@ import {
   SectionError,
   SectionLoading,
 } from "./ui";
+import {
+  ExportSittingInstructionsButton,
+  exportSittingInstructionsState,
+} from "./sitting-instructions-export-button";
 
 const KIND_OPTIONS: Array<{ value: SittingInstructionKind; label: string }> = [
   { value: "house_sitting", label: "House-sitting" },
@@ -93,6 +98,9 @@ export function SittingInstructionsManager() {
   const [deleteTarget, setDeleteTarget] = useState<SittingInstruction | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState("");
+
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState("");
 
   useEffect(() => {
     const current = ++requestId.current;
@@ -206,6 +214,34 @@ export function SittingInstructionsManager() {
     }
   }
 
+  const exportState = exportSittingInstructionsState({
+    loading,
+    error: Boolean(error),
+    count: instructions.length,
+  });
+
+  async function handleExport() {
+    if (exportState.disabled || exporting) return;
+    setExporting(true);
+    setExportError("");
+    try {
+      const { blob, filename } = await fetchSittingInstructionsPdf();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = filename;
+      link.rel = "noopener";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    } catch (caught) {
+      setExportError(describePetsError(caught));
+    } finally {
+      setExporting(false);
+    }
+  }
+
   return (
     <div className="mx-auto w-full max-w-[1200px] px-6 py-10 sm:px-8">
       <PageHeader
@@ -213,10 +249,25 @@ export function SittingInstructionsManager() {
         title="Sitting instructions"
         description="Write house-sitting and pet-sitting instructions once for everyone in the household, or scope them to a chosen subset of pets."
         action={
-          <Button type="button" size="lg" className="gap-1.5" onClick={() => openCreate()}>
-            <Plus className="size-4" strokeWidth={1.5} aria-hidden />
-            New instructions
-          </Button>
+          <div className="flex flex-col items-stretch gap-2 sm:items-end">
+            <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+              <ExportSittingInstructionsButton
+                disabled={exportState.disabled}
+                disabledReason={exportState.reason}
+                exporting={exporting}
+                onExport={() => void handleExport()}
+              />
+              <Button type="button" size="lg" className="gap-1.5" onClick={() => openCreate()}>
+                <Plus className="size-4" strokeWidth={1.5} aria-hidden />
+                New instructions
+              </Button>
+            </div>
+            {exportError ? (
+              <p role="alert" className="text-xs text-destructive">
+                {exportError}
+              </p>
+            ) : null}
+          </div>
         }
       />
 

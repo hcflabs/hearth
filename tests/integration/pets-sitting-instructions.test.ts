@@ -1,11 +1,13 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { db, pool } from "@/server/db";
 import { auditEvents } from "@/server/db/schema/audit";
 import { account, session, user } from "@/server/db/schema/auth";
 import {
+  petEmergencyVets,
+  petHandlingInstructions,
   petSittingInstructionOverrides,
   pets,
   sittingInstructionPets,
@@ -25,6 +27,8 @@ import {
   PATCH as patchSittingRoute,
 } from "@/app/api/v1/sitting-instructions/[instructionId]/route";
 import { GET as petSittingRoute } from "@/app/api/v1/pets/[petId]/sitting-instructions/route";
+import { GET as exportSittingRoute } from "@/app/api/v1/sitting-instructions/export/route";
+import { inspectPdf, normalizePdfWhitespace } from "../support/pdf-inspect";
 import {
   DELETE as deleteOverrideRoute,
   GET as getOverrideRoute,
@@ -175,6 +179,7 @@ describe("global sitting instruction routes", () => {
     const calls: Array<[unknown, string, string, Record<string, string>?]> = [
       [listSittingRoute, "GET", "/api/v1/sitting-instructions"],
       [createSittingRoute, "POST", "/api/v1/sitting-instructions"],
+      [exportSittingRoute, "GET", "/api/v1/sitting-instructions/export"],
       [getSittingRoute, "GET", `/api/v1/sitting-instructions/${dummyInstruction}`, { instructionId: dummyInstruction }],
       [patchSittingRoute, "PATCH", `/api/v1/sitting-instructions/${dummyInstruction}`, { instructionId: dummyInstruction }],
       [deleteSittingRoute, "DELETE", `/api/v1/sitting-instructions/${dummyInstruction}`, { instructionId: dummyInstruction }],
@@ -486,6 +491,110 @@ describe("global sitting instruction routes", () => {
       { petId: archivedPet },
     );
     expect(archivedWrite.status).toBe(409);
+  });
+
+  it("exports both instruction sections, covered pets, and emergency details as a PDF", async () => {
+    const suffix = randomUUID().slice(0, 6);
+    const petName = `Export Pet ${suffix}`;
+    const petId = await seedPet(petName);
+    await db.insert(petHandlingInstructions).values({
+      petId,
+      ownerContactName: "Maya Export",
+      ownerContactPhone: "+1-555-0177",
+      backupContactName: "Sam Backup",
+      backupContactPhone: "+1-555-0188",
+    });
+    await db.insert(petEmergencyVets).values({
+      petId,
+      clinicName: `Export Emergency Vets ${suffix}`,
+      phone: "+1-555-0199",
+      addressLine1: "12 River Road",
+      city: "Springfield",
+      region: "OR",
+    });
+
+    const house = await callJson(
+      createSittingRoute as unknown as RouteHandler,
+      "POST",
+      "/api/v1/sitting-instructions",
+      writeToken,
+      {
+        kind: "house_sitting",
+        title: `Export house ${suffix}`,
+        content: "Lock the back gate and bring the bins in.",
+        scope: "selected_pets",
+        petIds: [petId],
+      },
+    );
+    expect(house.status).toBe(201);
+    createdInstructionIds.push(house.json.sittingInstruction.id);
+
+    const petsDoc = await callJson(
+      createSittingRoute as unknown as RouteHandler,
+      "POST",
+      "/api/v1/sitting-instructions",
+      writeToken,
+      {
+        kind: "pet_sitting",
+        title: `Export pet care ${suffix}`,
+        content: "Feed the cat twice a day.",
+        scope: "all_pets",
+      },
+    );
+    expect(petsDoc.status).toBe(201);
+    createdInstructionIds.push(petsDoc.json.sittingInstruction.id);
+
+    const request = new Request("http://localhost/api/v1/sitting-instructions/export", {
+      headers: { authorization: `Bearer ${readToken}` },
+    });
+    const response = await exportSittingRoute(request);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe("application/pdf");
+    expect(response.headers.get("content-disposition")).toMatch(
+      /^attachment; filename="sitting-instructions-\d{4}-\d{2}-\d{2}\.pdf"$/,
+    );
+
+    const pdf = Buffer.from(await response.arrayBuffer());
+    expect(pdf.subarray(0, 5).toString("latin1")).toBe("%PDF-");
+    const text = normalizePdfWhitespace(inspectPdf(pdf).text);
+    expect(text).toContain("House-sitting instructions");
+    expect(text).toContain("Pet-sitting instructions");
+    expect(text).toContain(`Export house ${suffix}`);
+    expect(text).toContain("Lock the back gate and bring the bins in.");
+    expect(text).toContain(`Export pet care ${suffix}`);
+    expect(text).toContain(petName);
+    expect(text).toContain("Maya Export");
+    expect(text).toContain("Sam Backup");
+    expect(text).toContain(`Export Emergency Vets ${suffix}`);
+    expect(text).not.toContain(petId);
+    expect(text).not.toContain("New instructions");
+    expect(text).not.toContain("Archive");
+
+    const audits = await db
+      .select({ action: auditEvents.action, entityId: auditEvents.entityId })
+      .from(auditEvents)
+      .where(
+        and(
+          eq(auditEvents.actorId, regular.id),
+          eq(auditEvents.action, "sitting_instruction.export"),
+        ),
+      );
+    expect(audits.length).toBeGreaterThan(0);
+    expect(audits.at(-1)?.entityId).toBe("household");
+
+    const propertyToken = (
+      await createTokenKey(regular.actor, {
+        name: "sitting-export-property-scoped",
+        scopes: ["read"],
+        propertyId: property.id,
+      })
+    ).token;
+    const forbidden = await exportSittingRoute(
+      new Request("http://localhost/api/v1/sitting-instructions/export", {
+        headers: { authorization: `Bearer ${propertyToken}` },
+      }),
+    );
+    expect(forbidden.status).toBe(403);
   });
 });
 

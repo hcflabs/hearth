@@ -975,11 +975,22 @@ Base: `/api/v1/sitting-instructions` (household-scoped, no pet required).
 | `GET` | `/api/v1/sitting-instructions` | read | Query: `kind?` (`house_sitting` \| `pet_sitting`), `scope?`, `petId?`, `includeArchived?`, `page`, `limit` | `200 { sittingInstructions: SittingInstruction[], total, page, limit }` |
 | `POST` | `/api/v1/sitting-instructions` | write | Body: `kind`, `title` (≤120), `content` (≤20000), `scope?` default `all_pets`, `petIds?` required when `scope=selected_pets` | `201 { sittingInstruction }` |
 | `GET` | `/api/v1/sitting-instructions/{instructionId}` | read | — | `200 { sittingInstruction }` |
+| `GET` | `/api/v1/sitting-instructions/export` | read | — | `200 application/pdf` (`Content-Disposition: attachment; filename="sitting-instructions-YYYY-MM-DD.pdf"`); `404` when there are no active instructions |
 | `PATCH` | `/api/v1/sitting-instructions/{instructionId}` | write | Any subset of create fields (including `petIds`, `scope`) | `200 { sittingInstruction }` |
 | `DELETE` | `/api/v1/sitting-instructions/{instructionId}` | write / admin for purge | Query: `purge=true` | `200 { ok: true }` |
 
 `SittingInstruction`: `id, kind, title, content, scope, petIds, createdBy, updatedBy, createdAt,
 updatedAt, archivedAt`. `petIds` is `[]` for `all_pets`.
+
+PDF export (`exportSittingInstructionsPdf` → `src/lib/sitting-instructions-pdf.ts`) renders the
+active house-sitting and pet-sitting documents as a print-safe A4 handoff sheet. The header page
+carries the document title, generation date, the pets the included instructions apply to (all
+active pets when any document covers all pets, otherwise the active selected pets), and owner/
+backup contact details plus emergency vets from those pets' handling instructions and vet records
+when present. Each instruction kind starts on its own page, paragraphs stay together across page
+breaks, and the output excludes navigation, edit controls, ids, and audit metadata. Exports are
+audited as `sitting_instruction.export` (`entityId: "household"`). The static demo serves the same
+document through a browser-safe minimal PDF writer (`src/lib/simple-pdf.ts`).
 
 Per-pet notes and applicable global documents:
 
