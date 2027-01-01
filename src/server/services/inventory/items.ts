@@ -66,6 +66,9 @@ export const ITEM_CONDITIONS: readonly ItemCondition[] = [
 
 export interface CreateItemInput {
   name: string;
+  itemCode?: string | null;
+  type?: string | null;
+  metadata?: Record<string, unknown> | null;
   description?: string | null;
   notes?: string | null;
   quantity?: number | string | null;
@@ -355,6 +358,57 @@ async function assertAssetTagAvailable(
     .limit(1);
   if (rows[0]) {
     throw new ConflictError("That asset tag is already in use at this property.");
+  }
+}
+
+const ITEM_CODE_PATTERN = /^[A-Z0-9][A-Z0-9._-]{0,63}$/;
+const ITEM_TYPE_PATTERN = /^[a-z][a-z0-9_]{0,63}$/;
+
+function parseItemCode(value: unknown): string {
+  const code = typeof value === "string" ? value.trim().toUpperCase() : "";
+  if (!code) {
+    throw new ValidationError("Enter an item code.", {
+      itemCode: ["An item code can't be blank."],
+    });
+  }
+  if (!ITEM_CODE_PATTERN.test(code)) {
+    throw new ValidationError("That item code uses characters we can't store.", {
+      itemCode: ["Use letters, numbers, dots, dashes, or underscores (up to 64 characters)."],
+    });
+  }
+  return code;
+}
+
+function parseItemType(value: unknown): string {
+  const type = typeof value === "string" ? value.trim().toLowerCase() : "";
+  if (!type || !ITEM_TYPE_PATTERN.test(type)) {
+    throw new ValidationError("Choose an item type.", {
+      type: ["Use lowercase letters, numbers, and underscores, starting with a letter."],
+    });
+  }
+  return type;
+}
+
+function parseMetadata(value: unknown): Record<string, unknown> {
+  if (value === undefined || value === null) return {};
+  if (typeof value !== "object" || Array.isArray(value)) {
+    throw new ValidationError("Type-specific details must be an object.", {
+      metadata: ["Enter metadata as a JSON object."],
+    });
+  }
+  return value as Record<string, unknown>;
+}
+
+async function assertItemCodeAvailable(itemCode: string, excludeItemId?: string): Promise<void> {
+  const conditions: SQL[] = [sql`lower(${items.itemCode}) = ${itemCode.toLowerCase()}`];
+  if (excludeItemId) conditions.push(ne(items.id, excludeItemId));
+  const rows = await db
+    .select({ id: items.id })
+    .from(items)
+    .where(and(...conditions))
+    .limit(1);
+  if (rows[0]) {
+    throw new ConflictError("That item code is already in use.");
   }
 }
 
@@ -668,6 +722,14 @@ export async function createItem(
   if (input.parentItemId) await assertParentItem(propertyId, input.parentItemId, null);
 
   const customFields = await validateCustomFields(propertyId, input.customFields ?? {});
+  const metadata = parseMetadata(input.metadata);
+  let itemCode: string | undefined;
+  if (input.itemCode !== undefined && input.itemCode !== null && String(input.itemCode).trim() !== "") {
+    itemCode = parseItemCode(input.itemCode);
+    await assertItemCodeAvailable(itemCode);
+  }
+  const itemType =
+    input.type !== undefined && input.type !== null ? parseItemType(input.type) : undefined;
 
   let assetTag = cleanOptional(input.assetTag);
   if (assetTag) {
@@ -682,6 +744,9 @@ export async function createItem(
   }
 
   const values = buildInsertValues(actor, propertyId, input, assetTag, customFields);
+  values.metadata = metadata;
+  if (itemCode) values.itemCode = itemCode;
+  if (itemType) values.type = itemType;
   values.locationId = input.locationId ?? null;
   values.categoryId = input.categoryId ?? null;
   values.parentItemId = input.parentItemId ?? null;
@@ -697,6 +762,8 @@ export async function createItem(
     entityId: item.id,
     diff: {
       name: item.name,
+      itemCode: item.itemCode,
+      type: item.type,
       assetTag: item.assetTag,
       status: item.status,
       condition: item.condition,
@@ -716,6 +783,29 @@ export async function updateItem(
 
   const updates: Partial<typeof items.$inferInsert> = {};
   const diff: Record<string, { from: unknown; to: unknown }> = {};
+
+  if (input.itemCode !== undefined) {
+    const itemCode = parseItemCode(input.itemCode);
+    if (itemCode !== existing.itemCode) {
+      await assertItemCodeAvailable(itemCode, itemId);
+      updates.itemCode = itemCode;
+      diff.itemCode = { from: existing.itemCode, to: itemCode };
+    }
+  }
+  if (input.type !== undefined) {
+    const type = parseItemType(input.type);
+    if (type !== existing.type) {
+      updates.type = type;
+      diff.type = { from: existing.type, to: type };
+    }
+  }
+  if (input.metadata !== undefined) {
+    const metadata = parseMetadata(input.metadata);
+    if (JSON.stringify(metadata) !== JSON.stringify(existing.metadata ?? {})) {
+      updates.metadata = metadata;
+      diff.metadata = { from: existing.metadata, to: metadata };
+    }
+  }
 
   if (input.name !== undefined) {
     const name = normalizeName(input.name);
