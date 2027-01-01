@@ -181,6 +181,9 @@ async function Content({ params, searchParams }: PageProps) {
     options: definition.options,
     required: definition.required,
     sortOrder: definition.sortOrder,
+    scope: definition.scope,
+    defaultValue: definition.defaultValue,
+    validationRules: definition.validationRules,
   }));
 
   const maintenancePlans: MaintenancePlanRow[] = planRows.map((plan) => ({

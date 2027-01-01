@@ -150,13 +150,28 @@ export const itemFieldDefinitions = pgTable(
     label: text("label").notNull(),
     type: text("type").$type<ItemFieldType>().notNull(),
     options: jsonb("options").$type<string[]>(),
+    /**
+     * Null means the field applies globally to every item type at the
+     * property. A non-null value is a template/type key (for example `car`)
+     * and scopes the field to items whose `items.type` matches it.
+     */
+    scope: text("scope"),
+    /** Optional default applied when an item omits this field. */
+    defaultValue: jsonb("default_value").$type<unknown>(),
+    /** Type-specific validation rules (bounds, length, pattern). */
+    validationRules: jsonb("validation_rules").$type<ItemFieldValidationRules>(),
     required: boolean("required").notNull().default(false),
     sortOrder: integer("sort_order").notNull().default(0),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
-    uniqueIndex("item_field_definitions_property_key_unique").on(table.propertyId, table.key),
+    uniqueIndex("item_field_definitions_property_key_global_unique")
+      .on(table.propertyId, table.key)
+      .where(sql`${table.scope} is null`),
+    uniqueIndex("item_field_definitions_property_scope_key_unique")
+      .on(table.propertyId, table.scope, table.key)
+      .where(sql`${table.scope} is not null`),
   ],
 );
 
@@ -299,5 +314,14 @@ export type ItemRoomLink = typeof itemRoomLinks.$inferSelect;
 export type ItemCondition = "new" | "good" | "fair" | "poor" | "unknown";
 export type ItemStatus = "owned" | "loaned" | "sold" | "disposed" | "lost";
 export type ItemFieldType = "text" | "number" | "date" | "boolean" | "select";
+export interface ItemFieldValidationRules {
+  min?: number;
+  max?: number;
+  integer?: boolean;
+  minLength?: number;
+  maxLength?: number;
+  pattern?: string;
+  patternMessage?: string;
+}
 export type MaintenanceIntervalUnit = "days" | "weeks" | "months" | "years";
 export type ItemRelation = "accessory_of" | "component_of" | "spare_for" | "related";

@@ -697,10 +697,20 @@ async function importFieldDefinitions(
 ) {
   for (const row of rows) {
     const key = requireText(row.key, "key");
+    const scope =
+      typeof row.scope === "string" && row.scope.trim().length > 0
+        ? row.scope.trim().toLowerCase()
+        : null;
     const values = {
       label: requireText(row.label, "label"),
       type: enumOr(row.type, FIELD_TYPES, "field type"),
       options: Array.isArray(row.options) ? toTextArray(row.options) : null,
+      scope,
+      defaultValue: row.defaultValue ?? null,
+      validationRules:
+        row.validationRules && typeof row.validationRules === "object" && !Array.isArray(row.validationRules)
+          ? (row.validationRules as Record<string, unknown>)
+          : null,
       required: toBool(row.required, false),
       sortOrder: toInt(row.sortOrder, 0) ?? 0,
     };
@@ -711,6 +721,9 @@ async function importFieldDefinitions(
         and(
           eq(itemFieldDefinitions.propertyId, propertyId),
           eq(itemFieldDefinitions.key, key),
+          scope === null
+            ? isNull(itemFieldDefinitions.scope)
+            : eq(itemFieldDefinitions.scope, scope),
         ),
       )
       .limit(1);

@@ -721,15 +721,20 @@ export async function createItem(
   if (input.categoryId) await assertCategoryInProperty(propertyId, input.categoryId);
   if (input.parentItemId) await assertParentItem(propertyId, input.parentItemId, null);
 
-  const customFields = await validateCustomFields(propertyId, input.customFields ?? {});
+  const itemType =
+    input.type !== undefined && input.type !== null ? parseItemType(input.type) : undefined;
+  const effectiveType = itemType ?? "general";
+  const customFields = await validateCustomFields(
+    propertyId,
+    input.customFields ?? {},
+    effectiveType,
+  );
   const metadata = parseMetadata(input.metadata);
   let itemCode: string | undefined;
   if (input.itemCode !== undefined && input.itemCode !== null && String(input.itemCode).trim() !== "") {
     itemCode = parseItemCode(input.itemCode);
     await assertItemCodeAvailable(itemCode);
   }
-  const itemType =
-    input.type !== undefined && input.type !== null ? parseItemType(input.type) : undefined;
 
   let assetTag = cleanOptional(input.assetTag);
   if (assetTag) {
@@ -799,6 +804,7 @@ export async function updateItem(
       diff.type = { from: existing.type, to: type };
     }
   }
+  const effectiveType = input.type !== undefined ? parseItemType(input.type) : existing.type;
   if (input.metadata !== undefined) {
     const metadata = parseMetadata(input.metadata);
     if (JSON.stringify(metadata) !== JSON.stringify(existing.metadata ?? {})) {
@@ -922,6 +928,17 @@ export async function updateItem(
     const customFields = await validateCustomFields(
       existing.propertyId,
       input.customFields ?? {},
+      effectiveType,
+    );
+    if (JSON.stringify(customFields) !== JSON.stringify(existing.customFields ?? {})) {
+      updates.customFields = customFields;
+      diff.customFields = { from: existing.customFields, to: customFields };
+    }
+  } else if (effectiveType !== existing.type) {
+    const customFields = await validateCustomFields(
+      existing.propertyId,
+      existing.customFields ?? {},
+      effectiveType,
     );
     if (JSON.stringify(customFields) !== JSON.stringify(existing.customFields ?? {})) {
       updates.customFields = customFields;

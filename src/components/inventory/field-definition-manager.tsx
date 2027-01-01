@@ -42,6 +42,17 @@ export interface FieldDefinitionRow {
   options: string[] | null;
   required: boolean;
   sortOrder: number;
+  scope: string | null;
+  defaultValue?: unknown;
+  validationRules?: {
+    min?: number;
+    max?: number;
+    integer?: boolean;
+    minLength?: number;
+    maxLength?: number;
+    pattern?: string;
+    patternMessage?: string;
+  } | null;
 }
 
 interface FieldDefinitionManagerProps {
@@ -60,6 +71,15 @@ interface FormState {
   type: string;
   options: string;
   required: boolean;
+  scope: string;
+  defaultValue: string;
+  min: string;
+  max: string;
+  integer: boolean;
+  minLength: string;
+  maxLength: string;
+  pattern: string;
+  patternMessage: string;
 }
 
 const EMPTY_FORM: FormState = {
@@ -68,7 +88,23 @@ const EMPTY_FORM: FormState = {
   type: "text",
   options: "",
   required: false,
+  scope: "",
+  defaultValue: "",
+  min: "",
+  max: "",
+  integer: false,
+  minLength: "",
+  maxLength: "",
+  pattern: "",
+  patternMessage: "",
 };
+
+function ruleNumber(value: string): number | undefined {
+  const trimmed = value.trim();
+  if (!trimmed) return undefined;
+  const parsed = Number(trimmed);
+  return Number.isFinite(parsed) ? parsed : undefined;
+}
 
 export function FieldDefinitionManager({
   propertyId,
@@ -100,6 +136,18 @@ export function FieldDefinitionManager({
       type: row.type,
       options: (row.options ?? []).join(", "),
       required: row.required,
+      scope: row.scope ?? "",
+      defaultValue:
+        row.defaultValue === null || row.defaultValue === undefined ? "" : String(row.defaultValue),
+      min: row.validationRules?.min !== undefined ? String(row.validationRules.min) : "",
+      max: row.validationRules?.max !== undefined ? String(row.validationRules.max) : "",
+      integer: Boolean(row.validationRules?.integer),
+      minLength:
+        row.validationRules?.minLength !== undefined ? String(row.validationRules.minLength) : "",
+      maxLength:
+        row.validationRules?.maxLength !== undefined ? String(row.validationRules.maxLength) : "",
+      pattern: row.validationRules?.pattern ?? "",
+      patternMessage: row.validationRules?.patternMessage ?? "",
     });
     setError("");
     setNotice("");
@@ -117,12 +165,72 @@ export function FieldDefinitionManager({
         .split(",")
         .map((option) => option.trim())
         .filter((option) => option.length > 0);
+
+      let defaultValue: unknown = null;
+      const rawDefault = form.defaultValue.trim();
+      if (rawDefault !== "") {
+        if (form.type === "number") {
+          const numeric = Number(rawDefault);
+          if (!Number.isFinite(numeric)) {
+            setError("The default value should be a number.");
+            return;
+          }
+          defaultValue = numeric;
+        } else if (form.type === "boolean") {
+          if (rawDefault !== "true" && rawDefault !== "false") {
+            setError("Choose yes or no for the default value.");
+            return;
+          }
+          defaultValue = rawDefault === "true";
+        } else {
+          defaultValue = rawDefault;
+        }
+      }
+
+      const validationRules: Record<string, unknown> = {};
+      if (form.type === "number") {
+        const min = ruleNumber(form.min);
+        const max = ruleNumber(form.max);
+        if (form.min.trim() !== "" && min === undefined) {
+          setError("The minimum should be a number.");
+          return;
+        }
+        if (form.max.trim() !== "" && max === undefined) {
+          setError("The maximum should be a number.");
+          return;
+        }
+        if (min !== undefined) validationRules.min = min;
+        if (max !== undefined) validationRules.max = max;
+        if (form.integer) validationRules.integer = true;
+      }
+      if (form.type === "text") {
+        const minLength = ruleNumber(form.minLength);
+        const maxLength = ruleNumber(form.maxLength);
+        if (form.minLength.trim() !== "" && (!Number.isInteger(minLength) || (minLength ?? 0) < 0)) {
+          setError("The minimum length should be a whole number.");
+          return;
+        }
+        if (form.maxLength.trim() !== "" && (!Number.isInteger(maxLength) || (maxLength ?? 0) < 1)) {
+          setError("The maximum length should be a whole number of at least 1.");
+          return;
+        }
+        if (minLength !== undefined) validationRules.minLength = minLength;
+        if (maxLength !== undefined) validationRules.maxLength = maxLength;
+        if (form.pattern.trim() !== "") validationRules.pattern = form.pattern.trim();
+        if (form.patternMessage.trim() !== "") {
+          validationRules.patternMessage = form.patternMessage.trim();
+        }
+      }
+
       const payload = {
         label: form.label.trim(),
         key: form.key.trim().toLowerCase(),
         type: form.type,
         options: isSelect ? parsedOptions : null,
         required: form.required,
+        scope: form.scope.trim() ? form.scope.trim().toLowerCase() : null,
+        defaultValue,
+        validationRules: Object.keys(validationRules).length > 0 ? validationRules : null,
       };
       const response = await fetch(
         editing
@@ -230,6 +338,7 @@ export function FieldDefinitionManager({
               <TableRow className="bg-muted/40 hover:bg-muted/40">
                 <TableHead className="h-11 px-4">Field</TableHead>
                 <TableHead className="h-11 px-4">Type</TableHead>
+                <TableHead className="h-11 px-4">Applies to</TableHead>
                 <TableHead className="h-11 px-4">Needed</TableHead>
                 {canManage ? <TableHead className="h-11 px-4 text-right">Actions</TableHead> : null}
               </TableRow>
@@ -250,6 +359,9 @@ export function FieldDefinitionManager({
                         {definition.options.join(" · ")}
                       </span>
                     ) : null}
+                  </TableCell>
+                  <TableCell className="px-4 text-sm text-muted-foreground">
+                    {definition.scope ? definition.scope : "All item types"}
                   </TableCell>
                   <TableCell className="px-4 text-sm text-muted-foreground">
                     {definition.required ? "Required" : "Optional"}
@@ -297,12 +409,12 @@ export function FieldDefinitionManager({
           if (!open) setFormOpen(false);
         }}
       >
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>{editing ? "Edit field" : "Add a custom field"}</DialogTitle>
             <DialogDescription>
               {editing
-                ? "Change how this field is labelled or validated."
+                ? "Change how this field is labelled, scoped, or validated."
                 : "Give the field a plain label and a short key for exports and API use."}
             </DialogDescription>
           </DialogHeader>
@@ -371,13 +483,156 @@ export function FieldDefinitionManager({
                 </p>
               </div>
             ) : null}
+            <div className="space-y-1.5">
+              <Label htmlFor="field-scope">Applies to</Label>
+              <Input
+                id="field-scope"
+                value={form.scope}
+                maxLength={64}
+                placeholder="All item types (or a template key like car)"
+                onChange={(event) => setForm({ ...form, scope: event.target.value })}
+              />
+              <p className="text-xs text-muted-foreground">
+                Leave blank to apply to every item type, or enter a template key to scope it.
+              </p>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="field-default">Default value</Label>
+              {form.type === "boolean" ? (
+                <Select
+                  items={[
+                    { value: "none", label: "No default" },
+                    { value: "true", label: "Yes" },
+                    { value: "false", label: "No" },
+                  ]}
+                  value={form.defaultValue === "" ? "none" : form.defaultValue}
+                  onValueChange={(value) => {
+                    if (typeof value === "string") {
+                      setForm({ ...form, defaultValue: value === "none" ? "" : value });
+                    }
+                  }}
+                >
+                  <SelectTrigger id="field-default" className="h-9 w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">No default</SelectItem>
+                    <SelectItem value="true">Yes</SelectItem>
+                    <SelectItem value="false">No</SelectItem>
+                  </SelectContent>
+                </Select>
+              ) : (
+                <Input
+                  id="field-default"
+                  value={form.defaultValue}
+                  placeholder="Optional — used when an item leaves this blank"
+                  onChange={(event) => setForm({ ...form, defaultValue: event.target.value })}
+                />
+              )}
+            </div>
+            {form.type === "number" ? (
+              <div className="space-y-3 rounded-[0.625rem] bg-muted/50 px-3 py-2.5">
+                <p className="text-sm font-medium text-foreground">Number rules</p>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <Label htmlFor="field-min" className="text-xs">
+                      Minimum
+                    </Label>
+                    <Input
+                      id="field-min"
+                      inputMode="decimal"
+                      value={form.min}
+                      placeholder="Any"
+                      onChange={(event) => setForm({ ...form, min: event.target.value })}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="field-max" className="text-xs">
+                      Maximum
+                    </Label>
+                    <Input
+                      id="field-max"
+                      inputMode="decimal"
+                      value={form.max}
+                      placeholder="Any"
+                      onChange={(event) => setForm({ ...form, max: event.target.value })}
+                    />
+                  </div>
+                </div>
+                <div className="flex items-center justify-between gap-4">
+                  <Label htmlFor="field-integer" className="text-sm">
+                    Whole numbers only
+                  </Label>
+                  <Switch
+                    id="field-integer"
+                    checked={form.integer}
+                    onCheckedChange={(checked) => setForm({ ...form, integer: checked })}
+                  />
+                </div>
+              </div>
+            ) : null}
+            {form.type === "text" ? (
+              <div className="space-y-3 rounded-[0.625rem] bg-muted/50 px-3 py-2.5">
+                <p className="text-sm font-medium text-foreground">Text rules</p>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <Label htmlFor="field-min-length" className="text-xs">
+                      Minimum length
+                    </Label>
+                    <Input
+                      id="field-min-length"
+                      inputMode="numeric"
+                      value={form.minLength}
+                      placeholder="Any"
+                      onChange={(event) => setForm({ ...form, minLength: event.target.value })}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="field-max-length" className="text-xs">
+                      Maximum length
+                    </Label>
+                    <Input
+                      id="field-max-length"
+                      inputMode="numeric"
+                      value={form.maxLength}
+                      placeholder="Any"
+                      onChange={(event) => setForm({ ...form, maxLength: event.target.value })}
+                    />
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="field-pattern" className="text-xs">
+                    Pattern (regular expression)
+                  </Label>
+                  <Input
+                    id="field-pattern"
+                    value={form.pattern}
+                    placeholder="^[A-Z0-9-]+$"
+                    onChange={(event) => setForm({ ...form, pattern: event.target.value })}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="field-pattern-message" className="text-xs">
+                    Pattern message
+                  </Label>
+                  <Input
+                    id="field-pattern-message"
+                    value={form.patternMessage}
+                    placeholder="Use uppercase letters, digits, or dashes."
+                    onChange={(event) =>
+                      setForm({ ...form, patternMessage: event.target.value })
+                    }
+                  />
+                </div>
+              </div>
+            ) : null}
             <div className="flex items-center justify-between gap-4 rounded-[0.625rem] bg-muted/50 px-3 py-2.5">
               <div>
                 <Label htmlFor="field-required" className="text-sm">
-                  Required on every item
+                  Required on matching items
                 </Label>
                 <p className="mt-0.5 text-xs text-muted-foreground">
-                  Items can&apos;t be saved without a value for this field.
+                  Matching items can&apos;t be saved without a value for this field.
                 </p>
               </div>
               <Switch
