@@ -694,6 +694,65 @@ export function getTemplate(templateIdOrTypeKey: string): ItemTemplate {
   return structuredClone(template);
 }
 
+/**
+ * Updates a registered template definition. The merged result is validated
+ * again before entering the registry. Existing items and their maintenance
+ * alerts are standalone rows, so they keep their original metadata, custom
+ * fields, and alert intervals regardless of later template edits.
+ */
+export function updateTemplate(
+  templateId: string,
+  patch: Partial<Omit<ItemTemplate, "id">>,
+): ItemTemplate {
+  const key = typeof templateId === "string" ? templateId.trim().toLowerCase() : "";
+  const existing = templates.get(key) ?? templatesByTypeKey.get(key);
+  if (!existing) {
+    throw new NotFoundError("We couldn't find that item template.");
+  }
+
+  const merged: ItemTemplate = {
+    ...structuredClone(existing),
+    ...structuredClone(patch),
+    id: existing.id,
+  };
+  merged.fields = patch.fields ?? existing.fields;
+  merged.maintenanceRules = patch.maintenanceRules ?? existing.maintenanceRules;
+  validateTemplateDefinition(merged);
+
+  if (
+    merged.typeKey !== existing.typeKey &&
+    templatesByTypeKey.has(merged.typeKey) &&
+    templatesByTypeKey.get(merged.typeKey)?.id !== existing.id
+  ) {
+    throw new ValidationError(
+      `Template type key "${merged.typeKey}" is already used by "${templatesByTypeKey.get(merged.typeKey)?.id}".`,
+    );
+  }
+
+  const previousTypeKey = existing.typeKey;
+  templates.set(existing.id, merged);
+  if (previousTypeKey !== merged.typeKey) {
+    templatesByTypeKey.delete(previousTypeKey);
+  }
+  templatesByTypeKey.set(merged.typeKey, merged);
+  return structuredClone(merged);
+}
+
+/**
+ * Removes a template definition from the in-memory registry. Items already
+ * created from it remain untouched in the unified items table, along with
+ * their metadata, custom fields, and materialized maintenance alerts.
+ */
+export function deleteTemplate(templateId: string): void {
+  const key = typeof templateId === "string" ? templateId.trim().toLowerCase() : "";
+  const existing = templates.get(key) ?? templatesByTypeKey.get(key);
+  if (!existing) {
+    throw new NotFoundError("We couldn't find that item template.");
+  }
+  templates.delete(existing.id);
+  templatesByTypeKey.delete(existing.typeKey);
+}
+
 export interface InstantiateItemFromTemplateInput
   extends Omit<CreateItemInput, "metadata" | "type"> {
   templateId: string;
