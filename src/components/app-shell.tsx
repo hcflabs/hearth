@@ -429,7 +429,7 @@ export function AppShell({ actor, properties, children }: AppShellProps) {
   return (
     <div className="flex min-h-screen bg-background">
       {sidebarCollapsed ? null : (
-        <aside className="hidden w-64 shrink-0 border-r border-sidebar-border lg:flex lg:flex-col">
+        <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 self-start overflow-hidden border-r border-sidebar-border lg:flex lg:flex-col">
           <SidebarPanel
             actor={actor}
             properties={properties}
