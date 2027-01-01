@@ -247,6 +247,56 @@ export interface EmergencyVetListResponse {
   limit: number;
 }
 
+export interface SitterHandoff {
+  pet: {
+    name: string;
+    species: string;
+    breed: string | null;
+  };
+  care: {
+    careNotes: string | null;
+    feedingInstructions: string | null;
+    medicationInstructions: string | null;
+    behaviorWarnings: string | null;
+    sitterContactRules: string | null;
+  };
+  ownerContact: {
+    name: string | null;
+    phone: string | null;
+    email: string | null;
+    backupName: string | null;
+    backupPhone: string | null;
+  };
+  emergencyVet: {
+    clinicName: string;
+    addressLine1: string | null;
+    addressLine2: string | null;
+    city: string | null;
+    region: string | null;
+    postalCode: string | null;
+    country: string | null;
+    phone: string;
+    hours: string | null;
+    directions: string | null;
+  } | null;
+  generatedAt: string;
+}
+
+export interface SitterHandoffResponse {
+  handoff: SitterHandoff;
+}
+
+export interface SitterHandoffEmailInput {
+  to: string;
+  subject?: string;
+  message?: string;
+}
+
+export interface SitterHandoffEmailResponse {
+  ok: true;
+  to: string;
+}
+
 export interface HandlingInstructionsResponse {
   handlingInstructions: HandlingInstructions | null;
 }

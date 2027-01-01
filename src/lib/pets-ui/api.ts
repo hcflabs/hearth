@@ -19,6 +19,10 @@ import type {
   PetListResponse,
   PetSummary,
   PetWriteInput,
+  SitterHandoff,
+  SitterHandoffEmailInput,
+  SitterHandoffEmailResponse,
+  SitterHandoffResponse,
   Vaccination,
   VaccinationListResponse,
   VaccinationReminder,
@@ -433,6 +437,29 @@ export async function archiveHandlingInstructions(petId: string): Promise<void> 
   await requestJson<{ ok: true }>(
     `/api/v1/pets/${encodeURIComponent(petId)}/handling-instructions`,
     { method: "DELETE" },
+  );
+}
+
+// --- Sitter handoff ---------------------------------------------------------
+
+export async function getSitterHandoff(petId: string): Promise<SitterHandoff> {
+  const body = await requestJson<SitterHandoffResponse>(
+    `/api/v1/pets/${encodeURIComponent(petId)}/sitter-handoff`,
+  );
+  return body.handoff;
+}
+
+export function sitterHandoffExportUrl(petId: string, format: "html" | "txt"): string {
+  return `/api/v1/pets/${encodeURIComponent(petId)}/sitter-handoff/export?format=${format}`;
+}
+
+export async function emailSitterHandoff(
+  petId: string,
+  input: SitterHandoffEmailInput,
+): Promise<SitterHandoffEmailResponse> {
+  return requestJson<SitterHandoffEmailResponse>(
+    `/api/v1/pets/${encodeURIComponent(petId)}/sitter-handoff/email`,
+    jsonRequest("POST", input),
   );
 }
 

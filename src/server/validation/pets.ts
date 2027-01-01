@@ -304,6 +304,27 @@ const handlingContentFields = {
 export const handlingInstructionsSchema = z.object(handlingContentFields);
 
 /* -------------------------------------------------------------------------- */
+/* Sitter handoff                                                              */
+/* -------------------------------------------------------------------------- */
+
+export const sitterHandoffEmailSchema = z.object({
+  to: z.preprocess(
+    (value) => (typeof value === "string" ? value.trim().toLowerCase() : value),
+    z.email("Enter a valid email address."),
+  ),
+  subject: z
+    .string()
+    .trim()
+    .max(150, "Keep the subject to 150 characters or fewer.")
+    .optional(),
+  message: z
+    .string()
+    .trim()
+    .max(2000, "Keep the message to 2000 characters or fewer.")
+    .optional(),
+});
+
+/* -------------------------------------------------------------------------- */
 /* Files                                                                       */
 /* -------------------------------------------------------------------------- */
 
@@ -415,6 +436,13 @@ export function parsePetSortQuery(searchParams: URLSearchParams): PetSortParam {
     queryIssue("sort", "Choose name, createdAt, or updatedAt (optionally prefixed with -).");
   }
   return raw as PetSortParam;
+}
+
+export function parseSitterHandoffFormat(searchParams: URLSearchParams): "html" | "txt" {
+  const raw = searchParams.get("format");
+  if (raw === null || raw === "html") return "html";
+  if (raw === "txt") return "txt";
+  queryIssue("format", "Choose html or txt.");
 }
 
 export function parseWeightOrderQuery(searchParams: URLSearchParams): "asc" | "desc" {

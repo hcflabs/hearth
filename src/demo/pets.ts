@@ -1,4 +1,11 @@
 import { DEMO_ADMIN, DEMO_PET_IDS } from "@/demo/constants";
+import {
+  buildSitterHandoff,
+  renderSitterHandoffHtml,
+  renderSitterHandoffText,
+  sitterHandoffFileName,
+  type SitterHandoff,
+} from "@/lib/pets/sitterHandoff";
 import type {
   EmergencyVet,
   HandlingInstructions,
@@ -609,6 +616,67 @@ function findPet(petId: string): DemoPetRecord | undefined {
   return getStore().pets.find((pet) => pet.id === petId);
 }
 
+function buildDemoSitterHandoff(pet: DemoPetRecord): SitterHandoff {
+  const current = getStore();
+  const handling =
+    current.handling.find((item) => item.petId === pet.id && item.archivedAt === null) ?? null;
+  const vet =
+    current.emergencyVets.find(
+      (item) => item.petId === pet.id && item.archivedAt === null && item.isPrimary,
+    ) ?? null;
+
+  return buildSitterHandoff({
+    pet: { name: pet.name, species: pet.species, breed: pet.breed },
+    handlingInstructions: handling
+      ? {
+          careNotes: handling.careNotes,
+          feedingInstructions: handling.feedingInstructions,
+          medicationInstructions: handling.medicationInstructions,
+          behaviorWarnings: handling.behaviorWarnings,
+          sitterContactRules: handling.sitterContactRules,
+          ownerContactName: handling.ownerContactName,
+          ownerContactPhone: handling.ownerContactPhone,
+          ownerContactEmail: handling.ownerContactEmail,
+          backupContactName: handling.backupContactName,
+          backupContactPhone: handling.backupContactPhone,
+        }
+      : null,
+    emergencyVet: vet
+      ? {
+          clinicName: vet.clinicName,
+          addressLine1: vet.addressLine1,
+          addressLine2: vet.addressLine2,
+          city: vet.city,
+          region: vet.region,
+          postalCode: vet.postalCode,
+          country: vet.country,
+          phone: vet.phone,
+          hours: vet.hours,
+          directions: vet.directions,
+        }
+      : null,
+    generatedAt: nowIso(),
+  });
+}
+
+function handoffFileResponse(
+  body: string,
+  contentType: string,
+  dispositionType: "inline" | "attachment",
+  filename: string,
+): Response {
+  return new Response(body, {
+    status: 200,
+    headers: {
+      "content-type": contentType,
+      "content-disposition": `${dispositionType}; filename="${filename}"`,
+      "cache-control": "private, no-store",
+      "x-content-type-options": "nosniff",
+      "x-request-id": "demo-pet-request",
+    },
+  });
+}
+
 function primaryPhotoFor(petId: string): PetPhoto | null {
   const file = getStore().files.find(
     (item) => item.petId === petId && item.healthRecordId === null && item.kind === "photo" && item.isPrimary,
@@ -961,6 +1029,63 @@ export function handlePetsApi(method: string, path: string, search: string, body
         a.vaccinationId.localeCompare(b.vaccinationId),
     );
     return json({ reminders });
+  }
+
+  // --- Sitter handoff -------------------------------------------------------
+  const sitterHandoffMatch = /^\/api\/v1\/pets\/([^/]+)\/sitter-handoff$/.exec(path);
+  if (sitterHandoffMatch) {
+    const pet = findPet(sitterHandoffMatch[1]!);
+    if (!pet || pet.archivedAt) return notFound();
+    if (method === "GET") return json({ handoff: buildDemoSitterHandoff(pet) });
+    return null;
+  }
+
+  const sitterExportMatch = /^\/api\/v1\/pets\/([^/]+)\/sitter-handoff\/export$/.exec(path);
+  if (sitterExportMatch) {
+    const pet = findPet(sitterExportMatch[1]!);
+    if (!pet || pet.archivedAt) return notFound();
+    if (method !== "GET") return null;
+    const format = params.get("format");
+    if (format !== null && format !== "html" && format !== "txt") {
+      return badRequest("Choose html or txt.", { format: ["Choose html or txt."] });
+    }
+    const resolved = format === "txt" ? "txt" : "html";
+    const handoff = buildDemoSitterHandoff(pet);
+    const filename = sitterHandoffFileName(handoff, resolved);
+    if (resolved === "txt") {
+      return handoffFileResponse(
+        renderSitterHandoffText(handoff),
+        "text/plain; charset=utf-8",
+        "attachment",
+        filename,
+      );
+    }
+    return handoffFileResponse(
+      renderSitterHandoffHtml(handoff),
+      "text/html; charset=utf-8",
+      "inline",
+      filename,
+    );
+  }
+
+  const sitterEmailMatch = /^\/api\/v1\/pets\/([^/]+)\/sitter-handoff\/email$/.exec(path);
+  if (sitterEmailMatch) {
+    const pet = findPet(sitterEmailMatch[1]!);
+    if (!pet || pet.archivedAt) return notFound();
+    if (method !== "POST") return null;
+    const email = optionalText(body.to)?.toLowerCase() ?? "";
+    const issues: Record<string, string[]> = {};
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      issues.to = ["Enter a valid email address."];
+    }
+    if (typeof body.subject === "string" && body.subject.trim().length > 150) {
+      issues.subject = ["Keep the subject to 150 characters or fewer."];
+    }
+    if (typeof body.message === "string" && body.message.trim().length > 2000) {
+      issues.message = ["Keep the message to 2000 characters or fewer."];
+    }
+    if (Object.keys(issues).length > 0) return badRequest(undefined, issues);
+    return json({ ok: true, to: email });
   }
 
   // --- Pet item -------------------------------------------------------------
