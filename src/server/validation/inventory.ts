@@ -84,12 +84,44 @@ const fieldOptionsSchema = z
       : value.map((option) => option.trim()).filter((option) => option.length > 0),
   );
 
+const fieldScopeSchema = z
+  .union([
+    z.literal("global"),
+    z
+      .string()
+      .trim()
+      .toLowerCase()
+      .regex(
+        /^[a-z][a-z0-9_]{0,63}$/,
+        "Use a template key like car, or leave the field global.",
+      ),
+    z.null(),
+  ])
+  .optional()
+  .transform((value) => (value === undefined || value === null || value === "global" ? null : value));
+
+const fieldValidationRulesSchema = z
+  .strictObject({
+    min: z.number().finite().optional(),
+    max: z.number().finite().optional(),
+    integer: z.boolean().optional(),
+    minLength: z.number().int().min(0).optional(),
+    maxLength: z.number().int().min(1).optional(),
+    pattern: z.string().min(1).max(512).optional(),
+    patternMessage: z.string().max(200).optional(),
+  })
+  .nullable()
+  .optional();
+
 export const createFieldDefinitionSchema = z.object({
   key: fieldKeySchema,
   label: trimmedName("A field label", 120),
   type: itemFieldTypeSchema,
   options: fieldOptionsSchema,
   required: z.boolean().optional(),
+  scope: fieldScopeSchema,
+  defaultValue: z.unknown().optional(),
+  validationRules: fieldValidationRulesSchema,
 });
 
 export const updateFieldDefinitionSchema = z
@@ -99,7 +131,19 @@ export const updateFieldDefinitionSchema = z
     type: itemFieldTypeSchema.optional(),
     options: fieldOptionsSchema,
     required: z.boolean().optional(),
+    scope: fieldScopeSchema,
+    defaultValue: z.unknown().optional(),
+    validationRules: fieldValidationRulesSchema,
   })
   .refine((value) => Object.keys(value).length > 0, {
     message: "Nothing to update.",
   });
+
+export const effectiveFieldQuerySchema = z.object({
+  template: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .regex(/^[a-z][a-z0-9_]{0,63}$/, "Use a template key like car, or general.")
+    .default("general"),
+});

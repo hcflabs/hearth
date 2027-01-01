@@ -1460,6 +1460,7 @@ async function applyFieldDefinition(
       and(
         eq(itemFieldDefinitions.propertyId, state.propertyId),
         sql`lower(${itemFieldDefinitions.key}) = ${key.toLowerCase()}`,
+        isNull(itemFieldDefinitions.scope),
       ),
     )
     .limit(1);

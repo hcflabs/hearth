@@ -43,6 +43,13 @@
       "when": 1798777884158,
       "tag": "0005_unified_item_schema",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798780620475,
+      "tag": "0006_custom_field_definitions",
+      "breakpoints": true
     }
   ]
 }

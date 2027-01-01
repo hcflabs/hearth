@@ -320,14 +320,16 @@ async function Content({ params }: PageProps) {
       item={detailItem}
       locations={locations.map((location) => ({ id: location.id, name: location.name }))}
       categories={categories.map((category) => ({ id: category.id, name: category.name }))}
-      definitions={definitions.map((definition) => ({
-        id: definition.id,
-        key: definition.key,
-        label: definition.label,
-        type: definition.type,
-        options: definition.options,
-        required: definition.required,
-      }))}
+      definitions={definitions
+        .filter((definition) => definition.scope === null || definition.scope === item.type)
+        .map((definition) => ({
+          id: definition.id,
+          key: definition.key,
+          label: definition.label,
+          type: definition.type,
+          options: definition.options,
+          required: definition.required,
+        }))}
       parentOptions={parentItems}
       rooms={rooms}
       history={history}
