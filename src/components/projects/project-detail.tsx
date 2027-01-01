@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { AttachmentView } from "@/lib/attachments";
+import { auditActionLabel } from "@/lib/audit-labels";
 import { formatDate } from "@/lib/items";
 import { formatUtcDateTime } from "@/lib/date-format";
 import { hasValue, visibleProjectTabs } from "@/lib/detail-display";
@@ -70,20 +71,6 @@ interface ProjectDetailProps {
   history: ProjectDetailAuditEvent[];
   assignees: TaskAssigneeOption[];
   canWrite: boolean;
-}
-
-const ACTION_LABELS: Record<string, string> = {
-  "project.create": "Project created",
-  "project.update": "Project updated",
-  "project.archive": "Project archived",
-  "task.create": "Task added",
-  "task.update": "Task updated",
-  "task.archive": "Task archived",
-  "project_expense.create": "Expense added",
-};
-
-function actionLabel(action: string): string {
-  return ACTION_LABELS[action] ?? action.replace(/[._]/g, " ");
 }
 
 function formatTimestamp(value: string | null | undefined): string {
@@ -337,7 +324,7 @@ export function ProjectDetail({
                       key={event.id}
                       className="flex flex-col gap-1 py-3 sm:flex-row sm:items-center sm:justify-between"
                     >
-                      <span className="text-sm text-foreground">{actionLabel(event.action)}</span>
+                      <span className="text-sm text-foreground">{auditActionLabel(event.action)}</span>
                       <span className="text-xs text-muted-foreground">
                         {event.actorName ?? "Someone"} · {formatTimestamp(event.createdAt)}
                       </span>

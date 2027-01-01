@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
+import { formatUtcDate } from "@/lib/date-format";
 import { formatMetricNumber, metricKindLabel } from "@/lib/metrics";
 
 export interface OverviewMetricRow {
@@ -53,7 +54,7 @@ export function MetricRows({
                 <span className="mt-0.5 block text-xs text-muted-foreground">
                   {metricKindLabel(metric.kind)} ·{" "}
                   {metric.latestRecordedOn
-                    ? `Latest ${metric.latestRecordedOn}`
+                    ? `Latest ${formatUtcDate(metric.latestRecordedOn)}`
                     : "No readings yet"}
                 </span>
               </span>

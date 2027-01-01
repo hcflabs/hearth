@@ -293,9 +293,9 @@ export function InsuranceReport({
                 {report.groups.map((group) => (
                   <div key={group.key}>
                     <div className="flex items-baseline justify-between gap-3">
-                      <h3 className="font-heading text-base font-semibold text-foreground">
+                      <h2 className="font-heading text-base font-semibold text-foreground">
                         {group.key}
-                      </h3>
+                      </h2>
                       <span className="text-xs text-muted-foreground">
                         {group.items.length} {group.items.length === 1 ? "item" : "items"}
                       </span>

@@ -95,7 +95,12 @@ async function PropertiesContent() {
               >
                 <div className="flex items-start justify-between gap-3">
                   <h2 className="font-heading text-lg font-semibold leading-snug text-foreground">
-                    {property.name}
+                    <Link
+                      href={`/p/${property.slug}`}
+                      className="rounded-sm outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring"
+                    >
+                      {property.name}
+                    </Link>
                   </h2>
                   <Badge variant="secondary">{propertyKindLabel(property.kind)}</Badge>
                 </div>
@@ -114,23 +119,35 @@ async function PropertiesContent() {
                   </div>
                 </dl>
 
-                <div className="mt-auto flex items-center justify-between gap-3 pt-5">
+                <div className="mt-auto flex flex-wrap items-center justify-between gap-3 pt-5">
                   <span className="text-xs text-muted-foreground">
                     {property.currency} · {role === "admin" ? "Admin" : propertyRoleLabel(role)}
                   </span>
-                  {canOpenSettings ? (
+                  <div className="flex items-center gap-2">
+                    {canOpenSettings ? (
+                      <Link
+                        href={`/properties/${property.id}/settings`}
+                        className={buttonVariants({
+                          variant: "outline",
+                          size: "sm",
+                          className: "h-8 gap-1.5 px-3",
+                        })}
+                      >
+                        Settings
+                      </Link>
+                    ) : null}
                     <Link
-                      href={`/properties/${property.id}/settings`}
+                      href={`/p/${property.slug}`}
                       className={buttonVariants({
                         variant: "outline",
                         size: "sm",
                         className: "h-8 gap-1.5 px-3",
                       })}
                     >
-                      Settings
+                      Open
                       <ArrowRight className="size-3.5" aria-hidden />
                     </Link>
-                  ) : null}
+                  </div>
                 </div>
               </article>
             );

@@ -46,10 +46,7 @@ import {
   type PropertyOption,
 } from "@/components/property-filter";
 import { CommandPalette } from "@/components/command-palette";
-import {
-  GitHubLinks,
-  GitHubLinksCompact,
-} from "@/components/github-links";
+import { GitHubLinks } from "@/components/github-links";
 import { NAV_ICONS } from "@/components/nav-icons";
 import {
   extractPropertySlug,
@@ -83,6 +80,19 @@ const MODULE_LABELS: Record<string, string> = {
   properties: "Properties",
 };
 
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const DETAIL_LABELS: Record<string, string> = {
+  inventory: "Item details",
+  projects: "Project details",
+  metrics: "Metric details",
+  datasets: "Dataset details",
+  pets: "Pet details",
+  rooms: "Room details",
+  booklets: "Booklet details",
+};
+
 interface Crumb {
   label: string;
   href?: string;
@@ -107,10 +117,14 @@ function buildCrumbs(pathname: string, properties: PropertyOption[]): Crumb[] {
       const detail = rest.slice(1).filter((part) => part !== "items");
       if (moduleKey === "rooms" && detail.length > 0) {
         crumbs.push({ label: "Room details" });
+      } else if (detail.length === 1 && UUID_PATTERN.test(detail[0])) {
+        crumbs.push({ label: DETAIL_LABELS[moduleKey] ?? "Details" });
       } else {
         for (const part of detail) {
           crumbs.push({
-            label: prettifySegment(part),
+            label: UUID_PATTERN.test(part)
+              ? (DETAIL_LABELS[moduleKey] ?? "Details")
+              : prettifySegment(part),
           });
         }
       }
@@ -128,6 +142,9 @@ function buildCrumbs(pathname: string, properties: PropertyOption[]): Crumb[] {
     for (const part of segments.slice(1)) {
       if (top === "pets") {
         crumbs.push({ label: part === "new" ? "Add a pet" : "Pet details" });
+      } else if (UUID_PATTERN.test(part)) {
+        const property = properties.find((item) => item.id === part);
+        crumbs.push({ label: property?.name ?? "Details" });
       } else {
         crumbs.push({ label: prettifySegment(part) });
       }
@@ -229,9 +246,10 @@ function UserMenu({
                 "h-10 w-full justify-start gap-2.5 rounded-[0.625rem] px-2 text-left",
               ),
         )}
-        aria-label="Account menu"
+        aria-label={compact ? `Account menu for ${actor.name}` : undefined}
       >
         <span
+          aria-hidden={compact ? true : undefined}
           className={cn(
             "flex shrink-0 items-center justify-center rounded-full bg-secondary text-xs font-semibold text-secondary-foreground",
             compact ? "size-8" : "size-7",
@@ -424,7 +442,7 @@ export function AppShell({ actor, properties, children }: AppShellProps) {
       )}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-border/70 bg-background/90 px-3 backdrop-blur-sm sm:px-6">
+        <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-border/70 bg-background px-3 sm:px-6">
           <Button
             variant="ghost"
             size="icon"
@@ -498,7 +516,7 @@ export function AppShell({ actor, properties, children }: AppShellProps) {
               size="sm"
               onClick={() => setPaletteOpen(true)}
               className="h-8 gap-2 rounded-[0.625rem] border-border/80 bg-card px-2.5 text-muted-foreground"
-              aria-label="Search"
+              aria-label="Search ⌘K"
             >
               <Search className="size-3.5" strokeWidth={1.5} aria-hidden />
               <span className="hidden sm:inline">Search</span>
@@ -538,8 +556,6 @@ export function AppShell({ actor, properties, children }: AppShellProps) {
                 </DropdownMenuGroup>
               </DropdownMenuContent>
             </DropdownMenu>
-
-            <GitHubLinksCompact className="lg:hidden" />
 
             <Button
               variant="ghost"

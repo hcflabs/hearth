@@ -24,6 +24,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { auditActionLabel } from "@/lib/audit-labels";
 import { ItemForm, type ItemFormDefinition, type ItemFormExisting, type ItemFormOption } from "./item-form";
 import { AttachmentGallery } from "@/components/attachments/attachment-gallery";
 import {
@@ -88,28 +89,6 @@ interface ItemDetailProps {
   loans: LoanRow[];
   links: RelatedItemLinkRow[];
   childItems: RelatedItemOption[];
-}
-
-const ACTION_LABELS: Record<string, string> = {
-  "item.create": "Item added",
-  "item.update": "Item updated",
-  "item.archive": "Item archived",
-  "item.purge": "Item permanently deleted",
-  "item.bulk_move": "Moved in bulk",
-  "item.bulk_tag": "Tagged in bulk",
-  "item.bulk_categorize": "Categorized in bulk",
-  "item.bulk_archive": "Archived in bulk",
-  "item_loan.create": "Loan recorded",
-  "item_loan.return": "Item returned",
-  "item_link.create": "Link added",
-  "item_link.delete": "Link removed",
-  "item.room_link": "Design room linked",
-  "item.room_unlink": "Design room unlinked",
-  "item.label.generate": "QR label generated",
-};
-
-function actionLabel(action: string): string {
-  return ACTION_LABELS[action] ?? action.replace(/[._]/g, " ");
 }
 
 function customValueLabel(value: unknown): string {
@@ -630,7 +609,7 @@ export function ItemDetail({
               <ul className="mt-4 divide-y divide-border/70">
                 {history.map((event) => (
                   <li key={event.id} className="flex flex-col gap-1 py-3 sm:flex-row sm:items-center sm:justify-between">
-                    <span className="text-sm text-foreground">{actionLabel(event.action)}</span>
+                    <span className="text-sm text-foreground">{auditActionLabel(event.action)}</span>
                     <span className="text-xs text-muted-foreground">
                       {event.actorName ?? "Someone"} · {formatDate(event.createdAt)}
                     </span>
