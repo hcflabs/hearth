@@ -516,9 +516,19 @@ export async function listProjectsForActor(
   return listProjectsForProperties(propertyIds, query);
 }
 
-export async function getProject(actor: Actor, projectId: string): Promise<ProjectView> {
+/**
+ * Loads an active project and enforces read access without assembling the
+ * joined detail view. Route-level checks (such as the request proxy) use this
+ * so they stay as cheap as possible.
+ */
+export async function getProjectAccess(actor: Actor, projectId: string): Promise<Project> {
   const project = await getRawProject(projectId);
   await requirePropertyAccess(actor, project.propertyId, "viewer", "read");
+  return project;
+}
+
+export async function getProject(actor: Actor, projectId: string): Promise<ProjectView> {
+  const project = await getProjectAccess(actor, projectId);
   const actualCents = await sumProjectExpenses(project.id);
   const propertyRows = await db
     .select({ name: properties.name, slug: properties.slug, currency: properties.currency })
