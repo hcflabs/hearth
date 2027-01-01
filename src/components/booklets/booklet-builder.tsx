@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { BookOpen, Eye, Plus, Save, Trash2 } from "lucide-react";
+import { BookOpen, Download, Eye, Plus, Save, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -846,6 +846,27 @@ export function BookletBuilder({ properties }: { properties: BookletPropertyOpti
           <Save className="size-4" aria-hidden />
           Save draft
         </Button>
+        {editingDraftId ? (
+          <a
+            href={`/api/v1/properties/${propertyId}/booklets/${editingDraftId}/export/json`}
+            download
+            className={buttonVariants({ variant: "outline", className: "h-9 gap-1.5 px-4" })}
+          >
+            <Download className="size-4" aria-hidden />
+            Export JSON
+          </a>
+        ) : (
+          <Button
+            type="button"
+            variant="outline"
+            className="h-9 gap-1.5 px-4"
+            disabled
+            title="Save a draft or open a saved draft to export it"
+          >
+            <Download className="size-4" aria-hidden />
+            Export JSON
+          </Button>
+        )}
         {editingDraftId ? (
           <Button type="button" variant="ghost" className="h-9 px-3" onClick={resetForm}>
             Start a new draft instead
