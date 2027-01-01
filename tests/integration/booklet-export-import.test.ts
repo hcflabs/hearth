@@ -13,11 +13,11 @@ import { metricReadings, metrics } from "@/server/db/schema/metrics";
 import { properties, propertyMembers } from "@/server/db/schema/properties";
 import { roomChanges, rooms, type RoomType } from "@/server/db/schema/rooms";
 import type { Actor } from "@/server/auth/types";
-import { ForbiddenError, ValidationError } from "@/server/http/errors";
+import { ForbiddenError, NotFoundError, ValidationError } from "@/server/http/errors";
 import { addMember, createProperty, slugifyPropertyName, type Property } from "@/server/services/properties";
 import { addReading, createMetric } from "@/server/services/metrics";
 import { createTokenKey } from "@/server/services/tokens";
-import { createBookletDraft, exportBookletJson } from "@/server/services/booklets";
+import { createBookletDraft, exportBookletJson, exportBookletPdf } from "@/server/services/booklets";
 import { importBookletAsNewHouse } from "@/server/services/bookletImport";
 import {
   findPrivateFieldPaths,
@@ -25,7 +25,9 @@ import {
   validateShareBooklet,
 } from "@/server/validation/share-booklet";
 import { GET as exportBookletJsonRoute } from "@/app/api/v1/properties/[propertyId]/booklets/[bookletId]/export/json/route";
+import { GET as exportBookletPdfRoute } from "@/app/api/v1/properties/[propertyId]/booklets/[bookletId]/export/pdf/route";
 import { POST as importBookletRoute } from "@/app/api/v1/booklets/import/route";
+import { inspectPdf, normalizePdfWhitespace } from "../support/pdf-inspect";
 
 const SCHEMA_PATH = path.join(process.cwd(), "docs", "schemas", "share-booklet.v1.schema.json");
 const ajv = new Ajv({ allErrors: true, strict: false });
@@ -307,6 +309,95 @@ describe("booklet JSON export", () => {
 
     await expect(exportBookletJson(outsider.actor, sourceProperty.id, draftId)).rejects.toThrow(
       ForbiddenError,
+    );
+  });
+});
+
+describe("booklet PDF export", () => {
+  it("renders the same selected, redacted booklet as a readable A4 PDF", async () => {
+    const { pdf, booklet } = await exportBookletPdf(viewer.actor, sourceProperty.id, draftId);
+    expect(pdf.subarray(0, 5).toString("latin1")).toBe("%PDF-");
+    expect(findPrivateFieldPaths(booklet)).toEqual([]);
+
+    const parsed = inspectPdf(pdf);
+    expect(parsed.pageCount).toBeGreaterThanOrEqual(2);
+    for (const size of parsed.pageSizes) {
+      expect(Math.round(size.width)).toBe(595);
+      expect(Math.round(size.height)).toBe(842);
+    }
+    for (let page = 1; page <= parsed.pageCount; page++) {
+      expect(parsed.pageTexts[page - 1]).toContain(`Page ${page} of ${parsed.pageCount}`);
+    }
+
+    const text = normalizePdfWhitespace(parsed.text);
+    expect(text).toContain("Orchard Lane handover");
+    expect(text).toContain("Maple Grove");
+    expect(text).toContain("17 Orchard Lane");
+    expect(text).toContain("Selected rooms");
+    expect(text).toContain("Kitchen");
+    expect(text).toContain("South-facing window over the sink.");
+    expect(text).toContain("Benjamin Moore");
+    expect(text).toContain("Repaint upper cabinets");
+    expect(text).toContain("Finished change");
+    expect(text).toContain("Selected metrics");
+    expect(text).toContain("Electricity use");
+    expect(text).toContain("712.5 kWh");
+    expect(text).toContain("Fall reading");
+    expect(text).toContain("Owner notes");
+    expect(text).toContain("Trash and recycling");
+    expect(text).toContain("Drainage");
+
+    expect(text).not.toContain("Attic");
+    expect(text).not.toContain("Unselected room note");
+    expect(text).not.toContain("Unselected metric");
+    expect(text).not.toContain("Gate code 9999");
+    expect(text).not.toContain(sourceProperty.id);
+    expect(text).not.toContain(sourceRoomId);
+    expect(text).not.toContain(sourceMetricId);
+    expect(text).not.toContain("createdBy");
+    expect(text).not.toContain("propertyId");
+
+    const auditRows = await db
+      .select({ action: auditEvents.action, diff: auditEvents.diff })
+      .from(auditEvents)
+      .where(eq(auditEvents.entityId, draftId));
+    const pdfAudit = auditRows.find(
+      (row) => (row.diff as { format?: string } | null)?.format === "pdf",
+    );
+    expect(pdfAudit?.action).toBe("share_booklet.export");
+  });
+
+  it("serves the PDF route with download headers and permission checks", async () => {
+    const token = await createTokenKey(viewer.actor, {
+      name: "booklet-pdf-export-read",
+      scopes: ["read"],
+      propertyId: sourceProperty.id,
+    });
+
+    const response = await exportBookletPdfRoute(
+      new Request(
+        `http://localhost/api/v1/properties/${sourceProperty.id}/booklets/${draftId}/export/pdf`,
+        { headers: { authorization: `Bearer ${token.token}` } },
+      ),
+      { params: Promise.resolve({ propertyId: sourceProperty.id, bookletId: draftId }) },
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe("application/pdf");
+    expect(response.headers.get("content-disposition")).toMatch(
+      /^attachment; filename="Orchard-Lane-handover-share-booklet-\d{4}-\d{2}-\d{2}\.pdf"$/,
+    );
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+
+    const body = Buffer.from(await response.arrayBuffer());
+    expect(body.subarray(0, 5).toString("latin1")).toBe("%PDF-");
+    expect(normalizePdfWhitespace(inspectPdf(body).text)).toContain("Orchard Lane handover");
+
+    await expect(exportBookletPdf(outsider.actor, sourceProperty.id, draftId)).rejects.toThrow(
+      ForbiddenError,
+    );
+    await expect(exportBookletPdf(viewer.actor, sourceProperty.id, "not-a-booklet")).rejects.toThrow(
+      NotFoundError,
     );
   });
 });

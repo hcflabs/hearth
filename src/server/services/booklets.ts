@@ -32,6 +32,7 @@ import {
   type ShareBookletDesignField,
 } from "@/server/validation/share-booklet";
 import { HEARTH_VERSION } from "@/server/version";
+import { renderShareBookletPdf } from "@/lib/booklets-pdf";
 import { writeAudit } from "./audit";
 import { requirePropertyAccess } from "./authorization";
 
@@ -738,4 +739,39 @@ export async function exportBookletJson(
     },
   });
   return booklet;
+}
+
+export interface BookletPdfExport {
+  pdf: Buffer;
+  booklet: ShareBooklet;
+}
+
+/**
+ * Renders the validated, redacted booklet as a print-safe PDF and records the
+ * export in the audit trail. The PDF renderer consumes only the shared
+ * `buildShareBookletForExport` document, so selection and redaction match the
+ * JSON export exactly.
+ */
+export async function exportBookletPdf(
+  actor: Actor,
+  propertyId: string,
+  bookletId: string,
+): Promise<BookletPdfExport> {
+  const booklet = await buildShareBookletForExport(actor, propertyId, bookletId);
+  const pdf = await renderShareBookletPdf(booklet);
+  await writeAudit(actor, {
+    propertyId,
+    action: "share_booklet.export",
+    entityType: "share_booklet",
+    entityId: bookletId,
+    diff: {
+      format: "pdf",
+      schemaVersion: booklet.schemaVersion,
+      title: booklet.manifest.title,
+      roomCount: booklet.manifest.selection.roomCount,
+      metricCount: booklet.manifest.selection.metricCount,
+      includeOwnerNotes: booklet.manifest.selection.includeOwnerNotes,
+    },
+  });
+  return { pdf, booklet };
 }

@@ -43,3 +43,21 @@ export function bookletRoomTypeLabel(type: string): string {
 export function bookletChangeCountLabel(count: number): string {
   return count === 1 ? "1 change" : `${count} changes`;
 }
+
+/**
+ * Builds a download-safe file name for a booklet export. Used by both the
+ * JSON and PDF export routes so the file is always a single, portable token.
+ */
+export function bookletExportFileName(
+  title: string,
+  exportedAt: string,
+  extension: "json" | "pdf",
+): string {
+  const cleaned = title
+    .trim()
+    .replace(/[^A-Za-z0-9._-]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  const base = cleaned || "hearth-share-booklet";
+  const stamp = exportedAt.slice(0, 10) || "export";
+  return `${base}-share-booklet-${stamp}.${extension}`;
+}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { BookOpen, Download, Eye, Plus, Save, Trash2 } from "lucide-react";
+import { BookOpen, Download, Eye, FileText, Plus, Save, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -865,6 +865,27 @@ export function BookletBuilder({ properties }: { properties: BookletPropertyOpti
           >
             <Download className="size-4" aria-hidden />
             Export JSON
+          </Button>
+        )}
+        {editingDraftId ? (
+          <a
+            href={`/api/v1/properties/${propertyId}/booklets/${editingDraftId}/export/pdf`}
+            download
+            className={buttonVariants({ variant: "outline", className: "h-9 gap-1.5 px-4" })}
+          >
+            <FileText className="size-4" aria-hidden />
+            Export PDF
+          </a>
+        ) : (
+          <Button
+            type="button"
+            variant="outline"
+            className="h-9 gap-1.5 px-4"
+            disabled
+            title="Save a draft or open a saved draft to export it"
+          >
+            <FileText className="size-4" aria-hidden />
+            Export PDF
           </Button>
         )}
         {editingDraftId ? (

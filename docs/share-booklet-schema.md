@@ -462,6 +462,7 @@ HTTP routes under `/api/v1/properties/:propertyId/booklets`:
 | `PATCH` | `/booklets/:bookletId` | Revise title, selection, or owner notes. |
 | `GET` | `/booklets/:bookletId/preview` | Preview a saved draft. |
 | `GET` | `/booklets/:bookletId/export/json` | Download the validated, redacted JSON booklet (viewer read). |
+| `GET` | `/booklets/:bookletId/export/pdf` | Download the same validated booklet as a print-safe A4 PDF (viewer read). |
 
 Global booklet import route:
 
@@ -469,13 +470,24 @@ Global booklet import route:
 | --- | --- | --- |
 | `POST` | `/api/v1/booklets/import` | Import a booklet JSON document as a new property (app-admin only, matching property creation). |
 
-Export implementations must call `buildShareBookletForExport(actor, propertyId,
-bookletId)` from `src/server/services/booklets.ts`. `exportBookletJson` wraps it
-for the JSON download route and records a `share_booklet.export` audit event. It
-rebuilds the redacted document, runs the full v1 validation (including the
-private-field scan), and returns a validated `ShareBooklet`. A draft that is
-incomplete (for example owner notes selected with no text) throws a
-`ValidationError` with the same `issues` shown in preview.
+`GET /api/v1/booklets/:bookletId/export/json` calls `exportBookletJson`, which
+wraps `buildShareBookletForExport` and records a `share_booklet.export` audit
+event. It rebuilds the redacted document, runs the full v1 validation
+(including the private-field scan), and returns a validated `ShareBooklet`. A
+draft that is incomplete (for example owner notes selected with no text) throws
+a `ValidationError` with the same `issues` shown in preview.
+
+`GET /api/v1/booklets/:bookletId/export/pdf` calls `exportBookletPdf`, which
+calls the same `buildShareBookletForExport` document hook, renders it with
+`renderShareBookletPdf` (`src/lib/booklets-pdf.ts`), and audits the export with
+`format: "pdf"`. The PDF is a fixed-margin A4 document with a cover page
+(booklet title, property summary, selection declaration, redaction statement),
+property summary, selected rooms and selected design fields, selected metrics
+and readings, optional owner notes, and a footer page indicator on every page.
+The renderer reads only allowlisted fields on the validated booklet, wraps long
+text, paginates explicitly, and replaces characters outside the PDF standard
+font encoding with `?` so print never drops glyphs. Unselected content is
+absent because it never exists on the booklet document passed to the renderer.
 
 `POST /api/v1/booklets/import` passes the request body to
 `importBookletAsNewHouse(actor, input)` in

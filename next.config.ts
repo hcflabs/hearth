@@ -42,6 +42,9 @@ const nextConfig: NextConfig = {
         // Server builds emit a minimal standalone bundle for the production
         // container: .next/standalone/server.js plus only traced runtime deps.
         output: "standalone" as const,
+        // pdfkit reads its standard-font metrics from disk at runtime, so it
+        // must stay an external Node dependency instead of being bundled.
+        serverExternalPackages: ["pdfkit"],
       }),
   turbopack: {
     rules: {
