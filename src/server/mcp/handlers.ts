@@ -7,7 +7,12 @@ import type { AdminAuditQuery } from "@/server/services/audit";
 import { listAuditEvents, listPropertyAuditEvents } from "@/server/services/audit";
 import { getDataset, listDatasets, listRows } from "@/server/services/datasets";
 import { listAttachments } from "@/server/services/inventory/attachments";
-import { listItems } from "@/server/services/inventory/items";
+import {
+  archiveItem,
+  createItem,
+  listItems,
+  updateItem,
+} from "@/server/services/inventory/items";
 import { listPropertyLoans } from "@/server/services/inventory/loans";
 import {
   listPlans,
@@ -28,7 +33,7 @@ import {
   listReadings,
 } from "@/server/services/metrics";
 import { getOverview, getPortfolioOverview } from "@/server/services/overview";
-import { listProjects } from "@/server/services/projects";
+import { createProject, listProjects } from "@/server/services/projects";
 import type { ValidatedInput } from "./validate";
 
 type ToolHandler = (actor: Actor, args: ValidatedInput) => Promise<unknown>;
@@ -122,6 +127,89 @@ interface InsuranceReportArgs extends PropertyArgs {
   status?: ItemStatus;
   missing_documents?: boolean;
   group_by?: "category" | "location";
+}
+
+interface ItemWriteFields {
+  name?: string;
+  description?: string | null;
+  category_id?: string | null;
+  location_id?: string | null;
+  parent_item_id?: string | null;
+  status?: string;
+  condition?: string;
+  quantity?: number | string | null;
+  unit?: string | null;
+  notes?: string | null;
+  serial_number?: string | null;
+  sku?: string | null;
+  barcode?: string | null;
+  asset_tag?: string | null;
+  model?: string | null;
+  manufacturer?: string | null;
+  brand?: string | null;
+  purchase_date?: string | null;
+  purchase_cost_cents?: number | null;
+  current_value_cents?: number | null;
+  warranty_expires_on?: string | null;
+  expires_on?: string | null;
+  tags?: string[];
+  custom_fields?: Record<string, unknown> | null;
+  external_id?: string | null;
+}
+
+interface CreateItemArgs extends ItemWriteFields {
+  property_id: string;
+  name: string;
+}
+
+interface UpdateItemArgs extends ItemWriteFields {
+  item_id: string;
+}
+
+interface ArchiveItemArgs {
+  item_id: string;
+}
+
+interface CreateProjectArgs extends PropertyArgs {
+  name: string;
+  description?: string | null;
+  status?: string;
+  priority?: string;
+  budget_cents?: number | null;
+  start_date?: string | null;
+  target_date?: string | null;
+  tags?: string[];
+  external_id?: string | null;
+}
+
+function itemFieldsFromArgs(input: ItemWriteFields) {
+  return {
+    name: input.name,
+    description: input.description,
+    categoryId: input.category_id,
+    locationId: input.location_id,
+    parentItemId: input.parent_item_id,
+    status: input.status,
+    condition: input.condition,
+    quantity: input.quantity,
+    unit: input.unit,
+    notes: input.notes,
+    serialNumber: input.serial_number,
+    sku: input.sku,
+    barcode: input.barcode,
+    assetTag: input.asset_tag,
+    model: input.model,
+    manufacturer: input.manufacturer,
+    brand: input.brand,
+    purchaseDate: input.purchase_date,
+    purchaseCostCents: input.purchase_cost_cents,
+    currentValueCents: input.current_value_cents,
+    warrantyExpiresOn: input.warranty_expires_on,
+    expiresOn: input.expires_on,
+    tags: input.tags,
+    customFields: input.custom_fields,
+    externalId: input.external_id,
+  };
 }
 
 function optionalAuditQuery(args: ListAuditEventsArgs): AdminAuditQuery {
@@ -344,6 +432,47 @@ export const TOOL_HANDLERS: Readonly<Record<string, ToolHandler>> = {
       missingDocuments: input.missing_documents,
       groupBy: input.group_by ?? "category",
     });
+  },
+
+  create_item: async (actor, args) => {
+    const input = args as unknown as CreateItemArgs;
+    const item = await createItem(actor, input.property_id, {
+      ...itemFieldsFromArgs(input),
+      name: input.name,
+    });
+    return { item };
+  },
+
+  update_item: async (actor, args) => {
+    const input = args as unknown as UpdateItemArgs;
+    const supplied = Object.keys(input).filter((key) => key !== "item_id");
+    if (supplied.length === 0) {
+      throw new ValidationError("Nothing to update.");
+    }
+    const item = await updateItem(actor, input.item_id, itemFieldsFromArgs(input));
+    return { item };
+  },
+
+  archive_item: async (actor, args) => {
+    const input = args as unknown as ArchiveItemArgs;
+    await archiveItem(actor, input.item_id);
+    return { ok: true };
+  },
+
+  create_project: async (actor, args) => {
+    const input = args as unknown as CreateProjectArgs;
+    const project = await createProject(actor, input.property_id, {
+      name: input.name,
+      description: input.description,
+      status: input.status,
+      priority: input.priority,
+      budgetCents: input.budget_cents,
+      startDate: input.start_date,
+      targetDate: input.target_date,
+      tags: input.tags,
+      externalId: input.external_id,
+    });
+    return { project };
   },
 } satisfies Record<string, ToolHandler>;
 

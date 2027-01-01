@@ -11,6 +11,7 @@ import { hasApiTokenScope } from "@/server/auth/scopes";
 import { ValidationError } from "@/server/http/errors";
 import { McpAuthError, resolveMcpActor } from "@/server/mcp/auth";
 import { createTokenKey, listTokenKeys, verifyApiToken } from "@/server/services/tokens";
+import { POST as createTokenRoute } from "@/app/api/v1/tokens/route";
 
 const createdUserIds: string[] = [];
 const TEST_LABEL = "mcp-key-scopes";
@@ -182,6 +183,65 @@ describe("API key scope storage", () => {
         scopes: ["read"] as never,
       }),
     ).rejects.toThrow();
+  });
+});
+
+describe("token issuance defaults over HTTP", () => {
+  it("applies read:all when scopes are omitted and rejects an explicit empty list", async () => {
+    const caller = await createTokenKey(admin.actor, {
+      name: "token-issuer",
+      scopes: ["read:all"],
+    });
+    const headers = {
+      authorization: `Bearer ${caller.token}`,
+      "content-type": "application/json",
+    };
+
+    const omitted = await createTokenRoute(
+      new Request("http://localhost/api/v1/tokens", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ name: "omitted scopes key" }),
+      }),
+    );
+    expect(omitted.status).toBe(201);
+    const omittedBody = (await omitted.json()) as {
+      token: string;
+      key: { scopes: string[] };
+    };
+    expect(omittedBody.key.scopes).toEqual(["read:all"]);
+    const omittedActor = await verifyApiToken(omittedBody.token);
+    expect(omittedActor?.token?.scopes).toEqual(["read:all"]);
+
+    const empty = await createTokenRoute(
+      new Request("http://localhost/api/v1/tokens", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ name: "empty scopes key", scopes: [] }),
+      }),
+    );
+    expect(empty.status).toBe(400);
+    const emptyBody = (await empty.json()) as {
+      error: { code: string; issues?: Record<string, string[]> };
+    };
+    expect(emptyBody.error.code).toBe("validation_error");
+    expect(emptyBody.error.issues?.scopes).toContain(
+      "Pick at least one scope, or omit scopes for read-only.",
+    );
+
+    const scoped = await createTokenRoute(
+      new Request("http://localhost/api/v1/tokens", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          name: "scoped key",
+          scopes: ["read:all", "write:item"],
+        }),
+      }),
+    );
+    expect(scoped.status).toBe(201);
+    const scopedBody = (await scoped.json()) as { key: { scopes: string[] } };
+    expect(scopedBody.key.scopes).toEqual(["read:all", "write:item"]);
   });
 });
 

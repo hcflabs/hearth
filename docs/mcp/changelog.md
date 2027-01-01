@@ -1,5 +1,21 @@
 # Hearth MCP surface changelog
 
+## 2026-12-31 — Scoped keys enforced; guarded write tools
+
+- **Per-key scopes enforced at the MCP boundary.** All tools and resources
+  declare required `read:<type>`/`write:<type>` scopes in
+  `src/server/mcp/scopes.ts`; denials return `insufficient_scope` with
+  `required_scopes` and `missing_scopes` before any handler or query runs. New
+  keys default to `["read:all"]`; legacy `read`/`write` keys normalize to
+  `read:all`/`write:all` via migration `0008`.
+- **Added guarded write tools.** `create_item` (`write:item`), `update_item`
+  (`write:item`), `archive_item` (`write:item`), and `create_project`
+  (`write:project`). They are thin adapters over the existing services, so role,
+  property-binding, validation, and audit behavior is unchanged.
+- **User docs.** [`docs/mcp-server.md`](../mcp-server.md) now documents key
+  creation, per-type scopes, defaults, the `insufficient_scope` error body, and
+  the legacy-key migration note, with read-only and write-scoped examples.
+
 ## 2026-12-31 — Prune and consolidate tools per audit
 
 Applied the KEEP/MERGE/REMOVE verdicts from

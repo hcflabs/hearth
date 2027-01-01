@@ -10,10 +10,10 @@
 export type JsonSchema = Record<string, unknown>;
 
 export interface ToolAnnotations {
-  readOnlyHint: true;
-  destructiveHint: false;
-  idempotentHint: true;
-  openWorldHint: false;
+  readOnlyHint: boolean;
+  destructiveHint: boolean;
+  idempotentHint: boolean;
+  openWorldHint: boolean;
 }
 
 export interface McpToolDefinition {
@@ -44,12 +44,47 @@ export const READ_ONLY_ANNOTATIONS: ToolAnnotations = {
   openWorldHint: false,
 };
 
+export const CREATE_ANNOTATIONS: ToolAnnotations = {
+  readOnlyHint: false,
+  destructiveHint: false,
+  idempotentHint: false,
+  openWorldHint: false,
+};
+
+export const UPDATE_ANNOTATIONS: ToolAnnotations = {
+  readOnlyHint: false,
+  destructiveHint: false,
+  idempotentHint: true,
+  openWorldHint: false,
+};
+
+export const ARCHIVE_ANNOTATIONS: ToolAnnotations = {
+  readOnlyHint: false,
+  destructiveHint: true,
+  idempotentHint: true,
+  openWorldHint: false,
+};
+
 const UUID_SCHEMA = { type: "string", format: "uuid" } as const;
 const DATE_SCHEMA = { type: "string", format: "date" } as const;
 const MONEY_SCHEMA = {
   type: "integer",
   minimum: 0,
   maximum: 1000000000000,
+} as const;
+const NULLABLE_UUID_SCHEMA = { type: ["string", "null"], format: "uuid" } as const;
+const NULLABLE_DATE_SCHEMA = { type: ["string", "null"], format: "date" } as const;
+const NULLABLE_MONEY_SCHEMA = {
+  type: ["integer", "null"],
+  minimum: 0,
+  maximum: 1000000000000,
+} as const;
+const NULLABLE_TEXT_SCHEMA = { type: ["string", "null"], maxLength: 5000 } as const;
+const OPTIONAL_QUANTITY_SCHEMA = {
+  oneOf: [
+    { type: ["number", "null"], minimum: 0, maximum: 1000000000 },
+    { type: "string", minLength: 1, maxLength: 40 },
+  ],
 } as const;
 
 export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
@@ -354,6 +389,133 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
       additionalProperties: false,
     },
     annotations: READ_ONLY_ANNOTATIONS,
+  },
+  {
+    name: "create_item",
+    description:
+      "Create an inventory item in a property. Returns the created item. Requires write:item.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        property_id: UUID_SCHEMA,
+        name: { type: "string", minLength: 1, maxLength: 200 },
+        description: NULLABLE_TEXT_SCHEMA,
+        category_id: NULLABLE_UUID_SCHEMA,
+        location_id: NULLABLE_UUID_SCHEMA,
+        parent_item_id: NULLABLE_UUID_SCHEMA,
+        status: { enum: ["owned", "loaned", "sold", "disposed", "lost"] },
+        condition: { enum: ["new", "good", "fair", "poor", "unknown"] },
+        quantity: OPTIONAL_QUANTITY_SCHEMA,
+        unit: { type: ["string", "null"], maxLength: 40 },
+        notes: NULLABLE_TEXT_SCHEMA,
+        serial_number: { type: ["string", "null"], maxLength: 200 },
+        sku: { type: ["string", "null"], maxLength: 200 },
+        barcode: { type: ["string", "null"], maxLength: 200 },
+        asset_tag: { type: ["string", "null"], maxLength: 200 },
+        model: { type: ["string", "null"], maxLength: 200 },
+        manufacturer: { type: ["string", "null"], maxLength: 200 },
+        brand: { type: ["string", "null"], maxLength: 200 },
+        purchase_date: NULLABLE_DATE_SCHEMA,
+        purchase_cost_cents: NULLABLE_MONEY_SCHEMA,
+        current_value_cents: NULLABLE_MONEY_SCHEMA,
+        warranty_expires_on: NULLABLE_DATE_SCHEMA,
+        expires_on: NULLABLE_DATE_SCHEMA,
+        tags: {
+          type: "array",
+          items: { type: "string", minLength: 1, maxLength: 64 },
+          maxItems: 50,
+        },
+        custom_fields: { type: ["object", "null"] },
+        external_id: { type: ["string", "null"], maxLength: 200 },
+      },
+      required: ["property_id", "name"],
+      additionalProperties: false,
+    },
+    annotations: CREATE_ANNOTATIONS,
+  },
+  {
+    name: "update_item",
+    description:
+      "Update fields on an existing inventory item. Only supplied fields change; provide at least one field besides item_id. Returns the updated item. Requires write:item.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        item_id: UUID_SCHEMA,
+        name: { type: "string", minLength: 1, maxLength: 200 },
+        description: NULLABLE_TEXT_SCHEMA,
+        category_id: NULLABLE_UUID_SCHEMA,
+        location_id: NULLABLE_UUID_SCHEMA,
+        parent_item_id: NULLABLE_UUID_SCHEMA,
+        status: { enum: ["owned", "loaned", "sold", "disposed", "lost"] },
+        condition: { enum: ["new", "good", "fair", "poor", "unknown"] },
+        quantity: OPTIONAL_QUANTITY_SCHEMA,
+        unit: { type: ["string", "null"], maxLength: 40 },
+        notes: NULLABLE_TEXT_SCHEMA,
+        serial_number: { type: ["string", "null"], maxLength: 200 },
+        sku: { type: ["string", "null"], maxLength: 200 },
+        barcode: { type: ["string", "null"], maxLength: 200 },
+        asset_tag: { type: ["string", "null"], maxLength: 200 },
+        model: { type: ["string", "null"], maxLength: 200 },
+        manufacturer: { type: ["string", "null"], maxLength: 200 },
+        brand: { type: ["string", "null"], maxLength: 200 },
+        purchase_date: NULLABLE_DATE_SCHEMA,
+        purchase_cost_cents: NULLABLE_MONEY_SCHEMA,
+        current_value_cents: NULLABLE_MONEY_SCHEMA,
+        warranty_expires_on: NULLABLE_DATE_SCHEMA,
+        expires_on: NULLABLE_DATE_SCHEMA,
+        tags: {
+          type: "array",
+          items: { type: "string", minLength: 1, maxLength: 64 },
+          maxItems: 50,
+        },
+        custom_fields: { type: ["object", "null"] },
+        external_id: { type: ["string", "null"], maxLength: 200 },
+      },
+      required: ["item_id"],
+      additionalProperties: false,
+    },
+    annotations: UPDATE_ANNOTATIONS,
+  },
+  {
+    name: "archive_item",
+    description:
+      "Archive an inventory item and its active maintenance plans. Archiving hides the item without permanently deleting it. Requires write:item.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        item_id: UUID_SCHEMA,
+      },
+      required: ["item_id"],
+      additionalProperties: false,
+    },
+    annotations: ARCHIVE_ANNOTATIONS,
+  },
+  {
+    name: "create_project",
+    description:
+      "Create a project in a property. Returns the created project. Requires write:project.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        property_id: UUID_SCHEMA,
+        name: { type: "string", minLength: 1, maxLength: 200 },
+        description: NULLABLE_TEXT_SCHEMA,
+        status: { enum: ["planned", "active", "on_hold", "completed", "cancelled"] },
+        priority: { enum: ["low", "medium", "high", "urgent"] },
+        budget_cents: NULLABLE_MONEY_SCHEMA,
+        start_date: NULLABLE_DATE_SCHEMA,
+        target_date: NULLABLE_DATE_SCHEMA,
+        tags: {
+          type: "array",
+          items: { type: "string", minLength: 1, maxLength: 60 },
+          maxItems: 50,
+        },
+        external_id: { type: ["string", "null"], maxLength: 200 },
+      },
+      required: ["property_id", "name"],
+      additionalProperties: false,
+    },
+    annotations: CREATE_ANNOTATIONS,
   },
 ];
 

@@ -20,7 +20,11 @@ export type ToolName =
   | "query_dataset"
   | "list_attachments"
   | "list_audit_events"
-  | "get_insurance_report";
+  | "get_insurance_report"
+  | "create_item"
+  | "update_item"
+  | "archive_item"
+  | "create_project";
 
 /**
  * All-of scope requirements for every MCP tool in docs/mcp/api-key-scopes.md.
@@ -51,6 +55,10 @@ export const TOOL_REQUIRED_SCOPES: Readonly<Record<ToolName, readonly ApiTokenSc
   list_attachments: ["read:attachment"],
   list_audit_events: ["read:audit"],
   get_insurance_report: ["read:item", "read:attachment"],
+  create_item: ["write:item"],
+  update_item: ["write:item"],
+  archive_item: ["write:item"],
+  create_project: ["write:project"],
 };
 
 /** True when the held scopes satisfy one required canonical scope. */

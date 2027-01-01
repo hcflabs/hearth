@@ -17,12 +17,42 @@ import { createTokenKey } from "@/server/services/tokens";
 const REPO_ROOT = process.cwd();
 const SPEC_PATH = resolve(REPO_ROOT, "docs/mcp-server-spec.md");
 const LATEST_PROTOCOL_VERSION = "2025-11-25";
-const TOOL_ANNOTATIONS = {
+const READ_ONLY_ANNOTATIONS = {
   readOnlyHint: true,
   destructiveHint: false,
   idempotentHint: true,
   openWorldHint: false,
 };
+const CREATE_ANNOTATIONS = {
+  readOnlyHint: false,
+  destructiveHint: false,
+  idempotentHint: false,
+  openWorldHint: false,
+};
+const UPDATE_ANNOTATIONS = {
+  readOnlyHint: false,
+  destructiveHint: false,
+  idempotentHint: true,
+  openWorldHint: false,
+};
+const ARCHIVE_ANNOTATIONS = {
+  readOnlyHint: false,
+  destructiveHint: true,
+  idempotentHint: true,
+  openWorldHint: false,
+};
+const WRITE_TOOL_ANNOTATIONS: Record<string, unknown> = {
+  create_item: CREATE_ANNOTATIONS,
+  update_item: UPDATE_ANNOTATIONS,
+  archive_item: ARCHIVE_ANNOTATIONS,
+  create_project: CREATE_ANNOTATIONS,
+};
+
+function expectedAnnotations(name: string): unknown {
+  return WRITE_TOOL_ANNOTATIONS[name] ?? READ_ONLY_ANNOTATIONS;
+}
+
+const REMOVED_TOOLS = ["list_properties", "list_maintenance_logs"];
 
 interface SpecTool {
   name: string;
@@ -269,6 +299,9 @@ async function cleanup(): Promise<void> {
 let client: McpStdioClient;
 let scopedClient: McpStdioClient | undefined;
 let scopedToken: string;
+let itemWriterToken: string;
+let projectWriterToken: string;
+let defaultToken: string;
 let propertyId: string;
 let propertyName: string;
 let itemId: string;
@@ -312,6 +345,26 @@ beforeAll(async () => {
   });
   scopedToken = itemReaderToken;
 
+  const { token: writerToken } = await createTokenKey(admin.actor, {
+    name: "mcp-stdio-item-writer",
+    scopes: ["read:all", "write:item"],
+    propertyId: primary.id,
+  });
+  itemWriterToken = writerToken;
+
+  const { token: projectToken } = await createTokenKey(admin.actor, {
+    name: "mcp-stdio-project-writer",
+    scopes: ["read:all", "write:project"],
+    propertyId: primary.id,
+  });
+  projectWriterToken = projectToken;
+
+  const { token: readDefaultToken } = await createTokenKey(admin.actor, {
+    name: "mcp-stdio-default-read",
+    propertyId: primary.id,
+  });
+  defaultToken = readDefaultToken;
+
   client = new McpStdioClient({ HEARTH_API_TOKEN: token });
 });
 
@@ -344,7 +397,7 @@ describe("MCP server over stdio", () => {
     expect(initialized.capabilities?.prompts).toBeUndefined();
 
     const specTools = parseSpecTools();
-    expect(specTools).toHaveLength(14);
+    expect(specTools).toHaveLength(18);
 
     const toolsResponse = (await client.request("tools/list")) as {
       tools?: Array<{
@@ -370,7 +423,7 @@ describe("MCP server over stdio", () => {
         expected.inputSchema,
       );
       expect(actual?.annotations, `Annotations drifted for ${expected.name}`).toEqual(
-        TOOL_ANNOTATIONS,
+        expectedAnnotations(expected.name),
       );
     }
 
@@ -385,6 +438,10 @@ describe("MCP server over stdio", () => {
     expect(
       templatesResponse.resourceTemplates?.map((template) => template.uriTemplate),
     ).toEqual(["hearth://properties/{propertyId}/taxonomy"]);
+    // Pruned tools stay removed from the exposed surface.
+    for (const removed of REMOVED_TOOLS) {
+      expect(listedTools.map((tool) => tool.name)).not.toContain(removed);
+    }
 
     const propertiesResponse = await client.callTool("get_overview", {});
     expect(propertiesResponse.isError).not.toBe(true);
@@ -514,4 +571,157 @@ describe("MCP server over stdio", () => {
       scopedClient.request("resources/read", { uri: "hearth://system/status" }),
     ).rejects.toThrow(/not_found/);
   }, 20_000);
+
+  it("defaults omitted-scope keys to read-only and rejects writes with insufficient_scope", async () => {
+    const defaultClient = new McpStdioClient({ HEARTH_API_TOKEN: defaultToken });
+    try {
+      await defaultClient.request("initialize", {
+        protocolVersion: LATEST_PROTOCOL_VERSION,
+        capabilities: {},
+        clientInfo: { name: "hearth-default-key-client", version: "1.0.0" },
+      });
+      defaultClient.notify("notifications/initialized");
+
+      const searchResponse = await defaultClient.callTool("search_items", {
+        property_id: propertyId,
+        q: itemName,
+      });
+      expect(searchResponse.isError).not.toBe(true);
+      const searchPayload = parseToolJson(searchResponse) as {
+        items?: Array<Record<string, unknown>>;
+      };
+      expect(searchPayload.items?.[0]?.id).toBe(itemId);
+
+      const uniqueName = `Read Only Attempt ${randomUUID().slice(0, 8)}`;
+      const createResponse = await defaultClient.callTool("create_item", {
+        property_id: propertyId,
+        name: uniqueName,
+      });
+      expect(createResponse.isError).toBe(true);
+      expect(parseToolJson(createResponse)).toEqual({
+        error: {
+          code: "insufficient_scope",
+          message: "This API key doesn't have permission to change items. It needs write:item.",
+          required_scopes: ["write:item"],
+          missing_scopes: ["write:item"],
+        },
+      });
+
+      const afterAttempt = await defaultClient.callTool("search_items", {
+        property_id: propertyId,
+        q: uniqueName,
+      });
+      expect((parseToolJson(afterAttempt) as { total?: number }).total).toBe(0);
+
+      const projectResponse = await defaultClient.callTool("create_project", {
+        property_id: propertyId,
+        name: `Read Only Project ${randomUUID().slice(0, 8)}`,
+      });
+      expect(projectResponse.isError).toBe(true);
+      expect(parseToolJson(projectResponse)).toEqual({
+        error: {
+          code: "insufficient_scope",
+          message: "This API key doesn't have permission to change projects. It needs write:project.",
+          required_scopes: ["write:project"],
+          missing_scopes: ["write:project"],
+        },
+      });
+    } finally {
+      await defaultClient.close();
+    }
+  }, 25_000);
+
+  it("allows writes for granted object types and denies other types", async () => {
+    const itemWriterClient = new McpStdioClient({ HEARTH_API_TOKEN: itemWriterToken });
+    const projectWriterClient = new McpStdioClient({
+      HEARTH_API_TOKEN: projectWriterToken,
+    });
+    try {
+      await itemWriterClient.request("initialize", {
+        protocolVersion: LATEST_PROTOCOL_VERSION,
+        capabilities: {},
+        clientInfo: { name: "hearth-item-writer-client", version: "1.0.0" },
+      });
+      itemWriterClient.notify("notifications/initialized");
+
+      const newItemName = `MCP Created Item ${randomUUID().slice(0, 8)}`;
+      const createResponse = await itemWriterClient.callTool("create_item", {
+        property_id: propertyId,
+        name: newItemName,
+        condition: "good",
+      });
+      expect(createResponse.isError).not.toBe(true);
+      const created = parseToolJson(createResponse) as {
+        item?: { id?: string; name?: string; propertyId?: string };
+      };
+      expect(created.item).toMatchObject({
+        name: newItemName,
+        propertyId,
+      });
+      expect(created.item?.id).toBeTruthy();
+
+      const updateResponse = await itemWriterClient.callTool("update_item", {
+        item_id: created.item!.id,
+        notes: "Updated through MCP",
+      });
+      expect(updateResponse.isError).not.toBe(true);
+      expect(parseToolJson(updateResponse)).toMatchObject({
+        item: { id: created.item!.id, notes: "Updated through MCP" },
+      });
+
+      const deniedProject = await itemWriterClient.callTool("create_project", {
+        property_id: propertyId,
+        name: `Denied Project ${randomUUID().slice(0, 8)}`,
+      });
+      expect(deniedProject.isError).toBe(true);
+      expect(parseToolJson(deniedProject)).toEqual({
+        error: {
+          code: "insufficient_scope",
+          message: "This API key doesn't have permission to change projects. It needs write:project.",
+          required_scopes: ["write:project"],
+          missing_scopes: ["write:project"],
+        },
+      });
+
+      const archiveResponse = await itemWriterClient.callTool("archive_item", {
+        item_id: created.item!.id,
+      });
+      expect(archiveResponse.isError).not.toBe(true);
+      expect(parseToolJson(archiveResponse)).toEqual({ ok: true });
+
+      await projectWriterClient.request("initialize", {
+        protocolVersion: LATEST_PROTOCOL_VERSION,
+        capabilities: {},
+        clientInfo: { name: "hearth-project-writer-client", version: "1.0.0" },
+      });
+      projectWriterClient.notify("notifications/initialized");
+
+      const projectName = `MCP Created Project ${randomUUID().slice(0, 8)}`;
+      const projectResponse = await projectWriterClient.callTool("create_project", {
+        property_id: propertyId,
+        name: projectName,
+      });
+      expect(projectResponse.isError).not.toBe(true);
+      expect(parseToolJson(projectResponse)).toMatchObject({
+        project: { name: projectName, propertyId },
+      });
+
+      const deniedItem = await projectWriterClient.callTool("create_item", {
+        property_id: propertyId,
+        name: `Denied Item ${randomUUID().slice(0, 8)}`,
+      });
+      expect(deniedItem.isError).toBe(true);
+      expect(parseToolJson(deniedItem)).toEqual({
+        error: {
+          code: "insufficient_scope",
+          message: "This API key doesn't have permission to change items. It needs write:item.",
+          required_scopes: ["write:item"],
+          missing_scopes: ["write:item"],
+        },
+      });
+    } finally {
+      await itemWriterClient.close();
+      await projectWriterClient.close();
+    }
+  }, 25_000);
 });

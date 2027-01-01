@@ -114,6 +114,8 @@ describe("apiHandler error envelopes", () => {
     expect(docs).toContain("/api/v1/properties");
     expect(docs).toContain('x-request-id');
     expect(docs).toContain('"error": { "code": "forbidden"');
+    expect(docs).toContain("insufficient_scope");
+    expect(docs).toContain("required_scopes");
   });
 });
 

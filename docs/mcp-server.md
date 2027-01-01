@@ -1,18 +1,21 @@
 # Hearth MCP server
 
-Hearth ships a read-only [Model Context Protocol](https://modelcontextprotocol.io/)
-(MCP) server over **stdio** so local AI clients can ask about your household's
-Hearth data. This guide covers prerequisites, startup, client configuration,
-all settings, and troubleshooting. For the exact tool schemas, authorization
-rules, and v1 scope, see
-[`docs/mcp-server-spec.md`](mcp-server-spec.md).
+Hearth ships a [Model Context Protocol](https://modelcontextprotocol.io/)
+(MCP) server over **stdio** so local AI clients can read your household's
+Hearth data and, when you grant it, make guarded changes such as creating or
+updating inventory items and creating projects. This guide covers prerequisites,
+API-key scopes, startup, client configuration, all settings, and
+troubleshooting. For the exact tool schemas, authorization rules, and v1 scope,
+see [`docs/mcp-server-spec.md`](mcp-server-spec.md).
 
 ## What the server exposes
 
 The server uses MCP protocol revision `2025-11-25` (older client revisions
 supported by the official SDK are negotiated during `initialize`) and exposes
-14 read-only tools plus 1 read-only resource template (no fixed resources).
-Every tool is annotated `readOnlyHint: true`; v1 has no write tools.
+18 tools (14 read-only tools and 4 write tools) plus 1 read-only resource
+template (no fixed resources). Read tools are annotated `readOnlyHint: true`;
+write tools carry per-tool annotations and require an explicit `write:<type>`
+scope.
 
 ### Tools
 
@@ -32,6 +35,10 @@ Every tool is annotated `readOnlyHint: true`; v1 has no write tools.
 | `list_attachments` | Attachment metadata (no file bytes or thumbnails). |
 | `list_audit_events` | Audit events; non-admins must pass `property_id`. |
 | `get_insurance_report` | Valuation/insurance schedule grouped by category or location. |
+| `create_item` | Create an inventory item in a property. Requires `write:item`. |
+| `update_item` | Update fields on an existing inventory item. Requires `write:item`. |
+| `archive_item` | Archive an inventory item and its active maintenance plans. Requires `write:item`. |
+| `create_project` | Create a project in a property. Requires `write:project`. |
 
 ### Resource templates
 
@@ -49,8 +56,8 @@ For descriptions, JSON Schemas, return shapes, and error codes, use
 - A reachable PostgreSQL 16 database with the Drizzle migrations applied.
 - A Hearth user who is a member of at least one property.
 - A Hearth API token (`hsk_…`) created in **Settings → API token keys**.
-  Use a **`read` scoped** token, and bind it to a single property for least
-  privilege. Do not use a `write` token unless you need one for other scripts.
+  New keys default to **read-only** (`["read:all"]`); bind the key to a single
+  property for least privilege and add only the `write:<type>` scopes it needs.
 
 The MCP server runs from source with the repo's `tsx` dependency; you do not
 need to run `npm run build` to use it.
@@ -80,17 +87,143 @@ starting the Compose `db` service.
 
 ### Create an API token
 
+**In the app**
+
 1. Start the app (`npm run dev`) and sign in, or use an existing signed-in
    session.
 2. Open **Settings → API token keys** and choose **Create API key**.
-3. Give it a name, select the **read** scope, and optionally choose the
-   property it should be limited to.
-4. Copy the `hsk_…` value; it is shown once and cannot be retrieved again.
+3. Give it a name and optionally choose the property it should be limited to.
+4. Leave the access control on **Read only** for a read-only key (stored as
+   `["read:all"]`), or choose **Read all + write selected types** / **Read all
+   + write all** and tick the object types it may change (for example
+   `write:item` or `write:project`).
+5. Copy the `hsk_…` value; it is shown once and cannot be retrieved again.
 
-The token belongs to the signed-in user and can only read properties that user
-can access. A property-bound token is confined to that property even if the
-user is an app admin. The token is supplied to the MCP server as
+**Over the HTTP API** (same behavior as the UI)
+
+Create a read-only key by omitting `scopes` — the default is `["read:all"]`:
+
+```bash
+curl -X POST http://localhost:3000/api/v1/tokens \
+  -H "Authorization: Bearer $HEARTH_TOKEN_OR_SESSION" \
+  -H "Content-Type: application/json" \
+  -d '{"name": "claude-desktop", "propertyId": "11111111-1111-4111-8111-111111111111"}'
+```
+
+```json
+{
+  "token": "hsk_…",
+  "key": {
+    "name": "claude-desktop",
+    "scopes": ["read:all"],
+    "propertyId": "11111111-1111-4111-8111-111111111111",
+    "status": "active"
+  }
+}
+```
+
+Create a key that can read everything and write only inventory items:
+
+```bash
+curl -X POST http://localhost:3000/api/v1/tokens \
+  -H "Authorization: Bearer $HEARTH_TOKEN_OR_SESSION" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "inventory-bot",
+    "scopes": ["read:all", "write:item"],
+    "propertyId": "11111111-1111-4111-8111-111111111111"
+  }'
+```
+
+`POST /api/v1/tokens` returns `201` with the plaintext `token` (shown once) and
+`key.scopes` canonicalized. Omitting `scopes` stores `["read:all"]`; sending an
+explicit empty list `[]` returns `400 validation_error` with the message
+"Pick at least one scope, or omit scopes for read-only." Legacy `read`/`write`
+values are still accepted and canonicalized to `read:all`/`write:all`.
+
+The token belongs to the signed-in user and can only access properties that
+user can access. A property-bound token is confined to that property even if
+the user is an app admin. The token is supplied to the MCP server as
 `HEARTH_API_TOKEN`; it is not passed on individual tool calls.
+
+## API-key scopes and permissions
+
+Scopes are `<action>:<type>` strings where `action` is `read` or `write` and
+`type` is one of Hearth's datamodel object types (`item`, `project`, `loan`,
+`maintenance_plan`, `maintenance_log`, `metric`, `metric_reading`, `dataset`,
+`dataset_row`, `attachment`, `audit`, `property`, `task`, `expense`,
+`location`, `category`, `field_definition`, `room`, `pet`, `user`,
+`api_token`, and others) or the wildcard `all`. The complete catalog of 37
+types and their table coverage is in
+[`docs/mcp/api-key-scopes.md`](mcp/api-key-scopes.md).
+
+| Scope held | Grants |
+| --- | --- |
+| `read:<type>` | Read tools that return that type. |
+| `write:<type>` | Write tools that change that type, **and** reading that type. |
+| `read:all` | Read access on every type, including types added later. |
+| `write:all` | Read and write access on every type, including types added later. |
+
+**Defaults:** a new key that omits `scopes` gets `["read:all"]`. Writing is
+always opt-in; `[]` is rejected. For "read everything, write one type", pass
+`["read:all", "write:<type>"]`. A key with only `["write:item"]` can read and
+write items but cannot read projects or other types.
+
+**Tool → required scope** (all-of; composed read tools need every listed read
+scope or a wildcard):
+
+| Tools | Required scopes |
+| --- | --- |
+| `search_items` | `read:item` |
+| `get_item` | `read:item`, `read:loan`, `read:maintenance_plan`, `read:maintenance_log` |
+| `list_maintenance` | `read:maintenance_plan`, `read:maintenance_log` |
+| `list_loans` | `read:loan` |
+| `list_projects` | `read:project` |
+| `get_project` | `read:project`, `read:task`, `read:expense` |
+| `list_metrics` | `read:metric` |
+| `get_metric_data` | `read:metric`, `read:metric_reading` |
+| `list_datasets` | `read:dataset` |
+| `query_dataset` | `read:dataset`, `read:dataset_row` |
+| `list_attachments` | `read:attachment` |
+| `list_audit_events` | `read:audit` |
+| `get_insurance_report` | `read:item`, `read:attachment` |
+| `get_overview` | `read:property`, `read:property_member`, `read:item`, `read:maintenance_plan`, `read:loan`, `read:project`, `read:task`, `read:audit` |
+| `create_item`, `update_item`, `archive_item` | `write:item` |
+| `create_project` | `write:project` |
+| taxonomy resource | `read:location`, `read:category`, `read:field_definition` |
+
+**What happens on insufficient scope.** The scope check runs at the MCP
+boundary before any handler or query, so a denied call reads or writes nothing.
+A tool call returns an MCP error result (`isError: true`) containing:
+
+```json
+{
+  "error": {
+    "code": "insufficient_scope",
+    "message": "This API key doesn't have permission to change items. It needs write:item.",
+    "required_scopes": ["write:item"],
+    "missing_scopes": ["write:item"]
+  }
+}
+```
+
+On HTTP routes the same body is returned with status `403` and a
+`WWW-Authenticate: Bearer error="insufficient_scope", scope="write:item"`
+header. A resource read returns the same error payload inside a JSON-RPC
+`-32602` error. Scope checks never replace role or property membership checks:
+a `write:item` key held by a viewer still cannot create items, and a
+property-bound key still only reaches its bound property.
+
+**Migration note for existing keys.** Legacy keys created with `read` or
+`write` keep working: at runtime `read` is treated as `read:all` and `write` as
+`write:all` (which includes read). Migration
+[`drizzle/0008_mcp_key_scopes.sql`](../drizzle/0008_mcp_key_scopes.sql)
+normalizes stored legacy values to the canonical strings and adds non-empty /
+non-legacy constraints; already-canonical rows are untouched and raw token
+values never change. Deploy application code before running the migration, and
+keep the dual-accepting release deployed for rollback; the down migration
+[`drizzle/rollbacks/0008_mcp_key_scopes.down.sql`](../drizzle/rollbacks/0008_mcp_key_scopes.down.sql)
+maps per-type scopes back to coarse `read`/`write` and is intentionally lossy.
 
 ## Start the server
 
@@ -198,7 +331,7 @@ Next.js config schema.
 
 | Variable | Required | Default | Meaning |
 | --- | --- | --- | --- |
-| `HEARTH_API_TOKEN` | Yes | — | Raw Hearth API token (`hsk_…`). Must be active, have `read` or `write` scope, and belong to a user who can access at least one property. |
+| `HEARTH_API_TOKEN` | Yes | — | Raw Hearth API token (`hsk_…`). Must be active, have at least one recognized scope (new keys default to `read:all`), and belong to a user who can access at least one property. |
 | `DATABASE_URL` | Yes | — | PostgreSQL connection string (`postgresql://…`). |
 | `BETTER_AUTH_SECRET` | Yes | — | Session signing secret; at least 32 characters. |
 | `BETTER_AUTH_URL` | Yes | — | Public base URL Better Auth uses for callbacks/cookies. |
@@ -237,8 +370,10 @@ demo database, so API tokens will not verify against a real Hearth database;
 keep `DEMO_MODE=false` for MCP use.
 
 Token scopes and property binding provide the MCP-specific configuration:
-`read` is enough for every v1 tool; an optional property binding restricts
-every call, including the `get_overview` portfolio list, to that property.
+`read:all` (the default for new keys) reads every tool; write tools need the
+matching `write:<type>` scope (for example `write:item` or `write:project`); an
+optional property binding restricts every call, including the `get_overview`
+portfolio list, to that property.
 
 ## Troubleshooting
 
@@ -280,17 +415,24 @@ dependencies are missing or the server was started outside the repo root.
 ### Token and data-access errors
 
 - `HEARTH_API_TOKEN is invalid, revoked, expired, or belongs to a banned user.`
-  — create a new read-scoped token in **Settings → API token keys** and update
-  the client config. Revoking a key or banning its user invalidates it
-  immediately.
-- `HEARTH_API_TOKEN needs read or write scope.` — create the token with the
-  `read` scope (recommended) or `write`.
+  — create a new key in **Settings → API token keys** and update the client
+  config. Revoking a key or banning its user invalidates it immediately.
+- `HEARTH_API_TOKEN has no valid scopes. Create a new key in Settings → API
+  token keys.` — the stored scopes are empty or unrecognized. Create a new key;
+  new keys default to `read:all`.
+- `{"error":{"code":"insufficient_scope",...}}` — the key is valid but lacks the
+  required scope for that tool; the `required_scopes` and `missing_scopes`
+  fields name what to add (for example `write:item`). Create a new key with the
+  needed `read:<type>`/`write:<type>` scope or use the UI's per-type write
+  selection. The denial happens before any data is read or changed.
 - `Could not verify HEARTH_API_TOKEN. Check DATABASE_URL and that the database
   is reachable.` — check that Postgres is running, `DATABASE_URL` points at it,
   and `npm run db:migrate` has been applied. If the web app is running,
   `curl http://localhost:3000/api/health` should report a healthy database.
 - `{"error":{"code":"forbidden",...}}` — the token's user lacks the required
-  role or access. For `list_audit_events`, non-admins must pass a `property_id`.
+  role or property access (for example a viewer trying to write, or a
+  property-bound key targeting another property). For `list_audit_events`,
+  non-admins must pass a `property_id`.
 - `{"error":{"code":"not_found",...}}` — the requested entity does not exist,
   or the token is property-bound and you passed a different `property_id`.
   Hearth intentionally uses `not_found`/`forbidden` without revealing whether

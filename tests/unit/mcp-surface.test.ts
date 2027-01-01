@@ -10,6 +10,31 @@ import {
 import { scrubSecrets } from "@/server/mcp/scrub";
 import { validateToolInput } from "@/server/mcp/validate";
 
+const READ_ONLY_ANNOTATIONS = {
+  readOnlyHint: true,
+  destructiveHint: false,
+  idempotentHint: true,
+  openWorldHint: false,
+};
+const CREATE_ANNOTATIONS = {
+  readOnlyHint: false,
+  destructiveHint: false,
+  idempotentHint: false,
+  openWorldHint: false,
+};
+const UPDATE_ANNOTATIONS = {
+  readOnlyHint: false,
+  destructiveHint: false,
+  idempotentHint: true,
+  openWorldHint: false,
+};
+const ARCHIVE_ANNOTATIONS = {
+  readOnlyHint: false,
+  destructiveHint: true,
+  idempotentHint: true,
+  openWorldHint: false,
+};
+
 const EXPECTED_TOOLS = [
   "get_overview",
   "search_items",
@@ -25,21 +50,42 @@ const EXPECTED_TOOLS = [
   "list_attachments",
   "list_audit_events",
   "get_insurance_report",
+  "create_item",
+  "update_item",
+  "archive_item",
+  "create_project",
 ];
 
+const REMOVED_TOOLS = [
+  "list_properties",
+  "list_maintenance_logs",
+  "system_status",
+];
+
+const WRITE_ANNOTATIONS: Record<string, unknown> = {
+  create_item: CREATE_ANNOTATIONS,
+  update_item: UPDATE_ANNOTATIONS,
+  archive_item: ARCHIVE_ANNOTATIONS,
+  create_project: CREATE_ANNOTATIONS,
+};
+
 describe("MCP tool surface", () => {
-  it("exposes exactly the 14 read-only tools from the spec", () => {
+  it("exposes exactly the 18 tools from the spec with per-tool annotations", () => {
     expect(TOOL_DEFINITIONS.map((tool) => tool.name)).toEqual(EXPECTED_TOOLS);
     for (const tool of TOOL_DEFINITIONS) {
-      expect(tool.annotations).toEqual({
-        readOnlyHint: true,
-        destructiveHint: false,
-        idempotentHint: true,
-        openWorldHint: false,
-      });
+      expect(tool.annotations).toEqual(WRITE_ANNOTATIONS[tool.name] ?? READ_ONLY_ANNOTATIONS);
       expect(tool.inputSchema.type).toBe("object");
       expect(tool.inputSchema.additionalProperties).toBe(false);
     }
+  });
+
+  it("exposes no removed tools or resource", () => {
+    for (const removed of REMOVED_TOOLS) {
+      expect(TOOL_DEFINITIONS.map((tool) => tool.name)).not.toContain(removed);
+    }
+    expect(Object.keys(TOOL_REQUIRED_SCOPES)).not.toEqual(
+      expect.arrayContaining(["list_properties", "list_maintenance_logs", "system_status"]),
+    );
   });
 
   it("exposes only the taxonomy resource template (system status removed)", () => {
@@ -130,13 +176,18 @@ describe("MCP required scope manifest", () => {
     expect(Object.keys(TOOL_REQUIRED_SCOPES).sort()).toEqual(
       TOOL_DEFINITIONS.map((tool) => tool.name).sort(),
     );
-    expect(Object.keys(TOOL_REQUIRED_SCOPES)).toHaveLength(14);
+    expect(Object.keys(TOOL_REQUIRED_SCOPES)).toHaveLength(18);
     expect(requiredScopesForTool("list_properties")).toBeUndefined();
     expect(requiredScopesForTool("list_maintenance_logs")).toBeUndefined();
+    expect(requiredScopesForTool("system_status")).toBeUndefined();
     for (const scopes of Object.values(TOOL_REQUIRED_SCOPES)) {
       expect(scopes.length).toBeGreaterThan(0);
-      for (const scope of scopes) expect(scope).toMatch(/^read:[a-z_]+$/);
+      for (const scope of scopes) expect(scope).toMatch(/^(read|write):[a-z_]+$/);
     }
+    expect(requiredScopesForTool("create_item")).toEqual(["write:item"]);
+    expect(requiredScopesForTool("update_item")).toEqual(["write:item"]);
+    expect(requiredScopesForTool("archive_item")).toEqual(["write:item"]);
+    expect(requiredScopesForTool("create_project")).toEqual(["write:project"]);
   });
 
   it("requires all-of scopes for merged and composed tools", () => {
