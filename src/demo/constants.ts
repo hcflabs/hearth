@@ -74,6 +74,14 @@ export const DEMO_PROJECT_IDS: Record<string, string[]> = {
   "blue-pine": ["50000000-0000-4000-8000-000000000002"],
 };
 
+export const DEMO_ROOM_IDS: Record<string, string[]> = {
+  "willow-creek": [
+    "40000000-0000-4000-8000-000000000001",
+    "40000000-0000-4000-8000-000000000002",
+  ],
+  "blue-pine": ["40000000-0000-4000-8000-000000000101"],
+};
+
 export const DEMO_PROPERTY_IDS: string[] = DEMO_PROPERTIES.map((property) => property.id);
 
 export const DEMO_PET_IDS = [

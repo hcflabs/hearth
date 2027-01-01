@@ -70,6 +70,7 @@ interface AppShellProps {
 const MODULE_LABELS: Record<string, string> = {
   inventory: "Inventory",
   projects: "Projects",
+  rooms: "Rooms",
   pets: "Pets",
   metrics: "Metrics",
   datasets: "Datasets",
@@ -100,10 +101,14 @@ function buildCrumbs(pathname: string, properties: PropertyOption[]): Crumb[] {
         href: rest.length > 1 ? `/p/${slug}/${moduleKey}` : undefined,
       });
       const detail = rest.slice(1).filter((part) => part !== "items");
-      for (const part of detail) {
-        crumbs.push({
-          label: prettifySegment(part),
-        });
+      if (moduleKey === "rooms" && detail.length > 0) {
+        crumbs.push({ label: "Room details" });
+      } else {
+        for (const part of detail) {
+          crumbs.push({
+            label: prettifySegment(part),
+          });
+        }
       }
     }
     return crumbs;

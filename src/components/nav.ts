@@ -2,6 +2,7 @@ export type NavIcon =
   | "overview"
   | "inventory"
   | "projects"
+  | "rooms"
   | "pets"
   | "metrics"
   | "datasets"
@@ -20,6 +21,7 @@ const PRIMARY_NAV: readonly NavItem[] = [
   { label: "Overview", href: "/", icon: "overview" },
   { label: "Inventory", href: "/inventory", icon: "inventory" },
   { label: "Projects", href: "/projects", icon: "projects" },
+  { label: "Rooms", href: "/rooms", icon: "rooms" },
   { label: "Pets", href: "/pets", icon: "pets" },
   { label: "Metrics", href: "/metrics", icon: "metrics" },
   { label: "Datasets", href: "/datasets", icon: "datasets" },

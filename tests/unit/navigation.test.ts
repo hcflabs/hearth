@@ -31,10 +31,11 @@ it("hides Admin from non-admins", () => {
 
 it("lists primary navigation in the spec order", () => {
   const labels = visibleNav(false).map((n) => n.label);
-  expect(labels.slice(0, 9)).toEqual([
+  expect(labels.slice(0, 10)).toEqual([
     "Overview",
     "Inventory",
     "Projects",
+    "Rooms",
     "Pets",
     "Metrics",
     "Datasets",
@@ -42,6 +43,13 @@ it("lists primary navigation in the spec order", () => {
     "Properties",
     "Settings",
   ]);
+});
+
+it("scopes the room catalog under the active property", () => {
+  expect(navHref("/rooms", "oak")).toBe("/p/oak/rooms");
+  expect(navHref("/rooms", null, "oak")).toBe("/p/oak/rooms");
+  expect(isNavActive("/p/oak/rooms/123", "/rooms", "oak")).toBe(true);
+  expect(isNavActive("/p/oak/projects", "/rooms", "oak")).toBe(false);
 });
 
 it("keeps Pets top-level and never property-prefixed", () => {
