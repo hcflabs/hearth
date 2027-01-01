@@ -22,6 +22,13 @@
       "when": 1798763977295,
       "tag": "0002_oval_midnight",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798770889108,
+      "tag": "0003_room_design_catalog",
+      "breakpoints": true
     }
   ]
 }
