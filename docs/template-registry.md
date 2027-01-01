@@ -91,6 +91,10 @@ Service (`src/server/services/inventory/templates.ts`):
 - `listTemplates()` — all registered templates.
 - `getTemplate(idOrTypeKey)` — lookup by id or type key; 404 if unknown.
 - `registerTemplate(template)` — validate and add a template definition.
+- `updateTemplate(idOrTypeKey, patch)` — validate and replace a registered
+  template definition without modifying existing items or alerts.
+- `deleteTemplate(idOrTypeKey)` — remove a template from the in-memory registry;
+  existing items and their alerts remain intact.
 - `validateTemplateMetadata(template, metadata)` — pure metadata validation
   against the template fields.
 - `instantiateItemFromTemplate(actor, propertyId, input)` — validates metadata
@@ -104,7 +108,7 @@ Service (`src/server/services/inventory/templates.ts`):
   scoped and authorized against the item's property.
 
 `maintenance_plans` now stores `trigger_type` (`time | mileage | manual`,
-default `time`; migration `0006_template_maintenance_rules`). Mileage alerts
+default `time`; migration `0007_template_maintenance_rules`). Mileage alerts
 keep their distance interval in `interval_value`/`interval_unit` (`miles` or
 `kilometers`) and have no calendar due date; manual alerts have no interval.
 Per-item `PATCH`/`DELETE` on an alert edits, disables, or archives only that
