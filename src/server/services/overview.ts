@@ -13,9 +13,9 @@ import type { Actor } from "@/server/auth/types";
 import { hasAnyReadScope } from "@/server/auth/scopes";
 import { config } from "@/server/config";
 import { ForbiddenError, NotFoundError } from "@/server/http/errors";
-import { getEffectiveRole, requirePropertyAccess } from "./authorization";
+import { requirePropertyAccess, type EffectivePropertyRole } from "./authorization";
 import { addDaysDateOnly, todayDateOnly } from "./inventory/maintenance";
-import { listAccessibleProperties } from "./properties";
+import { listPropertySummaries } from "./properties";
 import type { AlertKind, AlertSeverity } from "@/lib/overview";
 
 export type { AlertKind, AlertSeverity } from "@/lib/overview";
@@ -71,6 +71,16 @@ export interface PropertyPortfolioSummary {
   name: string;
   kind: string;
   currency: string;
+  role: EffectivePropertyRole;
+  memberCount: number;
+  addressLine1: string | null;
+  addressLine2: string | null;
+  city: string | null;
+  region: string | null;
+  postalCode: string | null;
+  country: string | null;
+  timezone: string | null;
+  notes: string | null;
   inventoryCount: number;
   activeProjects: number;
   openAlertCount: number;
@@ -472,21 +482,18 @@ export async function getPortfolioOverview(actor: Actor): Promise<PortfolioOverv
     throw new ForbiddenError("This API key can't read this property.");
   }
 
-  const accessible = await listAccessibleProperties(actor);
+  const propertySummaries = await listPropertySummaries(actor);
   const allowed = actor.token?.propertyId
-    ? accessible.filter((property) => property.id === actor.token?.propertyId)
-    : accessible;
+    ? propertySummaries.filter((summary) => summary.property.id === actor.token?.propertyId)
+    : propertySummaries;
 
   const portfolioAlerts: Alert[] = [];
   const portfolioTotalsByCurrency: Record<string, PortfolioTotals> = {};
   const summaries: PropertyPortfolioSummary[] = [];
 
-  for (const property of allowed) {
-    const role = await getEffectiveRole(actor, property.id);
-    if (!role) continue;
-
-    const [inventory, activeProjects, rawAlerts] = await Promise.all([
-      inventoryTotals(property.id),
+  for (const summary of allowed) {
+    const property = summary.property;
+    const [activeProjects, rawAlerts] = await Promise.all([
       activeProjectCount(property.id),
       collectAlerts(property.id),
     ]);
@@ -501,7 +508,7 @@ export async function getPortfolioOverview(actor: Actor): Promise<PortfolioOverv
 
     const currency = property.currency;
     const totalsByCurrency = {
-      [currency]: { currentValueCents: inventory.currentValueCents, count: inventory.count },
+      [currency]: { currentValueCents: summary.totalValueCents, count: summary.itemCount },
     };
     summaries.push({
       id: property.id,
@@ -509,10 +516,20 @@ export async function getPortfolioOverview(actor: Actor): Promise<PortfolioOverv
       name: property.name,
       kind: property.kind,
       currency,
-      inventoryCount: inventory.count,
+      role: summary.role,
+      memberCount: summary.memberCount,
+      addressLine1: property.addressLine1,
+      addressLine2: property.addressLine2,
+      city: property.city,
+      region: property.region,
+      postalCode: property.postalCode,
+      country: property.country,
+      timezone: property.timezone,
+      notes: property.notes,
+      inventoryCount: summary.itemCount,
       activeProjects,
       openAlertCount: alerts.length,
-      totalValueCents: inventory.currentValueCents,
+      totalValueCents: summary.totalValueCents,
       totalsByCurrency,
     });
 
@@ -521,8 +538,8 @@ export async function getPortfolioOverview(actor: Actor): Promise<PortfolioOverv
       count: 0,
       propertyCount: 0,
     };
-    portfolioBucket.currentValueCents += inventory.currentValueCents;
-    portfolioBucket.count += inventory.count;
+    portfolioBucket.currentValueCents += summary.totalValueCents;
+    portfolioBucket.count += summary.itemCount;
     portfolioBucket.propertyCount += 1;
     portfolioTotalsByCurrency[currency] = portfolioBucket;
   }

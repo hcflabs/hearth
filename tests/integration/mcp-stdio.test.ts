@@ -302,7 +302,7 @@ beforeAll(async () => {
 
   const { token } = await createTokenKey(admin.actor, {
     name: "mcp-stdio-integration",
-    scopes: ["read"],
+    scopes: ["read:all"],
     propertyId: primary.id,
   });
   const { token: itemReaderToken } = await createTokenKey(admin.actor, {
@@ -344,7 +344,7 @@ describe("MCP server over stdio", () => {
     expect(initialized.capabilities?.prompts).toBeUndefined();
 
     const specTools = parseSpecTools();
-    expect(specTools).toHaveLength(16);
+    expect(specTools).toHaveLength(14);
 
     const toolsResponse = (await client.request("tools/list")) as {
       tools?: Array<{
@@ -377,9 +377,7 @@ describe("MCP server over stdio", () => {
     const resourcesResponse = (await client.request("resources/list")) as {
       resources?: Array<{ uri?: string; name?: string }>;
     };
-    expect(resourcesResponse.resources?.map((resource) => resource.uri)).toEqual([
-      "hearth://system/status",
-    ]);
+    expect(resourcesResponse.resources?.map((resource) => resource.uri)).toEqual([]);
 
     const templatesResponse = (await client.request("resources/templates/list")) as {
       resourceTemplates?: Array<{ uriTemplate?: string; name?: string }>;
@@ -388,7 +386,7 @@ describe("MCP server over stdio", () => {
       templatesResponse.resourceTemplates?.map((template) => template.uriTemplate),
     ).toEqual(["hearth://properties/{propertyId}/taxonomy"]);
 
-    const propertiesResponse = await client.callTool("list_properties", {});
+    const propertiesResponse = await client.callTool("get_overview", {});
     expect(propertiesResponse.isError).not.toBe(true);
     const propertiesPayload = parseToolJson(propertiesResponse) as {
       properties?: Array<Record<string, unknown>>;
@@ -400,7 +398,7 @@ describe("MCP server over stdio", () => {
       id: propertyId,
       name: propertyName,
       role: "admin",
-      itemCount: 1,
+      inventoryCount: 1,
     });
 
     const searchResponse = await client.callTool("search_items", {
@@ -490,7 +488,7 @@ describe("MCP server over stdio", () => {
     ]);
     expect(JSON.stringify(getItemPayload)).not.toContain(itemName);
 
-    const propertiesResponse = await scopedClient.callTool("list_properties", {});
+    const propertiesResponse = await scopedClient.callTool("get_overview", {});
     expect(propertiesResponse.isError).toBe(true);
     const propertiesPayload = parseToolJson(propertiesResponse) as {
       error: { code: string; missing_scopes: string[] };
@@ -499,6 +497,11 @@ describe("MCP server over stdio", () => {
     expect(propertiesPayload.error.missing_scopes).toEqual([
       "read:property",
       "read:property_member",
+      "read:maintenance_plan",
+      "read:loan",
+      "read:project",
+      "read:task",
+      "read:audit",
     ]);
     expect(JSON.stringify(propertiesPayload)).not.toContain(propertyName);
 
@@ -509,6 +512,6 @@ describe("MCP server over stdio", () => {
     ).rejects.toThrow(/insufficient_scope/);
     await expect(
       scopedClient.request("resources/read", { uri: "hearth://system/status" }),
-    ).rejects.toThrow(/insufficient_scope/);
+    ).rejects.toThrow(/not_found/);
   }, 20_000);
 });

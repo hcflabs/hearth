@@ -54,20 +54,9 @@ const MONEY_SCHEMA = {
 
 export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
   {
-    name: "list_properties",
-    description:
-      "List the Hearth properties (homes) this MCP token can access, with the caller's role, member count and active item count. Use the returned `id` as `property_id` in other tools. If the token is property-scoped, only that property is returned.",
-    inputSchema: {
-      type: "object",
-      properties: {},
-      additionalProperties: false,
-    },
-    annotations: READ_ONLY_ANNOTATIONS,
-  },
-  {
     name: "get_overview",
     description:
-      "Get a household overview: inventory counts and money totals by currency, active projects, overdue tasks, maintenance/warranty/expiry/low-stock and loan alerts, and recent audit activity. Omit `property_id` for a portfolio overview across every accessible property.",
+      "Get a household overview: inventory counts and money totals by currency, active projects, overdue tasks, maintenance/warranty/expiry/low-stock and loan alerts. With `property_id`, also includes that property's 10 most recent audit events. Omit `property_id` for a portfolio overview across every accessible property, including each property's role, member count, item count, address fields and total inventory value (portfolio mode does not include recent audit events).",
     inputSchema: {
       type: "object",
       properties: {
@@ -140,30 +129,15 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
   {
     name: "list_maintenance",
     description:
-      "List maintenance plans for a property, optionally filtered by due state or item. `overdue`, `upcoming` and `active` use Hearth's alert window (`MAINTENANCE_UPCOMING_DAYS`).",
+      "List maintenance plans or recent maintenance logs for a property. `view: \"plans\"` (default) lists maintenance plans, optionally filtered by due state (`overdue`, `upcoming`, `active` use Hearth's alert window `MAINTENANCE_UPCOMING_DAYS`) or item. `view: \"logs\"` lists recent completed maintenance logs newest first, optionally restricted by item; `filter` applies only to plans.",
     inputSchema: {
       type: "object",
       properties: {
         property_id: UUID_SCHEMA,
-        filter: { enum: ["all", "overdue", "upcoming", "active"], default: "all" },
+        view: { enum: ["plans", "logs"], default: "plans" },
+        filter: { enum: ["overdue", "upcoming", "active"] },
         item_id: UUID_SCHEMA,
-        limit: { type: "integer", minimum: 1, maximum: 200, default: 100 },
-      },
-      required: ["property_id"],
-      additionalProperties: false,
-    },
-    annotations: READ_ONLY_ANNOTATIONS,
-  },
-  {
-    name: "list_maintenance_logs",
-    description:
-      "List recent maintenance log entries for a property, newest first. Optionally restrict to one item.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        property_id: UUID_SCHEMA,
-        item_id: UUID_SCHEMA,
-        limit: { type: "integer", minimum: 1, maximum: 200, default: 50 },
+        limit: { type: "integer", minimum: 1, maximum: 200 },
       },
       required: ["property_id"],
       additionalProperties: false,
@@ -178,7 +152,7 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
       type: "object",
       properties: {
         property_id: UUID_SCHEMA,
-        status: { enum: ["all", "open", "returned", "overdue"], default: "all" },
+        status: { enum: ["open", "returned", "overdue"] },
         item_id: UUID_SCHEMA,
       },
       required: ["property_id"],
@@ -234,7 +208,7 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
   {
     name: "get_metric_data",
     description:
-      'Read a metric\'s time series or raw readings. `view: "series"` returns bucketed aggregates (`from` and `to` required, `bucket` day/week/month) and enforces the service\'s 5,000-bucket cap. `view: "readings"` returns raw readings, optionally date-filtered.',
+      'Read a metric\'s time series or raw readings. `view: "series"` returns bucketed aggregates (`from` and `to` required, `bucket` day/week/month; `limit` is ignored) and enforces the service\'s 5,000-bucket cap. `view: "readings"` returns raw readings, optionally date-filtered and capped by `limit` (`bucket` is ignored).',
     inputSchema: {
       type: "object",
       properties: {
@@ -316,8 +290,42 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
       type: "object",
       properties: {
         property_id: UUID_SCHEMA,
-        actor_id: { type: "string", minLength: 1, maxLength: 200 },
-        entity_type: { type: "string", minLength: 1, maxLength: 100 },
+        actor_id: UUID_SCHEMA,
+        entity_type: {
+          enum: [
+            "item",
+            "item_link",
+            "item_loan",
+            "item_field_definition",
+            "location",
+            "item_category",
+            "maintenance_plan",
+            "maintenance_log",
+            "project",
+            "task",
+            "project_expense",
+            "metric",
+            "dataset",
+            "dataset_row",
+            "property",
+            "user",
+            "invitation",
+            "api_token",
+            "pet",
+            "pet_weight_entry",
+            "pet_health_record",
+            "pet_vaccination",
+            "pet_insurance_policy",
+            "pet_emergency_vet",
+            "pet_handling_instructions",
+            "pet_file",
+            "share_booklet",
+            "room",
+            "room_change",
+            "room_media_asset",
+            "room_project_link",
+          ],
+        },
         action: { type: "string", minLength: 1, maxLength: 200 },
         from: { type: "string", format: "date-time" },
         to: { type: "string", format: "date-time" },
@@ -331,7 +339,7 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
   {
     name: "get_insurance_report",
     description:
-      "Build the valuation/insurance schedule for a property. Returns money totals by currency, groups of item valuation rows by category, location or currency, and counts of items missing a photo or receipt.",
+      "Build the valuation/insurance schedule for a property. Returns money totals by currency, groups of item valuation rows by category or location, and counts of items missing a photo or receipt.",
     inputSchema: {
       type: "object",
       properties: {
@@ -340,7 +348,7 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
         category_id: UUID_SCHEMA,
         status: { enum: ["owned", "loaned", "sold", "disposed", "lost"] },
         missing_documents: { type: "boolean" },
-        group_by: { enum: ["category", "location", "currency"], default: "category" },
+        group_by: { enum: ["category", "location"], default: "category" },
       },
       required: ["property_id"],
       additionalProperties: false,
@@ -349,15 +357,7 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
   },
 ];
 
-export const RESOURCES: readonly McpResourceDefinition[] = [
-  {
-    uri: "hearth://system/status",
-    name: "system_status",
-    description:
-      "Non-secret Hearth configuration summary: app name, environment, enabled auth providers, upload/import limits, and alert windows. Admin only.",
-    mimeType: "application/json",
-  },
-];
+export const RESOURCES: readonly McpResourceDefinition[] = [];
 
 export const RESOURCE_TEMPLATES: readonly McpResourceTemplateDefinition[] = [
   {

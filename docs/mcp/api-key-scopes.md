@@ -359,8 +359,7 @@ service call**:
    Unknown URIs get the existing `not_found`.
 2. `assertMcpScopes(actor, requiredScopes)` **before** `readResourcePayload`.
 3. Only after step 2 passes: `await readResourcePayload(actor, uri)`; the
-   `actor.isAdmin` check for `hearth://system/status` remains inside the
-   loader.
+   taxonomy loader enforces property read access.
 
 Consequences:
 
@@ -394,16 +393,14 @@ revoked/expired/banned tokens continue to fail startup as today.
 
 ### 7.3 Tool → required scopes
 
-`TOOL_REQUIRED_SCOPES` for the current v1 read surface (all-of arrays):
+`TOOL_REQUIRED_SCOPES` for the pruned v1 read surface (all-of arrays):
 
 | Tool | Required scopes |
 | --- | --- |
-| `list_properties` | `read:property`, `read:property_member`, `read:item` (member count and item count/value are derived) |
-| `get_overview` | `read:property`, `read:property_member`, `read:item`, `read:maintenance_plan`, `read:loan`, `read:project`, `read:task`, `read:audit` (includes `read:property_member` because the audited merge of `list_properties` returns member counts) |
+| `get_overview` | `read:property`, `read:property_member`, `read:item`, `read:maintenance_plan`, `read:loan`, `read:project`, `read:task`, `read:audit` (includes `read:property_member` and `read:item` because portfolio mode returns member/item counts and the audited `list_properties` fields now live here) |
 | `search_items` | `read:item` |
 | `get_item` | `read:item`, `read:loan`, `read:maintenance_plan`, `read:maintenance_log` |
-| `list_maintenance` | `read:maintenance_plan` |
-| `list_maintenance_logs` | `read:maintenance_log` |
+| `list_maintenance` | `read:maintenance_plan`, `read:maintenance_log` (`view: "plans"` and merged `view: "logs"` are all-of scoped) |
 | `list_loans` | `read:loan` |
 | `list_projects` | `read:project` |
 | `get_project` | `read:project`, `read:task`, `read:expense` |
@@ -420,34 +417,29 @@ Resources:
 | Resource URI | Required scopes |
 | --- | --- |
 | `hearth://properties/{propertyId}/taxonomy` | `read:location`, `read:category`, `read:field_definition` |
-| `hearth://system/status` | `read:system` (plus existing `actor.isAdmin`) |
 
-All current tools are reads; `read:all` satisfies every row. If `t_c13bcec9`
-merges or removes tools, the same per-entry scope declaration rule applies:
-each KEEP/MERGE tool must have an explicit entry, and removed tools have no
-entry. `get_overview` is intentionally all-of over every type it summarizes; a
-key with only `read:item` cannot call it and must use `search_items` instead.
+All current tools are reads; `read:all` satisfies every row. Each surviving
+KEEP/MERGE tool has an explicit entry, and removed tools have no entry.
+`get_overview` is intentionally all-of over every type it summarizes; a key
+with only `read:item` cannot call it and must use `search_items` instead.
 
 ### 7.3.1 Alignment with `docs/mcp/tool-audit.md`
 
-The audit (`t_7ebb74e9`) proposes three surface changes that affect the table
-above; the names in this document's section 3 are normative where the audit's
+The audit (`t_7ebb74e9`) surface changes are now applied to the table above;
+the names in this document's section 3 are normative where the audit's
 "Scope gate" column uses informal labels (`read:items`, `read:properties`,
 `read:loans`, `read:maintenance`, `read:finance`: read these as the singular
 scope types defined here, with finance values covered by `read:item` and
 `read:expense`, since v1 has no field-level scopes):
 
-- `list_properties` merges into `get_overview`; `get_overview` already
+- `list_properties` merged into `get_overview`; `get_overview` already
   requires the union including `read:property_member`, `read:item` and
   `read:audit`.
-- `list_maintenance_logs` merges into `list_maintenance` with
+- `list_maintenance_logs` merged into `list_maintenance` with
   `view: "plans" | "logs"`; the merged tool requires both
   `read:maintenance_plan` and `read:maintenance_log` (all-of rule).
-- `hearth://system/status` is proposed for removal; if retained it requires
-  `read:system` plus `actor.isAdmin`, and if removed the `system` scope type
-  stays in the catalog for future derived/admin resources.
-- The `list_properties` row remains in the table for the pre-audit surface and
-  documents the scopes the merged `get_overview` inherits.
+- `hearth://system/status` was removed; the `system` scope type stays in the
+  catalog for future derived/admin resources.
 
 ### 7.4 Write tools (when added)
 

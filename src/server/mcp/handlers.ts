@@ -1,5 +1,6 @@
 import type { Actor } from "@/server/auth/types";
 import type { AttachmentEntityType } from "@/server/db/schema/attachments";
+import type { AuditEntityType } from "@/server/db/schema/audit";
 import type { ItemStatus } from "@/server/db/schema/inventory";
 import { ForbiddenError, NotFoundError, ValidationError } from "@/server/http/errors";
 import type { AdminAuditQuery } from "@/server/services/audit";
@@ -18,7 +19,6 @@ import {
   getItemDetail,
   getProjectDetail,
   getPropertyTaxonomy,
-  listScopedPropertySummaries,
   toPublicAttachment,
 } from "@/server/services/mcp";
 import {
@@ -29,7 +29,6 @@ import {
 } from "@/server/services/metrics";
 import { getOverview, getPortfolioOverview } from "@/server/services/overview";
 import { listProjects } from "@/server/services/projects";
-import { getSystemStatus } from "@/server/services/system";
 import type { ValidatedInput } from "./validate";
 
 type ToolHandler = (actor: Actor, args: ValidatedInput) => Promise<unknown>;
@@ -63,18 +62,14 @@ interface GetItemArgs {
 }
 
 interface ListMaintenanceArgs extends PropertyArgs {
+  view?: "plans" | "logs";
   filter?: PlanFilter;
   item_id?: string;
   limit?: number;
 }
 
-interface ListMaintenanceLogsArgs extends PropertyArgs {
-  item_id?: string;
-  limit?: number;
-}
-
 interface ListLoansArgs extends PropertyArgs {
-  status?: "all" | "open" | "returned" | "overdue";
+  status?: "open" | "returned" | "overdue";
   item_id?: string;
 }
 
@@ -113,7 +108,7 @@ interface ListAttachmentsArgs extends PropertyArgs {
 interface ListAuditEventsArgs {
   property_id?: string;
   actor_id?: string;
-  entity_type?: string;
+  entity_type?: AuditEntityType;
   action?: string;
   from?: string;
   to?: string;
@@ -126,7 +121,7 @@ interface InsuranceReportArgs extends PropertyArgs {
   category_id?: string;
   status?: ItemStatus;
   missing_documents?: boolean;
-  group_by?: "category" | "location" | "currency";
+  group_by?: "category" | "location";
 }
 
 function optionalAuditQuery(args: ListAuditEventsArgs): AdminAuditQuery {
@@ -142,19 +137,6 @@ function optionalAuditQuery(args: ListAuditEventsArgs): AdminAuditQuery {
 }
 
 export const TOOL_HANDLERS: Readonly<Record<string, ToolHandler>> = {
-  list_properties: async (actor) => {
-    const summaries = await listScopedPropertySummaries(actor);
-    return {
-      properties: summaries.map(({ property, role, memberCount, itemCount, totalValueCents }) => ({
-        ...property,
-        role,
-        memberCount,
-        itemCount,
-        totalValueCents,
-      })),
-    };
-  },
-
   get_overview: async (actor, args) => {
     const input = args as unknown as Partial<PropertyArgs>;
     if (input.property_id) return getOverview(actor, input.property_id);
@@ -194,6 +176,13 @@ export const TOOL_HANDLERS: Readonly<Record<string, ToolHandler>> = {
 
   list_maintenance: async (actor, args) => {
     const input = args as unknown as ListMaintenanceArgs;
+    if ((input.view ?? "plans") === "logs") {
+      const logs = await listRecentLogs(actor, input.property_id, {
+        itemId: input.item_id,
+        limit: input.limit ?? 50,
+      });
+      return { logs };
+    }
     const plans = await listPlans(
       actor,
       input.property_id,
@@ -202,15 +191,6 @@ export const TOOL_HANDLERS: Readonly<Record<string, ToolHandler>> = {
     );
     const limit = input.limit ?? 100;
     return { plans: plans.slice(0, limit), total: plans.length, limit };
-  },
-
-  list_maintenance_logs: async (actor, args) => {
-    const input = args as unknown as ListMaintenanceLogsArgs;
-    const logs = await listRecentLogs(actor, input.property_id, {
-      itemId: input.item_id,
-      limit: input.limit ?? 50,
-    });
-    return { logs };
   },
 
   list_loans: async (actor, args) => {
@@ -380,13 +360,6 @@ export async function readResourcePayload(
   actor: Actor,
   uri: string,
 ): Promise<ResourcePayload> {
-  if (uri === "hearth://system/status") {
-    if (!actor.isAdmin) {
-      throw new ForbiddenError("Only app admins can read the system status.");
-    }
-    return { mimeType: "application/json", payload: getSystemStatus() };
-  }
-
   const match = /^hearth:\/\/properties\/([^/]+)\/taxonomy$/.exec(uri);
   if (match) {
     const propertyId = match[1] ?? "";

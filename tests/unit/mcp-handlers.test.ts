@@ -23,7 +23,6 @@ const mocks = vi.hoisted(() => ({
   getItemDetail: vi.fn(),
   getProjectDetail: vi.fn(),
   getPropertyTaxonomy: vi.fn(),
-  listScopedPropertySummaries: vi.fn(),
   getMetric: vi.fn(),
   getMetricSeries: vi.fn(),
   listMetrics: vi.fn(),
@@ -31,7 +30,6 @@ const mocks = vi.hoisted(() => ({
   getOverview: vi.fn(),
   getPortfolioOverview: vi.fn(),
   listProjects: vi.fn(),
-  getSystemStatus: vi.fn(),
 }));
 
 vi.mock("@/server/services/audit", () => ({
@@ -73,7 +71,6 @@ vi.mock("@/server/services/mcp", async (importOriginal) => {
     getItemDetail: mocks.getItemDetail,
     getProjectDetail: mocks.getProjectDetail,
     getPropertyTaxonomy: mocks.getPropertyTaxonomy,
-    listScopedPropertySummaries: mocks.listScopedPropertySummaries,
   };
 });
 
@@ -93,10 +90,6 @@ vi.mock("@/server/services/projects", () => ({
   listProjects: mocks.listProjects,
 }));
 
-vi.mock("@/server/services/system", () => ({
-  getSystemStatus: mocks.getSystemStatus,
-}));
-
 const PROPERTY_ID = "11111111-1111-4111-8111-111111111111";
 const OTHER_PROPERTY_ID = "22222222-2222-4222-8222-222222222222";
 const ITEM_ID = "33333333-3333-4333-8333-333333333333";
@@ -107,6 +100,7 @@ const LOCATION_ID = "77777777-7777-4777-8777-777777777777";
 const CATEGORY_ID = "88888888-8888-4888-8888-888888888888";
 const ROW_ID = "99999999-9999-4999-8999-999999999999";
 const OTHER_ITEM_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const ACTOR_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 
 const adminActor: Actor = { userId: "user-admin", isAdmin: true };
 const memberActor: Actor = {
@@ -126,13 +120,6 @@ const boundAdminActor: Actor = {
 };
 
 const propertyFixture = { id: PROPERTY_ID, name: "Willow House", slug: "willow-house" };
-const summaryFixture = {
-  property: propertyFixture,
-  role: "owner" as const,
-  memberCount: 2,
-  itemCount: 3,
-  totalValueCents: 45000,
-};
 const overviewFixture = {
   inventoryCount: 3,
   currency: "USD",
@@ -153,7 +140,27 @@ const emptyOverviewFixture = {
   inventoryCount: 0,
   activeProjects: 0,
 };
-const portfolioFixture = { properties: [], alerts: [], totalsByCurrency: {} };
+const portfolioFixture = {
+  properties: [
+    {
+      ...propertyFixture,
+      role: "owner",
+      memberCount: 2,
+      itemCount: 3,
+      totalValueCents: 45000,
+      addressLine1: null,
+      addressLine2: null,
+      city: null,
+      region: null,
+      postalCode: null,
+      country: null,
+      timezone: null,
+      notes: null,
+    },
+  ],
+  alerts: [],
+  totalsByCurrency: {},
+};
 const itemSummaryFixture = {
   id: ITEM_ID,
   propertyId: PROPERTY_ID,
@@ -301,18 +308,6 @@ const emptyInsuranceReportFixture = {
   ...insuranceReportFixture,
   groupBy: "category",
 };
-const systemStatusFixture = {
-  appName: "Hearth",
-  environment: "test",
-  allowSignup: false,
-  bootstrapAdminConfigured: false,
-  providers: { google: false, github: false, microsoft: false },
-  smtpConfigured: false,
-  defaultCurrency: "USD",
-  uploads: { maxUploadMb: 25 },
-  imports: { maxRows: 10000 },
-  alertWindows: { maintenanceUpcomingDays: 30, warrantyAlertDays: 90, expiryAlertDays: 30, vaccinationAlertDays: 30 },
-};
 const taxonomyFixture = {
   propertyId: PROPERTY_ID,
   locations: [],
@@ -352,36 +347,6 @@ interface ToolCase {
 }
 
 const CASES: ToolCase[] = [
-  {
-    name: "list_properties",
-    happyArgs: {},
-    arrangeHappy: () => {
-      mocks.listScopedPropertySummaries.mockResolvedValue([summaryFixture]);
-    },
-    expectHappy: (result) => {
-      expect(result).toEqual({
-        properties: [
-          {
-            ...propertyFixture,
-            role: "owner",
-            memberCount: 2,
-            itemCount: 3,
-            totalValueCents: 45000,
-          },
-        ],
-      });
-      expect(mocks.listScopedPropertySummaries).toHaveBeenCalledWith(adminActor);
-    },
-    emptyArgs: {},
-    arrangeEmpty: () => {
-      mocks.listScopedPropertySummaries.mockResolvedValue([]);
-    },
-    expectEmpty: (result) => {
-      expect(result).toEqual({ properties: [] });
-    },
-    invalidArgs: { unexpected: true },
-    invalidField: "unexpected",
-  },
   {
     name: "get_overview",
     happyArgs: { property_id: PROPERTY_ID },
@@ -531,33 +496,6 @@ const CASES: ToolCase[] = [
     },
     invalidArgs: { property_id: PROPERTY_ID, filter: "later" },
     invalidField: "filter",
-  },
-  {
-    name: "list_maintenance_logs",
-    happyArgs: { property_id: PROPERTY_ID, item_id: ITEM_ID, limit: 20 },
-    arrangeHappy: () => {
-      mocks.listRecentLogs.mockResolvedValue([logFixture]);
-    },
-    expectHappy: (result) => {
-      expect(result).toEqual({ logs: [logFixture] });
-      expect(mocks.listRecentLogs).toHaveBeenCalledWith(adminActor, PROPERTY_ID, {
-        itemId: ITEM_ID,
-        limit: 20,
-      });
-    },
-    emptyArgs: { property_id: PROPERTY_ID },
-    arrangeEmpty: () => {
-      mocks.listRecentLogs.mockResolvedValue([]);
-    },
-    expectEmpty: (result) => {
-      expect(result).toEqual({ logs: [] });
-      expect(mocks.listRecentLogs).toHaveBeenCalledWith(adminActor, PROPERTY_ID, {
-        itemId: undefined,
-        limit: 50,
-      });
-    },
-    invalidArgs: {},
-    invalidField: "property_id",
   },
   {
     name: "list_loans",
@@ -831,7 +769,7 @@ const CASES: ToolCase[] = [
     actor: adminActor,
     happyArgs: {
       property_id: PROPERTY_ID,
-      actor_id: "actor-1",
+      actor_id: ACTOR_ID,
       entity_type: "item",
       action: "create",
       from: "2026-01-01T00:00:00.000Z",
@@ -845,7 +783,7 @@ const CASES: ToolCase[] = [
     expectHappy: (result) => {
       expect(result).toEqual(auditPageFixture);
       expect(mocks.listAuditEvents).toHaveBeenCalledWith(adminActor, {
-        actorId: "actor-1",
+        actorId: ACTOR_ID,
         entityType: "item",
         action: "create",
         from: "2026-01-01T00:00:00.000Z",
@@ -957,8 +895,39 @@ describe("MCP handler edge cases", () => {
     mocks.getPortfolioOverview.mockResolvedValue(portfolioFixture);
     const result = await invoke("get_overview", adminActor, {});
     expect(result).toEqual(portfolioFixture);
+    expect(result).toMatchObject({
+      properties: [{ role: "owner", memberCount: 2, itemCount: 3 }],
+    });
     expect(mocks.getPortfolioOverview).toHaveBeenCalledWith(adminActor);
     expect(mocks.getOverview).not.toHaveBeenCalled();
+  });
+
+  it("list_maintenance view=logs lists recent logs without querying plans", async () => {
+    mocks.listRecentLogs.mockResolvedValue([logFixture]);
+    const result = await invoke("list_maintenance", adminActor, {
+      property_id: PROPERTY_ID,
+      view: "logs",
+      item_id: ITEM_ID,
+    });
+    expect(result).toEqual({ logs: [logFixture] });
+    expect(mocks.listRecentLogs).toHaveBeenCalledWith(adminActor, PROPERTY_ID, {
+      itemId: ITEM_ID,
+      limit: 50,
+    });
+    expect(mocks.listPlans).not.toHaveBeenCalled();
+  });
+
+  it("list_maintenance view=logs honours an explicit limit", async () => {
+    mocks.listRecentLogs.mockResolvedValue([]);
+    await invoke("list_maintenance", adminActor, {
+      property_id: PROPERTY_ID,
+      view: "logs",
+      limit: 5,
+    });
+    expect(mocks.listRecentLogs).toHaveBeenCalledWith(adminActor, PROPERTY_ID, {
+      itemId: undefined,
+      limit: 5,
+    });
   });
 
   it("get_metric_data slices readings and reports truncation", async () => {
@@ -1032,7 +1001,6 @@ describe("MCP handler edge cases", () => {
     await expect(
       invoke("list_loans", adminActor, {
         property_id: PROPERTY_ID,
-        status: "all",
         item_id: ITEM_ID,
       }),
     ).resolves.toEqual({ loans: [loanOverdue, loanOpen, loanReturned] });
@@ -1109,24 +1077,6 @@ describe("MCP handler edge cases", () => {
 });
 
 describe("MCP resources", () => {
-  it("returns system status to app admins", async () => {
-    mocks.getSystemStatus.mockReturnValue(systemStatusFixture);
-    await expect(
-      readResourcePayload(adminActor, "hearth://system/status"),
-    ).resolves.toEqual({
-      mimeType: "application/json",
-      payload: systemStatusFixture,
-    });
-    expect(mocks.getSystemStatus).toHaveBeenCalledTimes(1);
-  });
-
-  it("rejects system status for non-admin callers", async () => {
-    await expect(
-      readResourcePayload(memberActor, "hearth://system/status"),
-    ).rejects.toBeInstanceOf(ForbiddenError);
-    expect(mocks.getSystemStatus).not.toHaveBeenCalled();
-  });
-
   it("returns property taxonomy for a valid UUID resource URI", async () => {
     mocks.getPropertyTaxonomy.mockResolvedValue(taxonomyFixture);
     await expect(

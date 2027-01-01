@@ -228,6 +228,13 @@ describe("MCP scope enforcement", () => {
     );
     expect(TOOL_REQUIRED_SCOPES.search_items).toEqual(["read:item"]);
     expect(TOOL_REQUIRED_SCOPES.list_projects).toEqual(["read:project"]);
+    expect(TOOL_REQUIRED_SCOPES.list_maintenance).toEqual([
+      "read:maintenance_plan",
+      "read:maintenance_log",
+    ]);
+    expect(Object.keys(TOOL_REQUIRED_SCOPES)).not.toEqual(
+      expect.arrayContaining(["list_properties", "list_maintenance_logs"]),
+    );
     expect(TOOL_REQUIRED_SCOPES.get_overview).toEqual(
       expect.arrayContaining([
         "read:property",
@@ -242,13 +249,13 @@ describe("MCP scope enforcement", () => {
     );
   });
 
-  it("maps resource URIs to required scopes and rejects unknown resources", () => {
-    expect(requiredScopesForResource("hearth://system/status")).toEqual(["read:system"]);
+  it("maps the taxonomy resource URI to required scopes and rejects removed resources", () => {
     expect(
       requiredScopesForResource(
         "hearth://properties/11111111-1111-4111-8111-111111111111/taxonomy",
       ),
     ).toEqual(["read:location", "read:category", "read:field_definition"]);
+    expect(() => requiredScopesForResource("hearth://system/status")).toThrow(NotFoundError);
     expect(() => requiredScopesForResource("hearth://unknown/thing")).toThrow(NotFoundError);
   });
 

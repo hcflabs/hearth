@@ -33,7 +33,7 @@ could learn from the source. "Primitive" is the v1 MCP decision.
 
 | # | Source / data | Module, function or query | What it contains | Primitive (v1) |
 |---|---|---|---|---|
-| 1 | Homes / properties | `src/server/services/properties.ts`: `listAccessibleProperties`, `listPropertySummaries`, `getProperty`, `getPropertyBySlug` | Property records (name, slug, kind, address fields, currency, timezone, notes), caller role, member/item counts | **tool** `list_properties`; portfolio data also in `get_overview` |
+| 1 | Homes / properties | `src/server/services/properties.ts`: `listAccessibleProperties`, `listPropertySummaries`, `getProperty`, `getPropertyBySlug` | Property records (name, slug, kind, address fields, currency, timezone, notes), caller role, member/item counts | **tool** `get_overview` portfolio mode (includes role, member count, address fields and totals) |
 | 2 | Property members | `src/server/services/properties.ts`: `listMembers` | Member names, emails, roles (owner/editor/viewer) | nothing (owner-only PII; configuration, not home data) |
 | 3 | Invitations | `src/server/services/invitations.ts`: `listInvitations`, `listAllInvitations` | Invitee emails, roles, token hashes, status | nothing v1 |
 | 4 | API tokens | `src/server/services/tokens.ts`: `listTokenKeys`, `verifyApiToken` | Token metadata, prefix, scopes, property binding; auth material | nothing exposed as a tool; `verifyApiToken` is used by the server auth resolver |
@@ -45,7 +45,7 @@ could learn from the source. "Primitive" is the v1 MCP decision.
 | 10 | Item labels / QR | `src/server/services/inventory/labels.ts`: `getItemLabel`, `ensureAssetTag` | Asset tag, deep link URL, generated QR PNG data URL | nothing v1 (`assetTag` is already on the item; label generation writes audit and returns binary data) |
 | 11 | Loans | `src/server/services/inventory/loans.ts`: `listLoans`, `listPropertyLoans` | Item, borrower name/contact, loaned/due/returned dates, notes, overdue flag | **tool** `list_loans`; item-scoped loans also in `get_item` |
 | 12 | Maintenance plans | `src/server/services/inventory/maintenance.ts`: `listPlans`, `getPlan` | Plan name, instructions, parts, provider/contact, interval, last/next due, cost, due state | **tool** `list_maintenance`; item-scoped plans also in `get_item` |
-| 13 | Maintenance logs | `src/server/services/inventory/maintenance.ts`: `listRecentLogs`, `listLogs` | Performed date, item/plan, cost, notes, performer | **tool** `list_maintenance_logs`; recent item logs also in `get_item` |
+| 13 | Maintenance logs | `src/server/services/inventory/maintenance.ts`: `listRecentLogs`, `listLogs` | Performed date, item/plan, cost, notes, performer | **tool** `list_maintenance` (`view: "logs"`); recent item logs also in `get_item` |
 | 14 | Attachments metadata and files | `src/server/services/inventory/attachments.ts`: `listAttachments`, `getAttachment`, `readAttachmentFile`, `readAttachmentThumbnail` | File metadata (kind, filename, caption, MIME type, size, primary flag, entity) and stored bytes/thumbnails | **tool** `list_attachments` (metadata only; file bytes/thumbnails out of scope v1) |
 | 15 | Insurance / valuation report | `src/server/services/inventory/reports.ts`: `getInsuranceReport` | Totals by currency, grouped valuation rows, missing photo/receipt counts | **tool** `get_insurance_report` |
 | 16 | Projects | `src/server/services/projects.ts`: `listProjects`, `getProject` | Project name, description, status, priority, budget/actual/remaining summary, dates, tags | **tool** `list_projects`, `get_project` |
@@ -57,7 +57,7 @@ could learn from the source. "Primitive" is the v1 MCP decision.
 | 22 | Dataset rows | `src/server/services/datasets.ts`: `listRows` | Row JSON data and external id | **tool** `query_dataset` |
 | 23 | Overview and alerts | `src/server/services/overview.ts`: `getOverview`, `getPortfolioOverview` | Totals, counts, alert queue (maintenance/warranty/expiry/low stock/loans), recent audit per property | **tool** `get_overview` |
 | 24 | Audit events | `src/server/services/audit.ts`: `listAuditEvents` (admin-only); `overview.recentAuditFor`; new `listPropertyAuditEvents` | Audit trail: action, entity, actor, diff, timestamp | **tool** `list_audit_events` |
-| 25 | System status and non-secret config | `src/server/services/system.ts`: `getSystemStatus`; `src/server/config.ts` | App name, environment, feature/provider booleans, upload/import limits, alert windows | **resource** `hearth://system/status` |
+| 25 | System status and non-secret config | `src/server/services/system.ts`: `getSystemStatus`; `src/server/config.ts` | App name, environment, feature/provider booleans, upload/import limits, alert windows | nothing v1 (removed from MCP; `/admin/system` UI only) |
 | 26 | Own account and sessions | `src/server/services/account.ts`: `getOwnProfile`, `listOwnSessions` | Own name/email, session metadata and tokens | nothing v1 (account/security data, not home data) |
 | 27 | Admin user management | `src/server/services/users.ts`: `adminListUsers`, `adminCreateUser`, `adminSetRole`, `adminBanUser`, `adminResetPassword`, etc. | User accounts, roles, ban state | nothing v1 |
 | 28 | Import / export | `src/server/services/importExport/bundle.ts`: `exportBundle`, `importBundle`; `csv.ts`: `exportModuleCsv`; `import.ts`: `dryRunImport`, `commitImport` | Whole-property bundle (including attachment zip), per-module CSV, dry-run/commit imports | nothing v1 (import is a write; bundle export is large and includes seeded/secret-adjacent data) |
@@ -76,7 +76,7 @@ could learn from the source. "Primitive" is the v1 MCP decision.
    existing `requirePropertyAccess`/`getEffectiveRole` authorization path.
 4. **One parameterized tool per query shape.** Filters, paging, date windows,
    and grouping are schema parameters rather than one tool per filter.
-5. **Small surface.** 16 tools and 2 resources. No tool for admin/account/token
+5. **Small surface.** 14 tools and 1 resource template. No tool for admin/account/token
    management, imports, exports, or binary file content.
 6. **Bounded responses.** List limits are capped at 200; metric series capped at
    5,000 buckets by the existing service; dataset rows capped at 200 per page.
@@ -160,38 +160,15 @@ Shared type references used below:
 All tool definitions set MCP annotations:
 `{ "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false }`.
 
-### 5.1 `list_properties`
-
-Description: "List the Hearth properties (homes) this MCP token can access, with
-the caller's role, member count and active item count. Use the returned `id`
-as `property_id` in other tools. If the token is property-scoped, only that
-property is returned."
-
-Input schema:
-
-```json
-{
-  "type": "object",
-  "properties": {},
-  "additionalProperties": false
-}
-```
-
-Return: `{ "properties": [ { ...Property, "role": "owner|editor|viewer|admin",
-"memberCount": 0, "itemCount": 0, "totalValueCents": 0 } ] }`. `totalValueCents`
-is the current value of active inventory in the property's currency. A
-property-scoped token is filtered before returning; no other property's
-name/address may leak.
-
-Maps to: `listPropertySummaries(actor)` + new `listScopedPropertySummaries(actor)`
-(token-binding filter; section 7).
-
-### 5.2 `get_overview`
+### 5.1 `get_overview`
 
 Description: "Get a household overview: inventory counts and money totals by
 currency, active projects, overdue tasks, maintenance/warranty/expiry/low-stock
-and loan alerts, and recent audit activity. Omit `property_id` for a portfolio
-overview across every accessible property."
+and loan alerts. With `property_id`, also includes that property's 10 most
+recent audit events. Omit `property_id` for a portfolio overview across every
+accessible property, including each property's role, member count, item count,
+address fields and total inventory value (portfolio mode does not include
+recent audit events)."
 
 Input schema:
 
@@ -213,13 +190,14 @@ Return:
   inventory in the property's currency and matches `totalsByCurrency[currency].currentValueCents`.
 - Without `property_id`: `PortfolioOverview` — `{ properties: [
   PropertyPortfolioSummary ], alerts, totalsByCurrency }`. Each property
-  summary carries `totalValueCents` in its own currency; cross-property totals
-  stay grouped by currency.
+  summary carries `role`, `memberCount`, address fields, item count and
+  `totalValueCents` in its own currency; cross-property totals stay grouped by
+  currency. Portfolio mode does not include `recentAudit`.
 
 Maps to: `getOverview(actor, property_id)` or `getPortfolioOverview(actor)`
 (`src/server/services/overview.ts`).
 
-### 5.3 `search_items`
+### 5.2 `search_items`
 
 Description: "Search and filter inventory items for a property. Supports text
 search (`q`), location subtree, category, status, condition, tag, warranty
@@ -265,7 +243,7 @@ Return: `{ "items": ItemListRow[], "total": 0, "page": 1, "limit": 50 }`.
 
 Maps to: `listItems(actor, property_id, query)` (`src/server/services/inventory/items.ts`).
 
-### 5.4 `get_item`
+### 5.3 `get_item`
 
 Description: "Get one inventory item with its full record, item links, loans,
 maintenance plans and the 20 most recent maintenance logs for that item. Use
@@ -294,11 +272,14 @@ Maps to: new composite `getItemDetail(actor, item_id)` (section 7) calling
 `listRecentLogs(actor, propertyId, { itemId: item_id, limit: 20 })`
 (`maintenance.ts`).
 
-### 5.5 `list_maintenance`
+### 5.4 `list_maintenance`
 
-Description: "List maintenance plans for a property, optionally filtered by due
-state or item. `overdue`, `upcoming` and `active` use Hearth's alert window
-(`MAINTENANCE_UPCOMING_DAYS`)."
+Description: "List maintenance plans or recent maintenance logs for a property.
+`view: \"plans\"` (default) lists maintenance plans, optionally filtered by due
+state (`overdue`, `upcoming`, `active` use Hearth's alert window
+`MAINTENANCE_UPCOMING_DAYS`) or item. `view: \"logs\"` lists recent completed
+maintenance logs newest first, optionally restricted by item; `filter` applies
+only to plans."
 
 Input schema:
 
@@ -307,47 +288,28 @@ Input schema:
   "type": "object",
   "properties": {
     "property_id": { "type": "string", "format": "uuid" },
-    "filter": { "enum": ["all", "overdue", "upcoming", "active"], "default": "all" },
+    "view": { "enum": ["plans", "logs"], "default": "plans" },
+    "filter": { "enum": ["overdue", "upcoming", "active"] },
     "item_id": { "type": "string", "format": "uuid" },
-    "limit": { "type": "integer", "minimum": 1, "maximum": 200, "default": 100 }
+    "limit": { "type": "integer", "minimum": 1, "maximum": 200 }
   },
   "required": ["property_id"],
   "additionalProperties": false
 }
 ```
 
-Return: `{ "plans": MaintenancePlanView[], "total": 0, "limit": 100 }` where
-`total` is the count before applying `limit`.
+Return:
+- `view: "plans"` (default): `{ "plans": MaintenancePlanView[], "total": 0,
+  "limit": 100 }` where `total` is the count before applying `limit`. `limit`
+  defaults to 100 for plans.
+- `view: "logs"`: `{ "logs": MaintenanceLogView[] }`, newest first. `limit`
+  defaults to 50 for logs.
 
 Maps to: `listPlans(actor, property_id, filter, item_id)` with adapter-level
-`limit` slicing (`src/server/services/inventory/maintenance.ts`).
-
-### 5.6 `list_maintenance_logs`
-
-Description: "List recent maintenance log entries for a property, newest first.
-Optionally restrict to one item."
-
-Input schema:
-
-```json
-{
-  "type": "object",
-  "properties": {
-    "property_id": { "type": "string", "format": "uuid" },
-    "item_id": { "type": "string", "format": "uuid" },
-    "limit": { "type": "integer", "minimum": 1, "maximum": 200, "default": 50 }
-  },
-  "required": ["property_id"],
-  "additionalProperties": false
-}
-```
-
-Return: `{ "logs": MaintenanceLogView[] }`.
-
-Maps to: `listRecentLogs(actor, property_id, { itemId, limit })`
+`limit` slicing, or `listRecentLogs(actor, property_id, { itemId, limit })`
 (`src/server/services/inventory/maintenance.ts`).
 
-### 5.7 `list_loans`
+### 5.5 `list_loans`
 
 Description: "List item loans for a property, optionally filtered by status
 (`open`, `returned`, `overdue`) or item. Includes borrower and due-date
@@ -360,7 +322,7 @@ Input schema:
   "type": "object",
   "properties": {
     "property_id": { "type": "string", "format": "uuid" },
-    "status": { "enum": ["all", "open", "returned", "overdue"], "default": "all" },
+    "status": { "enum": ["open", "returned", "overdue"] },
     "item_id": { "type": "string", "format": "uuid" }
   },
   "required": ["property_id"],
@@ -377,7 +339,7 @@ with adapter-level filtering over that already property-scoped result:
 `listPropertyLoans` (rather than `listLoans(item_id)`) guarantees the returned
 item belongs to the requested property.
 
-### 5.8 `list_projects`
+### 5.6 `list_projects`
 
 Description: "List projects for a property with budget/actual/remaining
 summaries, optionally filtered by status, priority and text search."
@@ -403,7 +365,7 @@ Return: `{ "projects": ProjectView[] }`.
 
 Maps to: `listProjects(actor, property_id, query)` (`src/server/services/projects.ts`).
 
-### 5.9 `get_project`
+### 5.7 `get_project`
 
 Description: "Get one project with its summary, active tasks and expenses."
 
@@ -427,7 +389,7 @@ Maps to: new composite `getProjectDetail(actor, project_id)` (section 7)
 calling `getProject`, `listTasks`, `listExpenses`
 (`src/server/services/projects.ts`).
 
-### 5.10 `list_metrics`
+### 5.8 `list_metrics`
 
 Description: "List metric definitions for a property with their latest value,
 latest recorded date and delta against target."
@@ -449,12 +411,13 @@ Return: `{ "metrics": MetricView[] }`.
 
 Maps to: `listMetrics(actor, property_id)` (`src/server/services/metrics.ts`).
 
-### 5.11 `get_metric_data`
+### 5.9 `get_metric_data`
 
 Description: "Read a metric's time series or raw readings. `view: \"series\"`
-returns bucketed aggregates (`from` and `to` required, `bucket` day/week/month)
-and enforces the service's 5,000-bucket cap. `view: \"readings\"` returns raw
-readings, optionally date-filtered."
+returns bucketed aggregates (`from` and `to` required, `bucket` day/week/month;
+`limit` is ignored) and enforces the service's 5,000-bucket cap. `view:
+\"readings\"` returns raw readings, optionally date-filtered and capped by
+`limit` (`bucket` is ignored)."
 
 Input schema:
 
@@ -487,7 +450,7 @@ Maps to: `getMetric(actor, metric_id)` + `getMetricSeries(actor, metric_id,
 { from, to, bucket })` or `listReadings(actor, metric_id, { from, to })`
 (`src/server/services/metrics.ts`), with adapter `limit` slicing.
 
-### 5.12 `list_datasets`
+### 5.10 `list_datasets`
 
 Description: "List datasets stored for a property, including their typed column
 schemas and row counts."
@@ -510,7 +473,7 @@ Return: `{ "datasets": DatasetView[] }` (`DatasetView` includes `columns` and
 
 Maps to: `listDatasets(actor, property_id)` (`src/server/services/datasets.ts`).
 
-### 5.13 `query_dataset`
+### 5.11 `query_dataset`
 
 Description: "Read one page of rows from a dataset, with its column schema.
 `search` matches the row JSON or external id."
@@ -537,7 +500,7 @@ Return: `{ "dataset": { "id", "name", "description", "columns", "rowCount" },
 Maps to: `getDataset(actor, dataset_id)` + `listRows(actor, dataset_id,
 { search, limit, offset })` (`src/server/services/datasets.ts`).
 
-### 5.14 `list_attachments`
+### 5.12 `list_attachments`
 
 Description: "List file/photo metadata attached to a property entity (item,
 loan, maintenance log, project, task, expense, metric or dataset row). Returns
@@ -568,7 +531,7 @@ Maps to: `listAttachments(actor, { propertyId, entityType, entityId })`
 (`src/server/services/inventory/attachments.ts`) + `toPublicAttachment`
 sanitizer (section 7).
 
-### 5.15 `list_audit_events`
+### 5.13 `list_audit_events`
 
 Description: "List audit events newest first. App admins may query across the
 whole instance or filter by property; other callers must provide a
@@ -582,8 +545,19 @@ Input schema:
   "type": "object",
   "properties": {
     "property_id": { "type": "string", "format": "uuid" },
-    "actor_id": { "type": "string", "minLength": 1, "maxLength": 200 },
-    "entity_type": { "type": "string", "minLength": 1, "maxLength": 100 },
+    "actor_id": { "type": "string", "format": "uuid" },
+    "entity_type": {
+      "enum": [
+        "item", "item_link", "item_loan", "item_field_definition",
+        "location", "item_category", "maintenance_plan", "maintenance_log",
+        "project", "task", "project_expense", "metric", "dataset",
+        "dataset_row", "property", "user", "invitation", "api_token",
+        "pet", "pet_weight_entry", "pet_health_record", "pet_vaccination",
+        "pet_insurance_policy", "pet_emergency_vet",
+        "pet_handling_instructions", "pet_file", "share_booklet", "room",
+        "room_change", "room_media_asset", "room_project_link"
+      ]
+    },
     "action": { "type": "string", "minLength": 1, "maxLength": 200 },
     "from": { "type": "string", "format": "date-time" },
     "to": { "type": "string", "format": "date-time" },
@@ -606,11 +580,11 @@ Maps to: `listAuditEvents(actor, query)` for admins
 (`src/server/services/audit.ts`); new `listPropertyAuditEvents(actor,
 property_id, query)` for property-scoped non-admin reads (section 7).
 
-### 5.16 `get_insurance_report`
+### 5.14 `get_insurance_report`
 
 Description: "Build the valuation/insurance schedule for a property. Returns
-money totals by currency, groups of item valuation rows by category, location
-or currency, and counts of items missing a photo or receipt."
+money totals by currency, groups of item valuation rows by category or
+location, and counts of items missing a photo or receipt."
 
 Input schema:
 
@@ -623,7 +597,7 @@ Input schema:
     "category_id": { "type": "string", "format": "uuid" },
     "status": { "enum": ["owned", "loaned", "sold", "disposed", "lost"] },
     "missing_documents": { "type": "boolean" },
-    "group_by": { "enum": ["category", "location", "currency"], "default": "category" }
+    "group_by": { "enum": ["category", "location"], "default": "category" }
   },
   "required": ["property_id"],
   "additionalProperties": false
@@ -668,20 +642,8 @@ Resources are read-only, addressed by URI. No subscriptions/notifications in v1.
   (`inventory/categories.ts`), `listFieldDefinitions`
   (`inventory/fieldDefinitions.ts`).
 
-### 6.2 `hearth://system/status`
-
-- **Name:** `system_status`
-- **Description:** "Non-secret Hearth configuration summary: app name,
-  environment, enabled auth providers, upload/import limits, and alert windows.
-  Admin only."
-- **MIME type:** `application/json`
-- **Fixed URI:** `hearth://system/status`
-- **Return:** `SystemStatus` (`getSystemStatus()`): `appName`, `environment`,
-  `allowSignup`, `bootstrapAdminConfigured`, `providers` booleans,
-  `smtpConfigured`, `defaultCurrency`, `uploads.maxUploadMb`,
-  `imports.maxRows`, `alertWindows`.
-- **Auth:** requires `actor.isAdmin`; non-admins receive `forbidden`.
-- **Maps to:** `getSystemStatus()` (`src/server/services/system.ts`).
+No fixed resources are exposed in v1; `tools/list`, `resources/list`, and
+`resources/templates/list` return the 14-tool / 1-template surface above.
 
 ## 7. New functions (mapping summary)
 
@@ -691,7 +653,6 @@ duplicate query logic.
 | New function | Location | Purpose |
 |---|---|---|
 | `resolveMcpActor()` | `src/server/mcp/auth.ts` | Read `HEARTH_API_TOKEN`, call `verifyApiToken`, fail fast to stderr if missing/invalid. |
-| `listScopedPropertySummaries(actor)` | `src/server/services/mcp.ts` | Wrap `listPropertySummaries(actor)`, then filter to `actor.token?.propertyId` when the token is property-bound. |
 | `getItemDetail(actor, itemId)` | `src/server/services/mcp.ts` | Compose `getItem`, `listLinks`, `listLoans`, `listPlans(..., "all", itemId)`, `listRecentLogs(..., { itemId, limit: 20 })`. |
 | `getProjectDetail(actor, projectId)` | `src/server/services/mcp.ts` | Compose `getProject`, `listTasks`, `listExpenses`. |
 | `getPropertyTaxonomy(actor, propertyId)` | `src/server/services/mcp.ts` | Enforce property read access, then compose `listLocations`, `listCategories`, `listFieldDefinitions`. |
@@ -706,12 +667,10 @@ loans, and input-name mapping (`snake_case` → existing camelCase parameters).
 
 | Tool | Existing / new function |
 |---|---|
-| `list_properties` | `listScopedPropertySummaries` (new) → `listPropertySummaries` |
 | `get_overview` | `getOverview` / `getPortfolioOverview` |
 | `search_items` | `listItems` |
 | `get_item` | `getItemDetail` (new) |
-| `list_maintenance` | `listPlans` |
-| `list_maintenance_logs` | `listRecentLogs` |
+| `list_maintenance` | `listPlans` / `listRecentLogs` |
 | `list_loans` | `listPropertyLoans` |
 | `list_projects` | `listProjects` |
 | `get_project` | `getProjectDetail` (new) |
@@ -723,7 +682,6 @@ loans, and input-name mapping (`snake_case` → existing camelCase parameters).
 | `list_audit_events` | `listAuditEvents` / `listPropertyAuditEvents` (new) |
 | `get_insurance_report` | `getInsuranceReport` |
 | resource taxonomy | `getPropertyTaxonomy` (new) |
-| resource system status | `getSystemStatus` |
 
 ## 8. Authentication, scope, sensitivity, redaction
 
@@ -754,9 +712,9 @@ loans, and input-name mapping (`snake_case` → existing camelCase parameters).
   attribution, and confirmation UX are designed.
 - **Property-scoped tokens for AI clients are recommended.** A token limited to
   the household property and only `read` scope is the least-privilege default.
-- **Admin-only resource:** `hearth://system/status` requires `isAdmin` to match
-  `/admin/system`. `list_audit_events` allows admins a global view but gives
-  non-admins only property-scoped events.
+- **Audit scope:** `list_audit_events` allows admins a global view but gives
+  non-admins only property-scoped events. Per-object scope requirements are
+  defined in `docs/mcp/api-key-scopes.md`.
 
 ### 8.2 Sensitive data and redaction
 
@@ -769,7 +727,6 @@ loans, and input-name mapping (`snake_case` → existing camelCase parameters).
 | High-value item identifiers | Serial numbers, receipt numbers, barcodes, SKU, asset tags | Authorized data; returned in item results. |
 | Audit trail | `audit_events.diff` (before/after values) | Property viewers/admins only; admin global reads require `isAdmin`. |
 | Dataset contents | Arbitrary user-entered JSON in `dataset_rows.data` | Property read access only; paged with max 200 rows per call. |
-| Config summary | `SystemStatus` booleans/numbers | No secrets or URLs; admin-only resource. |
 
 Additional rules:
 
@@ -780,8 +737,9 @@ Additional rules:
   logged to stdout.
 - **Logging** goes to stderr only; log tool name, duration, actor user id, and
   error code — never the API token, authorization header, or full payload.
-- **No cross-property leakage:** property-scoped token filtering is applied in
-  `list_properties` as well as in the standard authorization functions.
+- **No cross-property leakage:** property-scoped token filtering is applied to
+  `get_overview` portfolio results as well as in the standard authorization
+  functions.
 
 ## 9. Out of scope for v1
 
@@ -809,10 +767,10 @@ Additional rules:
 
 - A server using the official MCP SDK starts over stdio with `HEARTH_API_TOKEN`
   and completes the `initialize`/`initialized` handshake.
-- `tools/list` returns exactly the 16 tools in section 5 with matching schemas,
+- `tools/list` returns exactly the 14 tools in section 5 with matching schemas,
   names, descriptions, and read-only annotations.
-- `resources/templates/list` and `resources/list` expose the 2 resources in
-  section 6.
+- `resources/templates/list` exposes the 1 resource template in section 6 and
+  `resources/list` returns no fixed resources.
 - Each handler is a thin adapter over the mapped existing function or one of
   the new functions in section 7; no duplicated SQL/business logic.
 - Invalid input returns a structured `isError: true` JSON error with no stack
