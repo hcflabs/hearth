@@ -70,6 +70,7 @@ interface AppShellProps {
 const MODULE_LABELS: Record<string, string> = {
   inventory: "Inventory",
   projects: "Projects",
+  pets: "Pets",
   metrics: "Metrics",
   datasets: "Datasets",
   admin: "Admin",
@@ -116,7 +117,11 @@ function buildCrumbs(pathname: string, properties: PropertyOption[]): Crumb[] {
       href: segments.length > 1 ? `/${top}` : undefined,
     });
     for (const part of segments.slice(1)) {
-      crumbs.push({ label: prettifySegment(part) });
+      if (top === "pets") {
+        crumbs.push({ label: part === "new" ? "Add a pet" : "Pet details" });
+      } else {
+        crumbs.push({ label: prettifySegment(part) });
+      }
     }
   }
   return crumbs;
