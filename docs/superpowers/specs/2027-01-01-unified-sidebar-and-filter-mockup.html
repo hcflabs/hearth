@@ -1,0 +1,1184 @@
+<!doctype html>
+<html lang="en" data-theme="hearth">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Hearth — Unified sidebar and filter UX mockup</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=Fraunces:opsz,wght@9..144,600&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --background: oklch(0.985 0.012 85);
+    --foreground: oklch(0.26 0.025 55);
+    --card: oklch(0.995 0.005 85);
+    --card-foreground: oklch(0.26 0.025 55);
+    --popover: oklch(0.995 0.005 85);
+    --popover-foreground: oklch(0.26 0.025 55);
+    --primary: oklch(0.52 0.13 42);
+    --primary-foreground: oklch(0.985 0.01 85);
+    --secondary: oklch(0.95 0.015 85);
+    --secondary-foreground: oklch(0.26 0.025 55);
+    --muted: oklch(0.95 0.015 85);
+    --muted-foreground: oklch(0.50 0.02 60);
+    --accent: oklch(0.92 0.06 85);
+    --accent-foreground: oklch(0.36 0.07 50);
+    --destructive: oklch(0.52 0.18 28);
+    --success: oklch(0.48 0.09 125);
+    --warning: oklch(0.48 0.10 65);
+    --border: oklch(0.89 0.02 80);
+    --input: oklch(0.89 0.02 80);
+    --ring: oklch(0.62 0.13 45);
+    --radius: 0.75rem;
+    --sidebar: oklch(0.965 0.018 85);
+    --sidebar-foreground: oklch(0.26 0.025 55);
+    --sidebar-border: oklch(0.89 0.02 80);
+    --font-display: "Fraunces", Georgia, serif;
+    --font-body: "DM Sans", system-ui, sans-serif;
+    --review-h: 54px;
+  }
+  .dark {
+    --background: oklch(0.20 0.018 55);
+    --foreground: oklch(0.93 0.02 85);
+    --card: oklch(0.24 0.02 55);
+    --card-foreground: oklch(0.93 0.02 85);
+    --popover: oklch(0.24 0.02 55);
+    --popover-foreground: oklch(0.93 0.02 85);
+    --primary: oklch(0.72 0.12 55);
+    --primary-foreground: oklch(0.24 0.02 55);
+    --secondary: oklch(0.28 0.02 55);
+    --secondary-foreground: oklch(0.93 0.02 85);
+    --muted: oklch(0.28 0.02 55);
+    --muted-foreground: oklch(0.75 0.02 65);
+    --accent: oklch(0.32 0.04 60);
+    --accent-foreground: oklch(0.93 0.02 85);
+    --destructive: oklch(0.68 0.16 28);
+    --success: oklch(0.76 0.08 125);
+    --warning: oklch(0.78 0.10 72);
+    --border: oklch(1 0 0 / 14%);
+    --input: oklch(1 0 0 / 18%);
+    --ring: oklch(0.72 0.12 55);
+    --sidebar: oklch(0.18 0.016 55);
+    --sidebar-foreground: oklch(0.93 0.02 85);
+    --sidebar-border: oklch(1 0 0 / 14%);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: var(--font-body);
+    background: var(--background);
+    color: var(--foreground);
+    font-size: 15px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  button, input, select { font: inherit; color: inherit; }
+  a { color: inherit; text-decoration: none; }
+  h1, h2, h3 { font-family: var(--font-display); font-weight: 600; letter-spacing: -0.01em; }
+  button { cursor: pointer; background: none; border: none; }
+  [hidden] { display: none !important; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .muted { color: var(--muted-foreground); }
+  .num { font-variant-numeric: tabular-nums; }
+  :focus-visible { outline: none; box-shadow: 0 0 0 3px var(--ring); }
+
+  /* ---------- Review toolbar (not part of the product) ---------- */
+  .reviewbar {
+    position: sticky; top: 0; z-index: 100;
+    height: var(--review-h); display: flex; align-items: center; gap: 8px;
+    padding: 0 16px; overflow-x: auto; white-space: nowrap;
+    background: var(--sidebar); border-bottom: 1px dashed var(--border);
+    font-size: 12px;
+  }
+  .reviewbar .rv-label {
+    font-weight: 600; color: var(--muted-foreground); text-transform: uppercase;
+    letter-spacing: 0.14em; font-size: 10.5px; margin-right: 4px;
+  }
+  .rv-btn {
+    display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 11px;
+    border-radius: 0.625rem; border: 1px solid var(--border); color: var(--foreground);
+    background: var(--card); font-size: 12px; font-weight: 500;
+  }
+  .rv-btn:hover { background: var(--muted); }
+  .rv-btn[aria-pressed="true"] { background: var(--accent); color: var(--accent-foreground); border-color: transparent; }
+  .rv-sep { width: 1px; height: 22px; background: var(--border); flex: none; }
+
+  /* ---------- Stage / app frame ---------- */
+  .stage { display: flex; min-height: calc(100vh - var(--review-h)); align-items: flex-start; }
+  .app {
+    flex: 1; min-width: 0; display: flex; position: relative;
+    background: var(--background); color: var(--foreground);
+    min-height: calc(100vh - var(--review-h));
+  }
+  .sidebar {
+    width: 256px; flex: none; height: calc(100vh - var(--review-h));
+    position: sticky; top: var(--review-h);
+    display: flex; flex-direction: column;
+    background: var(--sidebar); color: var(--sidebar-foreground);
+    border-right: 1px solid var(--sidebar-border);
+  }
+  .side-head { padding: 20px 16px 12px; }
+  .brand { display: inline-flex; align-items: center; gap: 10px; }
+  .brand-mark {
+    width: 32px; height: 32px; border-radius: 9999px; background: var(--accent); color: var(--accent-foreground);
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+  .brand-name { font-family: var(--font-display); font-size: 18px; font-weight: 600; letter-spacing: -0.01em; color: var(--foreground); }
+  .side-scroll { flex: 1; overflow-y: auto; padding: 4px 12px 16px; }
+  .group-label {
+    padding: 14px 12px 6px; font-size: 0.65rem; font-weight: 500; letter-spacing: 0.18em;
+    text-transform: uppercase; color: var(--muted-foreground);
+  }
+  .group-label.first { padding-top: 6px; }
+  .side-divider { height: 1px; background: var(--sidebar-border); margin: 16px 0 4px; }
+  .nav-item {
+    position: relative; display: flex; align-items: center; gap: 10px;
+    padding: 8px 12px; border-radius: 0.625rem; font-size: 14px; font-weight: 500;
+    color: var(--muted-foreground); transition: background 150ms ease-out, color 150ms ease-out;
+  }
+  .nav-item:hover { background: color-mix(in oklab, var(--accent) 50%, transparent); color: var(--foreground); }
+  .nav-item.active { background: var(--accent); color: var(--accent-foreground); }
+  .nav-item .nav-ind {
+    position: absolute; left: 0; top: 6px; bottom: 6px; width: 2px; border-radius: 9999px; background: var(--primary);
+  }
+  .side-foot { border-top: 1px solid var(--sidebar-border); padding: 12px; display: grid; gap: 4px; }
+  .gh-links { display: flex; gap: 12px; padding: 4px 12px 8px; font-size: 12px; color: var(--muted-foreground); }
+  .gh-links a:hover { color: var(--foreground); }
+  .user-row { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 0.625rem; }
+  .avatar {
+    width: 28px; height: 28px; border-radius: 9999px; background: var(--secondary); color: var(--secondary-foreground);
+    display: inline-flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; flex: none;
+  }
+  .avatar.lg { width: 32px; height: 32px; }
+  .user-meta { min-width: 0; display: grid; }
+  .user-meta strong { font-size: 14px; font-weight: 500; color: var(--foreground); }
+  .user-meta span { font-size: 12px; color: var(--muted-foreground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .topbar {
+    position: sticky; top: var(--review-h); z-index: 30;
+    height: 56px; display: flex; align-items: center; gap: 8px;
+    padding: 0 24px; background: var(--background);
+    border-bottom: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
+  }
+  .crumbs { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; font-size: 14px; color: var(--muted-foreground); }
+  .crumbs .current { color: var(--foreground); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .top-actions { display: flex; align-items: center; gap: 6px; }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    height: 32px; padding: 0 10px; border-radius: 0.625rem; font-size: 14px; font-weight: 500;
+    border: 1px solid transparent; transition: background 150ms ease-out;
+  }
+  .btn.outline { background: var(--card); border-color: color-mix(in oklab, var(--border) 80%, transparent); color: var(--foreground); }
+  .btn.outline:hover { background: var(--muted); }
+  .btn.primary { background: var(--primary); color: var(--primary-foreground); }
+  .btn.primary:hover { background: color-mix(in oklab, var(--primary) 80%, transparent); }
+  .btn.sm { height: 30px; padding: 0 10px; font-size: 13px; }
+  .btn.icon { width: 32px; padding: 0; }
+  .btn.ghost { color: var(--muted-foreground); }
+  .btn.ghost:hover { background: var(--muted); color: var(--foreground); }
+  .btn[disabled] { opacity: 0.5; cursor: default; }
+  .icon-btn {
+    width: 32px; height: 32px; border-radius: 0.625rem; display: inline-flex; align-items: center; justify-content: center;
+    color: var(--muted-foreground); position: relative;
+  }
+  .icon-btn:hover { background: var(--muted); color: var(--foreground); }
+  .icon-btn.on { background: var(--accent); color: var(--accent-foreground); }
+  kbd {
+    font-family: var(--font-body); font-size: 0.65rem; border: 1px solid var(--border);
+    border-radius: 4px; padding: 0 4px; color: var(--muted-foreground);
+  }
+  .content { width: 100%; max-width: 1200px; margin: 0 auto; padding: 40px 32px; }
+  .page-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
+  .page-head .eyebrow { font-size: 12px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.2em; color: var(--muted-foreground); }
+  .page-head h1 { font-size: 32px; margin-top: 8px; line-height: 1.15; }
+  .page-head .desc { margin-top: 12px; max-width: 40rem; font-size: 14px; line-height: 1.5rem; color: var(--muted-foreground); text-wrap: pretty; }
+  .head-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+
+  /* ---------- Narrow bar ---------- */
+  .narrow-block { margin-top: 32px; display: grid; gap: 12px; }
+  .narrow-bar {
+    background: var(--card); border-radius: 1rem; padding: 16px;
+    box-shadow: 0 0 0 1px color-mix(in oklab, var(--foreground) 10%, transparent);
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  }
+  .controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .count { font-size: 14px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+  .pop-wrap { position: relative; display: inline-flex; }
+  .trig { height: 36px; padding: 0 12px; }
+  .trig .k { color: var(--muted-foreground); font-weight: 400; }
+  .trig strong { font-weight: 500; color: var(--foreground); }
+  .trig.active { background: var(--accent); color: var(--accent-foreground); border-color: transparent; }
+  .trig.active .k { color: inherit; opacity: 0.8; }
+  .trig.active strong { color: inherit; }
+  .fcount {
+    display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px;
+    border-radius: 9999px; background: var(--primary); color: var(--primary-foreground); font-size: 11px; font-weight: 600;
+  }
+  .popover {
+    position: absolute; top: calc(100% + 6px); left: 0; z-index: 80; width: 272px; max-height: 340px; overflow-y: auto;
+    background: var(--popover); color: var(--popover-foreground); border-radius: 0.75rem; padding: 6px;
+    box-shadow: 0 0 0 1px color-mix(in oklab, var(--foreground) 10%, transparent), 0 18px 40px -26px oklch(0.3 0.03 55 / 0.45);
+  }
+  .pop-title { padding: 6px 8px; font-size: 12px; color: var(--muted-foreground); font-weight: 500; }
+  .search-row { position: relative; margin: 2px 2px 6px; }
+  .search-row svg { position: absolute; left: 9px; top: 50%; transform: translateY(-50%); color: var(--muted-foreground); }
+  .search-row input {
+    width: 100%; height: 32px; padding: 0 8px 0 28px; border-radius: 0.5rem; border: 1px solid var(--border);
+    background: transparent; font-size: 13px;
+  }
+  .pick {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; text-align: left;
+    padding: 7px 8px; border-radius: 0.5rem; font-size: 14px; color: var(--popover-foreground);
+  }
+  .pick:hover { background: var(--accent); color: var(--accent-foreground); }
+  .pick .end { display: inline-flex; align-items: center; gap: 6px; color: var(--muted-foreground); font-size: 12px; }
+  .pick .check { color: var(--primary); }
+  .pop-group { padding: 8px 8px 3px; font-size: 0.65rem; font-weight: 500; letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted-foreground); }
+  .pop-sep { height: 1px; background: var(--border); margin: 6px 0; }
+  .pop-field { display: grid; gap: 4px; padding: 4px 6px; }
+  .pop-field label { font-size: 12px; color: var(--muted-foreground); }
+  .select {
+    height: 32px; padding: 0 8px; border-radius: 0.5rem; border: 1px solid var(--border);
+    background: transparent; font-size: 13px; width: 100%;
+  }
+  .chips-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 4px 0 10px; border-radius: 9999px;
+    background: var(--accent); color: var(--accent-foreground); font-size: 12px; font-weight: 500; border: none;
+  }
+  .chip:hover { background: color-mix(in oklab, var(--accent) 82%, var(--foreground) 8%); }
+  .chip .x { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: 9999px; }
+  .chip .x:hover { background: color-mix(in oklab, var(--foreground) 10%, transparent); }
+  .clear-all { font-size: 12px; color: var(--muted-foreground); text-decoration: underline; text-underline-offset: 4px; }
+  .clear-all:hover { color: var(--foreground); }
+
+  /* ---------- Results ---------- */
+  .results { margin-top: 16px; }
+  .table-card {
+    background: var(--card); border-radius: 1rem; overflow: hidden;
+    box-shadow: 0 0 0 1px color-mix(in oklab, var(--foreground) 10%, transparent);
+  }
+  .table-scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  thead th {
+    background: color-mix(in oklab, var(--muted) 40%, transparent); text-align: left; font-weight: 500;
+    color: var(--muted-foreground); padding: 10px 14px; font-size: 12.5px; white-space: nowrap;
+    border-bottom: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
+  }
+  thead th.right { text-align: right; }
+  tbody td { padding: 12px 14px; border-bottom: 1px solid color-mix(in oklab, var(--border) 70%, transparent); vertical-align: middle; }
+  tbody tr:last-child td { border-bottom: none; }
+  tbody tr:hover { background: color-mix(in oklab, var(--accent) 50%, transparent); }
+  td.right { text-align: right; font-variant-numeric: tabular-nums; }
+  .item-name { font-weight: 500; color: var(--foreground); }
+  .item-code { font-size: 12px; color: var(--muted-foreground); margin-top: 1px; }
+  .badge {
+    display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 9999px;
+    font-size: 12px; font-weight: 500; white-space: nowrap; background: var(--secondary); color: var(--secondary-foreground);
+  }
+  .badge.outline { background: transparent; box-shadow: inset 0 0 0 1px var(--border); color: var(--foreground); }
+  .badge.honey { background: var(--accent); color: var(--accent-foreground); }
+  .badge.warn { background: color-mix(in oklab, var(--warning) 18%, transparent); color: var(--muted-foreground); }
+  .badge.sage { background: color-mix(in oklab, var(--success) 18%, transparent); color: var(--foreground); }
+  .place-cell { display: inline-flex; align-items: center; gap: 6px; font-weight: 500; }
+  .place-cell svg { color: var(--muted-foreground); }
+
+  .cards-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  .phone-cards { display: grid; gap: 12px; }
+  .phone-card {
+    background: var(--card); border-radius: 1rem; padding: 16px;
+    box-shadow: 0 0 0 1px color-mix(in oklab, var(--foreground) 10%, transparent);
+    display: grid; gap: 8px;
+  }
+  .phone-card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+  .phone-card-top .item-name { font-size: 15px; }
+  .phone-card-value { font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .phone-card-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .proj-card {
+    background: var(--card); border-radius: 1rem; padding: 20px;
+    box-shadow: 0 0 0 1px color-mix(in oklab, var(--foreground) 10%, transparent);
+    display: flex; flex-direction: column; gap: 12px;
+  }
+  .proj-card h3 { font-size: 18px; line-height: 1.3; }
+  .proj-card .badge-row { display: flex; flex-wrap: wrap; gap: 6px; }
+  .proj-card .meta-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; color: var(--muted-foreground); }
+  .proj-card .budget { margin-left: auto; font-size: 12px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+  .proj-card .open-link { align-self: flex-end; font-size: 13px; font-weight: 500; color: var(--muted-foreground); display: inline-flex; align-items: center; gap: 4px; }
+  .proj-card .open-link:hover { color: var(--foreground); }
+
+  .empty-card {
+    margin-top: 24px; background: var(--card); border-radius: 1rem; padding: 32px; text-align: center;
+    box-shadow: 0 0 0 1px color-mix(in oklab, var(--foreground) 10%, transparent);
+  }
+  .empty-icon {
+    width: 48px; height: 48px; border-radius: 9999px; margin: 0 auto; background: var(--accent); color: var(--accent-foreground);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .empty-card h2 { font-size: 20px; margin-top: 16px; }
+  .empty-card p { margin: 8px auto 0; max-width: 28rem; font-size: 14px; line-height: 1.5rem; color: var(--muted-foreground); }
+  .empty-actions { margin-top: 20px; display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; }
+
+  /* ---------- Notes panel (review aid) ---------- */
+  .notes {
+    width: 340px; flex: none; position: sticky; top: var(--review-h); height: calc(100vh - var(--review-h));
+    overflow-y: auto; padding: 22px 20px; border-left: 1px dashed var(--border); background: var(--card);
+    font-size: 13px; line-height: 1.5; color: var(--foreground);
+  }
+  .stage.notes-off .notes { display: none; }
+  .notes h2 { font-size: 17px; margin-bottom: 4px; }
+  .notes .n-sub { font-size: 12px; color: var(--muted-foreground); margin-bottom: 12px; }
+  .notes h3 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.14em; color: var(--muted-foreground); font-family: var(--font-body); font-weight: 600; margin: 16px 0 6px; }
+  .notes ul { padding-left: 16px; display: grid; gap: 6px; color: var(--muted-foreground); }
+  .notes ul strong { color: var(--foreground); font-weight: 500; }
+  .notes .state-box { border-radius: 0.75rem; background: var(--muted); padding: 10px 12px; font-size: 12.5px; color: var(--foreground); margin-top: 12px; }
+  .notes code { font-size: 12px; background: var(--muted); padding: 1px 4px; border-radius: 4px; }
+
+  /* ---------- Phone variant ---------- */
+  .phone-only { display: none; }
+  .stage.phone { background: color-mix(in oklab, var(--muted) 70%, transparent); justify-content: center; padding: 24px; gap: 0; }
+  .stage.phone .app {
+    flex: none; width: 390px; max-width: 100%; flex-direction: column;
+    border-radius: 22px; overflow-y: auto; overflow-x: hidden; position: relative;
+    box-shadow: 0 0 0 1px var(--border), 0 30px 60px -30px oklch(0.3 0.03 55 / 0.45);
+    height: calc(100vh - var(--review-h) - 48px); min-height: 620px;
+  }
+  .stage.phone .sidebar { display: none; }
+  .stage.phone .phone-only { display: inline-flex; }
+  .stage.phone .desktop-only { display: none; }
+  .stage.phone .notes { position: static; width: 340px; height: calc(100vh - var(--review-h) - 48px); border: 1px dashed var(--border); border-radius: 1rem; }
+  .stage.phone .topbar { top: 0; padding: 0 12px; }
+  .stage.phone .content { padding: 24px 16px; }
+  .stage.phone .page-head h1 { font-size: 26px; }
+  .stage.phone .head-actions { width: 100%; justify-content: space-between; }
+  .stage.phone .hide-sm { display: none; }
+  .stage.phone .narrow-bar { padding: 12px; }
+  .stage.phone .table-scroll table { min-width: 640px; }
+  .stage.phone .cards-grid { grid-template-columns: 1fr; }
+  .stage.phone .chips-row { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; }
+  .stage.phone .chip { flex: none; height: 32px; padding: 0 4px 0 12px; }
+  .stage.phone .chip .x { width: 22px; height: 22px; }
+
+  .sheet-overlay { position: absolute; inset: 0; background: oklch(0.2 0.02 55 / 0.45); z-index: 60; }
+  .sheet {
+    position: absolute; left: 0; right: 0; bottom: 0; z-index: 70; background: var(--card); color: var(--foreground);
+    border-top-left-radius: 1rem; border-top-right-radius: 1rem; max-height: 82%;
+    display: flex; flex-direction: column; box-shadow: 0 -18px 40px -26px oklch(0.3 0.03 55 / 0.5);
+  }
+  .sheet.left { top: 0; right: auto; width: 300px; max-height: none; border-radius: 0; border-right: 1px solid var(--border); }
+  .sheet-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid var(--border); }
+  .sheet-head h2 { font-size: 17px; font-family: var(--font-display); }
+  .sheet-body { padding: 10px 10px 14px; overflow-y: auto; }
+  .sheet-foot { display: flex; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--border); }
+  .sheet-foot .btn { flex: 1; height: 40px; }
+  .sheet .pick { padding: 11px 8px; }
+  .sheet .sheet-nav .nav-item { padding: 10px 12px; }
+
+  @media (max-width: 1023px) {
+    .sidebar { display: none; }
+    .desktop-only { display: none; }
+    .phone-only { display: inline-flex; }
+    .content { padding: 32px 24px; }
+  }
+  @media (max-width: 639px) {
+    .cards-grid { grid-template-columns: 1fr; }
+    .notes { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; }
+  }
+</style>
+</head>
+<body>
+<div class="reviewbar" role="toolbar" aria-label="Mockup review controls">
+  <span class="rv-label">Review controls — not part of the app</span>
+  <button class="rv-btn" data-scenario="inv-all">Inventory · everything</button>
+  <button class="rv-btn" data-scenario="inv-narrow">Inventory · narrowed</button>
+  <button class="rv-btn" data-scenario="proj-all">Projects · everything</button>
+  <button class="rv-btn" data-scenario="nomatch">No matches</button>
+  <button class="rv-btn" data-scenario="empty">Nothing yet</button>
+  <span class="rv-sep"></span>
+  <button class="rv-btn" data-toggle="phone" aria-pressed="false">Phone</button>
+  <button class="rv-btn" data-toggle="dark" aria-pressed="false">Dark</button>
+  <button class="rv-btn" data-toggle="notes" aria-pressed="true">Notes</button>
+</div>
+<div class="stage" id="stage">
+  <div class="app" id="app" aria-label="Hearth mockup"></div>
+  <aside class="notes" id="notes" aria-label="Design notes"></aside>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  /* ---------- Icons (Lucide outline, 1.5 stroke) ---------- */
+  var PATHS = {
+    overview: '<rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/>',
+    inventory: '<path d="m7.5 4.27 9 5.15"/><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>',
+    projects: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+    rooms: '<circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.9 0 1.65-.75 1.65-1.7 0-.44-.18-.83-.44-1.12-.29-.29-.44-.65-.44-1.13a1.64 1.64 0 0 1 1.67-1.67h2c3.05 0 5.56-2.5 5.56-5.55C22 6 17.5 2 12 2Z"/>',
+    pets: '<circle cx="11" cy="4" r="2"/><circle cx="18" cy="8" r="2"/><circle cx="20" cy="16" r="2"/><path d="M9 10a5 5 0 0 1 5 5v3.5a3.5 3.5 0 0 1-6.84 1.05Q6.52 17.49 4.46 16.84A3.5 3.5 0 0 1 5.5 10Z"/>',
+    metrics: '<path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z"/><path d="m14.5 12.5 2-2"/><path d="m11.5 9.5 2-2"/><path d="m8.5 6.5 2-2"/><path d="m17.5 15.5 2-2"/>',
+    datasets: '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5V19A9 3 0 0 0 21 19V5"/><path d="M3 12A9 3 0 0 0 21 12"/>',
+    booklets: '<path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/>',
+    places: '<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/>',
+    settings: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
+    admin: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
+    search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+    plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+    bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
+    menu: '<line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="18" y2="18"/>',
+    panel: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/>',
+    sliders: '<line x1="4" x2="4" y1="21" y2="14"/><line x1="4" x2="4" y1="10" y2="3"/><line x1="12" x2="12" y1="21" y2="12"/><line x1="12" x2="12" y1="8" y2="3"/><line x1="20" x2="20" y1="21" y2="16"/><line x1="20" x2="20" y1="12" y2="3"/><line x1="2" x2="6" y1="14" y2="14"/><line x1="10" x2="14" y1="8" y2="8"/><line x1="18" x2="22" y1="16" y2="16"/>',
+    x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+    chev: '<path d="m6 9 6 6 6-6"/>',
+    check: '<path d="M20 6 9 17l-5-5"/>',
+    arrow: '<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>',
+    home: '<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+    filter: '<path d="M22 3H2l8 9.46V19l4 2v-8.54L22 3z"/>',
+    package: '<path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>',
+    folder: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+    spark: '<path d="M12 3v4"/><path d="M12 17v4"/><path d="M3 12h4"/><path d="M17 12h4"/>',
+    sidecollapse: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m16 15-3-3 3-3"/>'
+  };
+  function ic(name, size, cls) {
+    var s = size || 16;
+    return '<svg class="' + (cls || '') + '" width="' + s + '" height="' + s + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (PATHS[name] || '') + '</svg>';
+  }
+
+  /* ---------- Sample data ---------- */
+  var PLACES = [
+    { slug: 'lowell', name: 'Lowell House' },
+    { slug: 'cedar', name: 'Cedar Cabin' },
+    { slug: 'riverside', name: 'Riverside Duplex' }
+  ];
+  var ROOMS = {
+    lowell: [
+      { id: 'l-kitchen', name: 'Kitchen' },
+      { id: 'l-garage', name: 'Garage' },
+      { id: 'l-attic', name: 'Attic' }
+    ],
+    cedar: [
+      { id: 'c-kitchen', name: 'Kitchen' },
+      { id: 'c-loft', name: 'Loft' },
+      { id: 'c-boathouse', name: 'Boathouse' },
+      { id: 'c-garden', name: 'Garden' }
+    ],
+    riverside: [
+      { id: 'r-hall', name: 'Hallway' },
+      { id: 'r-basement', name: 'Basement' },
+      { id: 'r-kitchen', name: 'Kitchen' }
+    ]
+  };
+  var PLACE_NAME = {};
+  PLACES.forEach(function (p) { PLACE_NAME[p.slug] = p.name; });
+  function roomById(id) {
+    var found = null;
+    Object.keys(ROOMS).forEach(function (slug) {
+      ROOMS[slug].forEach(function (r) { if (r.id === id) found = { id: r.id, name: r.name, place: slug }; });
+    });
+    return found;
+  }
+
+  var ITEMS = [
+    { name: 'Chest freezer', code: 'ITM-000142', place: 'lowell', room: 'l-garage', status: 'Owned', condition: 'Good', valueCents: 42000 },
+    { name: 'Dutch oven', code: 'ITM-000118', place: 'lowell', room: 'l-kitchen', status: 'Owned', condition: 'Good', valueCents: 18000 },
+    { name: 'Espresso machine', code: 'ITM-000097', place: 'lowell', room: 'l-kitchen', status: 'Owned', condition: 'Fair', valueCents: 65000 },
+    { name: 'Snow blower', code: 'ITM-000201', place: 'lowell', room: 'l-garage', status: 'Owned', condition: 'Needs repair', valueCents: 89900 },
+    { name: 'Step ladder', code: 'ITM-000210', place: 'lowell', room: 'l-attic', status: 'Owned', condition: 'Good', valueCents: 12000 },
+    { name: 'Cast-iron skillet', code: 'ITM-000144', place: 'lowell', room: 'l-kitchen', status: 'Owned', condition: 'Good', valueCents: 8000 },
+    { name: 'Fire extinguisher', code: 'ITM-000231', place: 'lowell', room: 'l-kitchen', status: 'Owned', condition: 'Good', valueCents: 6000 },
+    { name: 'Canoe', code: 'ITM-000301', place: 'cedar', room: 'c-boathouse', status: 'Owned', condition: 'Good', valueCents: 120000 },
+    { name: 'Wood stove', code: 'ITM-000288', place: 'cedar', room: 'c-loft', status: 'Owned', condition: 'Good', valueCents: 150000 },
+    { name: 'Kayak paddle', code: 'ITM-000312', place: 'cedar', room: 'c-boathouse', status: 'On loan', condition: 'Good', valueCents: 6000 },
+    { name: 'Garden hose reel', code: 'ITM-000334', place: 'cedar', room: 'c-garden', status: 'Owned', condition: 'Good', valueCents: 4500 },
+    { name: 'Washer', code: 'ITM-000401', place: 'riverside', room: 'r-basement', status: 'Owned', condition: 'Fair', valueCents: 55000 },
+    { name: 'Bike', code: 'ITM-000389', place: 'riverside', room: 'r-basement', status: 'Owned', condition: 'Good', valueCents: 48000 },
+    { name: 'Dehumidifier', code: 'ITM-000412', place: 'riverside', room: 'r-basement', status: 'Owned', condition: 'Needs repair', valueCents: 22000 }
+  ];
+  var PROJECTS = [
+    { name: 'Kitchen refresh', place: 'lowell', room: 'l-kitchen', status: 'In progress', priority: 'High', budgetCents: 1200000 },
+    { name: 'Fix garage door', place: 'lowell', room: 'l-garage', status: 'Planned', priority: 'Medium', budgetCents: 85000 },
+    { name: 'Loft insulation', place: 'cedar', room: 'c-loft', status: 'Planned', priority: 'Low', budgetCents: 240000 },
+    { name: 'Basement dehumidification', place: 'riverside', room: 'r-basement', status: 'In progress', priority: 'High', budgetCents: 90000 },
+    { name: 'Rebuild garden fence', place: 'cedar', room: 'c-garden', status: 'Done', priority: 'Medium', budgetCents: 175000 }
+  ];
+
+  /* ---------- State ---------- */
+  var state = {
+    section: 'inventory',
+    place: null,
+    room: null,
+    forceEmpty: false,
+    popover: null,
+    sheetOpen: false,
+    mobileNav: false,
+    phone: false,
+    dark: false,
+    notes: true,
+    scenario: 'inv-all'
+  };
+  var app = document.getElementById('app');
+  var stage = document.getElementById('stage');
+  var notesEl = document.getElementById('notes');
+
+  function money(cents) {
+    if (cents === null || cents === undefined) return '—';
+    try {
+      return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(cents / 100);
+    } catch (e) { return '$' + Math.round(cents / 100); }
+  }
+  function dataset() { return state.section === 'projects' ? PROJECTS : ITEMS; }
+  function noun() { return state.section === 'projects' ? 'project' : 'item'; }
+  function plural() { return state.section === 'projects' ? 'projects' : 'items'; }
+  function visibleRows() {
+    var rows = dataset();
+    return rows.filter(function (row) {
+      if (state.place && row.place !== state.place) return false;
+      if (state.room && row.room !== state.room) return false;
+      return true;
+    });
+  }
+  function roomName(id) { var r = roomById(id); return r ? r.name : null; }
+  function placeName(slug) { return PLACE_NAME[slug] || ''; }
+  function activeChipsCount() { return (state.place ? 1 : 0) + (state.room ? 1 : 0); }
+
+  /* ---------- Sidebar ---------- */
+  var NAV_EVERYTHING = [
+    { key: 'overview', label: 'Overview', icon: 'overview' },
+    { key: 'inventory', label: 'Inventory', icon: 'inventory' },
+    { key: 'projects', label: 'Projects', icon: 'projects' },
+    { key: 'rooms', label: 'Rooms', icon: 'rooms' },
+    { key: 'pets', label: 'Pets', icon: 'pets' },
+    { key: 'metrics', label: 'Metrics', icon: 'metrics' },
+    { key: 'datasets', label: 'Datasets', icon: 'datasets' },
+    { key: 'booklets', label: 'Booklets', icon: 'booklets' }
+  ];
+  var NAV_PLACES = [{ key: 'places', label: 'Places', icon: 'places' }];
+  var NAV_ADMIN = [{ key: 'admin', label: 'Admin', icon: 'admin' }];
+
+  function navItem(item, active) {
+    return '<a href="#" class="nav-item' + (active ? ' active' : '') + '" data-act="nav" data-section="' + item.key + '"' +
+      (active ? ' aria-current="page"' : '') + '>' +
+      (active ? '<span class="nav-ind" aria-hidden="true"></span>' : '') +
+      ic(item.icon, 16) + '<span>' + item.label + '</span></a>';
+  }
+  function sidebarHTML() {
+    var current = state.section;
+    function group(items) {
+      return items.map(function (item) {
+        return navItem(item, item.key === current);
+      }).join('');
+    }
+    return '' +
+      '<div class="side-head">' +
+        '<a class="brand" href="#" data-act="brand" aria-label="Hearth">' +
+          '<span class="brand-mark">' + ic('package', 15) + '</span>' +
+          '<span class="brand-name">Hearth</span>' +
+        '</a>' +
+      '</div>' +
+      '<nav class="side-scroll" aria-label="Main">' +
+        '<p class="group-label first">EVERYTHING</p>' +
+        group(NAV_EVERYTHING) +
+        '<p class="group-label">PLACES</p>' +
+        group(NAV_PLACES) +
+        '<div class="side-divider"></div>' +
+        '<p class="group-label">ADMIN</p>' +
+        group(NAV_ADMIN) +
+      '</nav>' +
+      '<div class="side-foot">' +
+        '<div class="gh-links"><a href="#" data-act="noop">GitHub</a><a href="#" data-act="noop">Docs</a></div>' +
+        navItem({ key: 'settings', label: 'Settings', icon: 'settings' }, current === 'settings') +
+        '<div class="user-row"><span class="avatar" aria-hidden="true">CH</span>' +
+          '<span class="user-meta"><strong>Casey Hale</strong><span>casey@hearth.home</span></span>' +
+        '</div>' +
+      '</div>';
+  }
+
+  /* ---------- Top bar ---------- */
+  function topbarHTML() {
+    var sectionLabel = state.section === 'projects' ? 'Projects' : 'Inventory';
+    return '' +
+      '<header class="topbar">' +
+        '<button class="icon-btn desktop-only" aria-label="Hide sidebar">' + ic('panel', 16) + '</button>' +
+        '<button class="icon-btn phone-only" data-act="mobile-nav-open" aria-label="Open navigation">' + ic('menu', 16) + '</button>' +
+        '<nav class="crumbs" aria-label="Breadcrumb">' +
+          '<span>Everything</span><span aria-hidden="true">›</span><span class="current">' + sectionLabel + '</span>' +
+        '</nav>' +
+        '<div class="top-actions">' +
+          '<button class="btn outline sm" aria-label="Search ⌘K">' + ic('search', 14) + '<span class="hide-sm">Search</span><kbd class="hide-sm">⌘K</kbd></button>' +
+          '<button class="btn outline sm" aria-label="Add">' + ic('plus', 14) + '<span class="hide-sm">Add</span></button>' +
+          '<button class="icon-btn" aria-label="Alerts">' + ic('bell', 16) + '</button>' +
+          '<span class="avatar lg" aria-hidden="true">CH</span>' +
+        '</div>' +
+      '</header>';
+  }
+
+  /* ---------- Narrow controls ---------- */
+  function countText() {
+    var total = dataset().length;
+    var shown = visibleRows().length;
+    if (!state.place && !state.room) {
+      return total + ' ' + plural() + ' across ' + PLACES.length + ' places';
+    }
+    return shown + ' of ' + total + ' ' + plural();
+  }
+
+  function placeCounts() {
+    var counts = {};
+    PLACES.forEach(function (p) { counts[p.slug] = 0; });
+    dataset().forEach(function (row) { counts[row.place] = (counts[row.place] || 0) + 1; });
+    return counts;
+  }
+
+  function placeListHTML() {
+    var counts = placeCounts();
+    var html = '' +
+      '<button class="pick" data-act="pick-place" data-place="">' +
+        '<span>Any place</span>' +
+        '<span class="end">' + dataset().length + ' ' + plural() + (state.place === null ? ' <span class="check">' + ic('check', 14) + '</span>' : '') + '</span>' +
+      '</button>';
+    PLACES.forEach(function (p) {
+      var checked = state.place === p.slug;
+      html += '<button class="pick" data-act="pick-place" data-place="' + p.slug + '">' +
+        '<span>' + p.name + '</span>' +
+        '<span class="end">' + counts[p.slug] + ' ' + (counts[p.slug] === 1 ? noun() : plural()) +
+        (checked ? ' <span class="check">' + ic('check', 14) + '</span>' : '') + '</span>' +
+      '</button>';
+    });
+    return html;
+  }
+
+  function roomGroupsHTML() {
+    var slugs = state.place ? [state.place] : PLACES.map(function (p) { return p.slug; });
+    var html = '';
+    var any = false;
+    slugs.forEach(function (slug) {
+      var rooms = ROOMS[slug] || [];
+      if (rooms.length === 0) return;
+      any = true;
+      html += '<p class="pop-group">' + PLACE_NAME[slug] + '</p>';
+      rooms.forEach(function (r) {
+        var checked = state.room === r.id;
+        html += '<button class="pick" data-act="pick-room" data-room="' + r.id + '" data-place="' + slug + '">' +
+          '<span>' + r.name + '</span>' +
+          (checked ? '<span class="end"><span class="check">' + ic('check', 14) + '</span></span>' : '') +
+        '</button>';
+      });
+    });
+    if (!any) html += '<p class="pop-title">No rooms recorded for this place yet.</p>';
+    return html;
+  }
+
+  function roomListHTML() {
+    return '' +
+      '<button class="pick" data-act="pick-room" data-room="">' +
+        '<span>Any room</span>' +
+        (state.room === null ? '<span class="end"><span class="check">' + ic('check', 14) + '</span></span>' : '') +
+      '</button>' +
+      roomGroupsHTML();
+  }
+
+  function placePopoverHTML() {
+    return '<div class="popover" role="dialog" aria-label="Narrow by place">' +
+      '<p class="pop-title">Narrow by place</p>' +
+      '<div class="search-row">' + ic('search', 14) + '<input type="text" id="place-search" placeholder="Find a place" aria-label="Find a place" /></div>' +
+      placeListHTML() +
+      '<div class="pop-sep"></div>' +
+      '<button class="pick muted" data-act="noop">Manage places</button>' +
+    '</div>';
+  }
+  function roomPopoverHTML() {
+    return '<div class="popover" role="dialog" aria-label="Narrow by room">' +
+      '<p class="pop-title">Narrow by room</p>' +
+      roomListHTML() +
+    '</div>';
+  }
+  function filtersPopoverHTML() {
+    return '<div class="popover" role="dialog" aria-label="More filters">' +
+      '<p class="pop-title">More filters</p>' +
+      '<div class="pop-field"><label>Category</label><select class="select"><option>Any category</option><option>Appliances</option><option>Tools</option><option>Outdoor</option></select></div>' +
+      '<div class="pop-field"><label>Status</label><select class="select"><option>Any status</option><option>Owned</option><option>On loan</option><option>Sold</option></select></div>' +
+      '<div class="pop-field"><label>Condition</label><select class="select"><option>Any condition</option><option>Good</option><option>Fair</option><option>Needs repair</option></select></div>' +
+      '<div class="pop-sep"></div>' +
+      '<p class="pop-title" style="font-weight:400">Existing module filters stay here — place and room sit beside them, not above them.</p>' +
+    '</div>';
+  }
+
+  function triggerPlaceHTML() {
+    var active = state.place !== null;
+    return '<div class="pop-wrap">' +
+      '<button class="btn outline trig' + (active ? ' active' : '') + '" data-act="pop-place" aria-expanded="' + (state.popover === 'place') + '">' +
+        ic('places', 15) +
+        '<span class="k">Place:</span> <strong>' + (active ? placeName(state.place) : 'Any place') + '</strong>' +
+        ic('chev', 14) +
+      '</button>' +
+      (state.popover === 'place' ? placePopoverHTML() : '') +
+    '</div>';
+  }
+  function triggerRoomHTML() {
+    var active = state.room !== null;
+    var label = active ? roomName(state.room) : 'Any room';
+    return '<div class="pop-wrap">' +
+      '<button class="btn outline trig' + (active ? ' active' : '') + '" data-act="pop-room" aria-expanded="' + (state.popover === 'room') + '">' +
+        ic('spark', 15) +
+        '<span class="k">Room:</span> <strong>' + label + '</strong>' +
+        ic('chev', 14) +
+      '</button>' +
+      (state.popover === 'room' ? roomPopoverHTML() : '') +
+    '</div>';
+  }
+
+  function chipsHTML() {
+    if (!state.place && !state.room) return '';
+    var html = '<div class="chips-row" role="group" aria-label="Applied filters">';
+    if (state.place) {
+      html += '<button class="chip" data-act="clear-place" aria-label="Remove Place: ' + placeName(state.place) + '">' +
+        placeName(state.place) + '<span class="x" aria-hidden="true">' + ic('x', 12) + '</span></button>';
+    }
+    if (state.room) {
+      html += '<button class="chip" data-act="clear-room" aria-label="Remove Room: ' + roomName(state.room) + '">' +
+        roomName(state.room) + '<span class="x" aria-hidden="true">' + ic('x', 12) + '</span></button>';
+    }
+    html += '<button class="clear-all" data-act="clear-all">Clear all</button></div>';
+    return html;
+  }
+
+  function narrowBarHTML() {
+    if (state.phone) {
+      var n = activeChipsCount();
+      return '<div class="narrow-block">' +
+        '<div class="narrow-bar">' +
+          '<div class="controls">' +
+            '<button class="btn outline trig" data-act="sheet-open" aria-haspopup="dialog">' +
+              ic('sliders', 15) + '<span>Filters</span>' + (n ? '<span class="fcount">' + n + '</span>' : '') +
+            '</button>' +
+          '</div>' +
+          '<div class="count" aria-live="polite">' + countText() + '</div>' +
+        '</div>' +
+        chipsHTML() +
+      '</div>';
+    }
+    return '<div class="narrow-block">' +
+      '<div class="narrow-bar">' +
+        '<div class="controls">' +
+          triggerPlaceHTML() +
+          triggerRoomHTML() +
+          '<div class="pop-wrap">' +
+            '<button class="btn outline trig" data-act="pop-filters" aria-expanded="' + (state.popover === 'filters') + '">' +
+              ic('sliders', 15) + '<span>Filters</span>' +
+            '</button>' +
+            (state.popover === 'filters' ? filtersPopoverHTML() : '') +
+          '</div>' +
+        '</div>' +
+        '<div class="count" aria-live="polite">' + countText() + '</div>' +
+      '</div>' +
+      chipsHTML() +
+    '</div>';
+  }
+
+  /* ---------- Page content ---------- */
+  function pageHeadHTML(eyebrow, title, desc, actionsHTML) {
+    return '<header class="page-head">' +
+      '<div><p class="eyebrow">' + eyebrow + '</p><h1>' + title + '</h1><p class="desc">' + desc + '</p></div>' +
+      '<div class="head-actions">' + actionsHTML + '</div>' +
+    '</header>';
+  }
+
+  function inventoryTableHTML(rows) {
+    var body = rows.map(function (row) {
+      var statusBadge = row.status === 'On loan'
+        ? '<span class="badge warn">On loan</span>'
+        : '<span class="badge">' + row.status + '</span>';
+      return '<tr>' +
+        '<td><a href="#" class="item-name" data-act="noop">' + row.name + '</a><div class="item-code">' + row.code + '</div></td>' +
+        '<td><span class="place-cell">' + ic('places', 13) + placeName(row.place) + '</span></td>' +
+        '<td>' + (roomName(row.room) || '—') + '</td>' +
+        '<td>' + statusBadge + '</td>' +
+        '<td class="muted">' + row.condition + '</td>' +
+        '<td class="right">' + money(row.valueCents) + '</td>' +
+      '</tr>';
+    }).join('');
+    return '<div class="table-card"><div class="table-scroll"><table>' +
+      '<thead><tr><th>Item</th><th>Place</th><th>Room</th><th>Status</th><th>Condition</th><th class="right">Value</th></tr></thead>' +
+      '<tbody>' + body + '</tbody>' +
+    '</table></div></div>';
+  }
+
+  function inventoryCardsHTML(rows) {
+    var cards = rows.map(function (row) {
+      var statusBadge = row.status === 'On loan'
+        ? '<span class="badge warn">On loan</span>'
+        : '<span class="badge">' + row.status + '</span>';
+      return '<article class="phone-card">' +
+        '<div class="phone-card-top">' +
+          '<div><a href="#" class="item-name" data-act="noop">' + row.name + '</a><div class="item-code">' + row.code + '</div></div>' +
+          '<span class="phone-card-value">' + money(row.valueCents) + '</span>' +
+        '</div>' +
+        '<div class="phone-card-meta">' +
+          '<span class="badge">' + ic('places', 12) + placeName(row.place) + '</span>' +
+          (roomName(row.room) ? '<span class="badge outline">' + roomName(row.room) + '</span>' : '') +
+          statusBadge +
+          '<span class="badge outline">' + row.condition + '</span>' +
+        '</div>' +
+      '</article>';
+    }).join('');
+    return '<div class="phone-cards">' + cards + '</div>';
+  }
+
+  function projectsHTML(rows) {
+    var cards = rows.map(function (row) {
+      var statusClass = row.status === 'In progress' ? 'honey' : (row.status === 'Done' ? 'sage' : '');
+      return '<article class="proj-card">' +
+        '<div class="badge-row">' +
+          '<span class="badge ' + statusClass + '">' + row.status + '</span>' +
+          '<span class="badge">' + row.priority + ' priority</span>' +
+        '</div>' +
+        '<h3>' + row.name + '</h3>' +
+        '<div class="meta-row">' +
+          '<span class="badge">' + ic('places', 12) + placeName(row.place) + '</span>' +
+          (roomName(row.room) ? '<span class="badge outline">' + roomName(row.room) + '</span>' : '') +
+          '<span class="budget">' + money(row.budgetCents) + ' budget</span>' +
+        '</div>' +
+        '<a href="#" class="open-link" data-act="noop">Open project ' + ic('arrow', 13) + '</a>' +
+      '</article>';
+    }).join('');
+    return '<div class="cards-grid">' + cards + '</div>';
+  }
+
+  function filteredEmptyCopy() {
+    var rn = state.room ? roomName(state.room) : null;
+    var pn = state.place ? placeName(state.place) : null;
+    if (state.section === 'projects') {
+      if (rn && pn) return 'No projects in ' + rn + ' at ' + pn + ' yet.';
+      if (pn) return 'No projects at ' + pn + ' yet.';
+      if (rn) return 'No projects in ' + rn + ' yet.';
+      return 'No projects match those filters.';
+    }
+    if (rn && pn) return 'No items in ' + rn + ' at ' + pn + '. Clear the room or widen to all places to keep looking.';
+    if (pn) return 'No items at ' + pn + '. Show everything to look across all places again.';
+    if (rn) return 'No items in ' + rn + '.';
+    return 'No items match those filters.';
+  }
+
+  function filteredEmptyHTML() {
+    var clearLabel = state.room ? 'Clear room' : (state.place ? 'Clear place' : 'Clear filters');
+    return '<section class="empty-card" role="status">' +
+      '<div class="empty-icon">' + ic('filter', 20) + '</div>' +
+      '<h2>Nothing matches those filters</h2>' +
+      '<p>' + filteredEmptyCopy() + '</p>' +
+      '<div class="empty-actions">' +
+        (activeChipsCount() ? '<button class="btn outline" data-act="' + (state.room ? 'clear-room' : 'clear-place') + '">' + clearLabel + '</button>' : '') +
+        '<button class="btn primary" data-act="clear-all">Show everything</button>' +
+      '</div>' +
+    '</section>';
+  }
+
+  function nothingYetHTML() {
+    var isProjects = state.section === 'projects';
+    return '<section class="empty-card" role="status">' +
+      '<div class="empty-icon">' + ic(isProjects ? 'folder' : 'package', 20) + '</div>' +
+      '<h2>Nothing here yet</h2>' +
+      '<p>' + (isProjects
+        ? 'Nothing here yet — start with what’s next on your list, a fix, a refresh, or a bigger plan.'
+        : 'Nothing here yet — add your first item and we’ll keep track of it.') + '</p>' +
+      '<div class="empty-actions"><button class="btn primary" data-act="noop">' + ic('plus', 14) + (isProjects ? 'New project' : 'New item') + '</button></div>' +
+    '</section>';
+  }
+
+  function mobileSheetHTML() {
+    if (!state.phone || !state.sheetOpen) return '';
+    var html = '' +
+      '<div class="sheet-overlay" data-act="sheet-close"></div>' +
+      '<div class="sheet" role="dialog" aria-modal="true" aria-label="Filters">' +
+        '<div class="sheet-head"><h2>Narrow the list</h2>' +
+          '<button class="icon-btn" data-act="sheet-close" aria-label="Close filters">' + ic('x', 16) + '</button>' +
+        '</div>' +
+        '<div class="sheet-body">' +
+          '<p class="group-label first">PLACE</p>' +
+          placeListHTML() +
+          '<p class="group-label">ROOM</p>' +
+          roomListHTML() +
+          '<p class="group-label">MORE FILTERS</p>' +
+          '<button class="pick" data-act="noop"><span>Status, category, condition…</span><span class="end">' + ic('arrow', 13) + '</span></button>' +
+        '</div>' +
+        '<div class="sheet-foot">' +
+          '<button class="btn outline" data-act="clear-all">Show everything</button>' +
+          '<button class="btn primary" data-act="sheet-close">Done</button>' +
+        '</div>' +
+      '</div>';
+    return html;
+  }
+
+  function mobileNavHTML() {
+    if (!state.mobileNav) return '';
+    return '<div class="sheet-overlay" data-act="mobile-nav-close"></div>' +
+      '<div class="sheet left" role="dialog" aria-modal="true" aria-label="Navigation">' +
+        '<div class="sheet-head"><h2>Menu</h2>' +
+          '<button class="icon-btn" data-act="mobile-nav-close" aria-label="Close navigation">' + ic('x', 16) + '</button>' +
+        '</div>' +
+        '<div class="sheet-body" style="padding:0">' + sidebarHTML() + '</div>' +
+      '</div>';
+  }
+
+  function contentHTML() {
+    var isProjects = state.section === 'projects';
+    var actions = isProjects
+      ? '<button class="btn outline sm" aria-label="Import and export">' + ic('arrow', 14) + '<span>Import / Export</span></button>' +
+        '<button class="btn primary sm" data-act="noop">' + ic('plus', 14) + ' New project</button>'
+      : '<button class="btn outline sm" aria-label="Import and export">' + ic('arrow', 14) + '<span>Import / Export</span></button>' +
+        '<button class="btn primary sm" data-act="noop">' + ic('plus', 14) + ' New item</button>';
+    var head = isProjects
+      ? pageHeadHTML('EVERYTHING', 'All projects', 'What you’re working on across every place, from small fixes to bigger plans. Narrow by place or room when you want.', actions)
+      : pageHeadHTML('EVERYTHING', 'Everything you own', 'Keep track of what you have, where it lives, and how it’s doing. Narrow by place or room when you want.', actions);
+
+    var body;
+    if (state.forceEmpty) {
+      body = nothingYetHTML();
+    } else {
+      var rows = visibleRows();
+      var tableOrCards;
+      if (rows.length === 0) {
+        tableOrCards = filteredEmptyHTML();
+      } else if (isProjects) {
+        tableOrCards = projectsHTML(rows);
+      } else if (state.phone) {
+        tableOrCards = inventoryCardsHTML(rows);
+      } else {
+        tableOrCards = inventoryTableHTML(rows);
+      }
+      body = narrowBarHTML() + '<div class="results">' + (rows.length === 0 && !state.forceEmpty ? '' : '') + tableOrCards + '</div>';
+    }
+
+    return head + body + mobileNavHTML() + mobileSheetHTML();
+  }
+
+  /* ---------- Notes ---------- */
+  function notesHTML() {
+    var where = '';
+    if (state.place) where += placeName(state.place);
+    if (state.room) where += (where ? ' › ' : '') + roomName(state.room);
+    var stateLine = state.forceEmpty
+      ? 'Nothing-exists empty state: no narrow bar, one primary action.'
+      : (state.place || state.room)
+        ? 'Narrowed to ' + where + ' — ' + countText() + '; chips visible above the list.'
+        : 'Default: flat list of all ' + dataset().length + ' ' + plural() + ' across ' + PLACES.length + ' places; no chip row.';
+
+    return '<h2>Interaction notes (review aid)</h2>' +
+      '<p class="n-sub">' + (state.scenario === 'custom' ? 'Custom state after interaction' : 'Preset scenario: ' + state.scenario) + '</p>' +
+      '<div class="state-box">' + stateLine + '</div>' +
+      '<h3>Current state</h3>' +
+      '<ul>' +
+        '<li><strong>Section:</strong> ' + (state.section === 'projects' ? 'Projects' : 'Inventory') + '</li>' +
+        '<li><strong>Place param:</strong> <code>' + (state.place ? 'place=' + state.place : '—') + '</code></li>' +
+        '<li><strong>Room param:</strong> <code>' + (state.room ? 'room=' + state.room : '—') + '</code></li>' +
+        '<li><strong>Count line:</strong> ' + countText() + '</li>' +
+      '</ul>' +
+      '<h3>Rules shown</h3>' +
+      '<ul>' +
+        '<li><strong>No dropdown in the sidebar.</strong> Every sidebar item is a stable global destination; the old PropertyFilter popover is gone.</li>' +
+        '<li><strong>Sidebar groups:</strong> EVERYTHING (Overview, Inventory, Projects, Rooms, Pets, Metrics, Datasets, Booklets) · PLACES (Places) · ADMIN (admins only) · Settings pinned below.</li>' +
+        '<li><strong>Ownership is always visible:</strong> Place column in tables, place badge on cards — never colour-coded by place.</li>' +
+        '<li><strong>Filters are optional and page-level:</strong> Place + Room popovers sit beside existing module filters; chips remove them without leaving the page.</li>' +
+        '<li><strong>Room implies Place:</strong> picking a room under Any place sets both chips; clearing Place clears Room.</li>' +
+        '<li><strong>URL state:</strong> <code>?place=slug&amp;room=roomId</code>; sidebar navigation lands on the bare list (everything).</li>' +
+        '<li><strong>Empty up front:</strong> a place-only value that has nothing shows “Nothing matches those filters” with Clear and Show everything — never “Nothing here yet”.</li>' +
+        '<li><strong>Phone:</strong> header keeps the primary action; Place/Room collapse into one Filters sheet; chips scroll horizontally; cards stack.</li>' +
+        '<li><strong>Admin</strong> group appears for app admins only (shown here because this account is an admin).</li>' +
+      '</ul>' +
+      '<h3>Review the spec</h3>' +
+      '<p class="muted">docs/superpowers/specs/2027-01-01-unified-sidebar-and-filter-design.md</p>';
+  }
+
+  /* ---------- Render ---------- */
+  function render() {
+    document.documentElement.classList.toggle('dark', state.dark);
+    stage.classList.toggle('phone', state.phone);
+    stage.classList.toggle('notes-off', !state.notes);
+    stage.classList.toggle('notes-by-default', state.notes);
+    app.innerHTML = '<aside class="sidebar" aria-label="Sidebar">' + sidebarHTML() + '</aside>' + '<div class="main">' + topbarHTML() + '<main class="content">' + contentHTML() + '</main></div>';
+    notesEl.innerHTML = notesHTML();
+    var bar = document.querySelector('.reviewbar');
+    Array.prototype.forEach.call(bar.querySelectorAll('[data-scenario]'), function (b) {
+      var on = b.getAttribute('data-scenario') === state.scenario;
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    Array.prototype.forEach.call(bar.querySelectorAll('[data-toggle]'), function (b) {
+      var key = b.getAttribute('data-toggle');
+      var on = key === 'phone' ? state.phone : key === 'dark' ? state.dark : key === 'notes' ? state.notes : false;
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+
+  /* ---------- Actions ---------- */
+  function setPlace(slug) {
+    state.place = slug || null;
+    if (!state.place) {
+      state.room = null;
+    } else if (state.room) {
+      var r = roomById(state.room);
+      if (!r || r.place !== state.place) state.room = null;
+    }
+    state.forceEmpty = false;
+    state.scenario = 'custom';
+  }
+  function setRoom(id) {
+    if (!id) {
+      state.room = null;
+    } else {
+      var r = roomById(id);
+      if (!r) return;
+      state.room = r.id;
+      state.place = r.place;
+    }
+    state.forceEmpty = false;
+    state.scenario = 'custom';
+  }
+  function clearAll() {
+    state.place = null;
+    state.room = null;
+    state.forceEmpty = false;
+    state.sheetOpen = false;
+    state.scenario = 'custom';
+  }
+
+  document.addEventListener('click', function (event) {
+    var t = event.target.closest('[data-act]');
+    if (t) {
+      var act = t.getAttribute('data-act');
+      if (act === 'nav') {
+        event.preventDefault();
+        var section = t.getAttribute('data-section');
+        if (section === 'inventory' || section === 'projects') {
+          state.section = section;
+          state.place = null;
+          state.room = null;
+          state.forceEmpty = false;
+          state.popover = null;
+          state.mobileNav = false;
+          state.sheetOpen = false;
+          state.scenario = section === 'projects' ? 'proj-all' : 'inv-all';
+          render();
+        } else {
+          state.mobileNav = false;
+          render();
+        }
+        return;
+      }
+      if (act === 'pop-place') {
+        state.popover = state.popover === 'place' ? null : 'place';
+        render();
+        return;
+      }
+      if (act === 'pop-room') {
+        state.popover = state.popover === 'room' ? null : 'room';
+        render();
+        return;
+      }
+      if (act === 'pop-filters') {
+        state.popover = state.popover === 'filters' ? null : 'filters';
+        render();
+        return;
+      }
+      if (act === 'pick-place') {
+        setPlace(t.getAttribute('data-place'));
+        if (!state.phone) state.popover = null;
+        render();
+        return;
+      }
+      if (act === 'pick-room') {
+        setRoom(t.getAttribute('data-room'));
+        if (!state.phone) state.popover = null;
+        render();
+        return;
+      }
+      if (act === 'clear-place') { state.place = null; state.room = null; state.scenario = 'custom'; state.popover = null; render(); return; }
+      if (act === 'clear-room') { state.room = null; state.scenario = 'custom'; state.popover = null; render(); return; }
+      if (act === 'clear-all') { clearAll(); state.popover = null; render(); return; }
+      if (act === 'sheet-open') { state.sheetOpen = true; state.mobileNav = false; state.popover = null; render(); return; }
+      if (act === 'sheet-close') { state.sheetOpen = false; render(); return; }
+      if (act === 'mobile-nav-open') { state.mobileNav = true; state.sheetOpen = false; state.popover = null; render(); return; }
+      if (act === 'mobile-nav-close') { state.mobileNav = false; render(); return; }
+      if (act === 'brand' || act === 'noop') {
+        event.preventDefault();
+        if (state.mobileNav) { state.mobileNav = false; render(); }
+        return;
+      }
+    }
+    // Click outside a popover closes it.
+    if (!event.target.closest('.pop-wrap') && state.popover) {
+      state.popover = null;
+      render();
+    }
+  });
+
+  document.addEventListener('input', function (event) {
+    if (!event.target || event.target.id !== 'place-search') return;
+    var needle = event.target.value.trim().toLowerCase();
+    var pop = event.target.closest('.popover');
+    if (!pop) return;
+    Array.prototype.forEach.call(pop.querySelectorAll('.pick[data-act="pick-place"]'), function (button) {
+      var slug = button.getAttribute('data-place');
+      if (!slug) return; // keep "Any place"
+      var name = (button.textContent || '').toLowerCase();
+      button.style.display = !needle || name.indexOf(needle) !== -1 ? '' : 'none';
+    });
+  });
+
+  document.addEventListener('keydown', function (event) {
+    if (event.key === 'Escape') {
+      if (state.popover) { state.popover = null; render(); return; }
+      if (state.sheetOpen) { state.sheetOpen = false; render(); return; }
+      if (state.mobileNav) { state.mobileNav = false; render(); return; }
+    }
+    if ((event.key === 'Backspace' || event.key === 'Delete') && document.activeElement && document.activeElement.classList.contains('chip')) {
+      var act = document.activeElement.getAttribute('data-act');
+      if (act === 'clear-place') { state.place = null; state.room = null; state.scenario = 'custom'; render(); }
+      if (act === 'clear-room') { state.room = null; state.scenario = 'custom'; render(); }
+    }
+  });
+
+  var scenarios = {
+    'inv-all': { section: 'inventory', place: null, room: null, forceEmpty: false },
+    'inv-narrow': { section: 'inventory', place: 'lowell', room: 'l-kitchen', forceEmpty: false },
+    'proj-all': { section: 'projects', place: null, room: null, forceEmpty: false },
+    'nomatch': { section: 'inventory', place: 'riverside', room: 'r-hall', forceEmpty: false },
+    'empty': { section: 'inventory', place: null, room: null, forceEmpty: true }
+  };
+  Array.prototype.forEach.call(document.querySelectorAll('[data-scenario]'), function (button) {
+    button.addEventListener('click', function () {
+      var s = scenarios[button.getAttribute('data-scenario')];
+      if (!s) return;
+      state.section = s.section;
+      state.place = s.place;
+      state.room = s.room;
+      state.forceEmpty = s.forceEmpty;
+      state.popover = null;
+      state.sheetOpen = false;
+      state.mobileNav = false;
+      state.scenario = button.getAttribute('data-scenario');
+      render();
+    });
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('[data-toggle]'), function (button) {
+    button.addEventListener('click', function () {
+      var key = button.getAttribute('data-toggle');
+      if (key === 'phone') {
+        state.phone = !state.phone;
+        state.popover = null;
+        state.sheetOpen = false;
+        state.mobileNav = false;
+      } else if (key === 'dark') {
+        state.dark = !state.dark;
+      } else if (key === 'notes') {
+        state.notes = !state.notes;
+      }
+      render();
+    });
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
