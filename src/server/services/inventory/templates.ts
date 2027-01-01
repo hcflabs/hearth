@@ -1,7 +1,12 @@
 import type { Actor } from "@/server/auth/types";
+import type {
+  MaintenanceIntervalUnit,
+  MaintenanceTriggerType,
+} from "@/server/db/schema/inventory";
 import { NotFoundError, ValidationError } from "@/server/http/errors";
 import { logger } from "@/server/logger";
 import { createItem, type CreateItemInput, type Item } from "./items";
+import { createPlansFromTemplateRules } from "./maintenance";
 
 /**
  * Canonical common item fields inherited by every template. Templates describe
@@ -76,6 +81,25 @@ export interface TemplateFieldDefinition {
   validation?: TemplateFieldValidation;
 }
 
+/**
+ * A default maintenance alert rule shipped by a template. When an item is
+ * instantiated from the template, each rule is copied into its own
+ * `maintenance_plans` row linked to that item. Later per-item edits only touch
+ * that row, never the template definition.
+ */
+export interface TemplateMaintenanceRule {
+  /** Stable slug identifying the rule within the template. */
+  key: string;
+  name: string;
+  description: string;
+  /** Calendar interval (`time`), distance interval (`mileage`), or `manual`. */
+  triggerType: MaintenanceTriggerType;
+  /** Number of `intervalUnit`s; null for manual rules. */
+  intervalValue: number | null;
+  /** Time unit for `time` rules, distance unit for `mileage` rules; null for manual. */
+  intervalUnit: MaintenanceIntervalUnit | null;
+}
+
 export interface ItemTemplate {
   id: string;
   name: string;
@@ -84,11 +108,16 @@ export interface ItemTemplate {
   description: string;
   /** Declarative type-specific metadata fields. Common item fields are inherited, not listed. */
   fields: TemplateFieldDefinition[];
+  /** Default maintenance alerts materialized on each item instantiated from the template. */
+  maintenanceRules: TemplateMaintenanceRule[];
 }
 
 const TEMPLATE_KEY_PATTERN = /^[a-z][a-z0-9_]{0,63}$/;
 const FIELD_KEY_PATTERN = /^[a-z][a-z0-9_]{0,63}$/;
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const TIME_INTERVAL_UNITS: readonly MaintenanceIntervalUnit[] = ["days", "weeks", "months", "years"];
+const MILEAGE_INTERVAL_UNITS: readonly MaintenanceIntervalUnit[] = ["miles", "kilometers"];
+const TRIGGER_TYPES: readonly MaintenanceTriggerType[] = ["time", "mileage", "manual"];
 
 const BUILT_IN_TEMPLATES: readonly ItemTemplate[] = [
   {
@@ -155,6 +184,32 @@ const BUILT_IN_TEMPLATES: readonly ItemTemplate[] = [
         },
       },
     ],
+    maintenanceRules: [
+      {
+        key: "change_tires",
+        name: "Change tires",
+        description: "Replace or rotate tires once they wear down or age out.",
+        triggerType: "mileage",
+        intervalValue: 50000,
+        intervalUnit: "miles",
+      },
+      {
+        key: "change_oil",
+        name: "Change oil",
+        description: "Change the engine oil and filter on schedule to protect the engine.",
+        triggerType: "mileage",
+        intervalValue: 5000,
+        intervalUnit: "miles",
+      },
+      {
+        key: "windshield_wiper_replacement",
+        name: "Windshield wiper replacement",
+        description: "Replace worn wiper blades so the windshield clears properly.",
+        triggerType: "time",
+        intervalValue: 12,
+        intervalUnit: "months",
+      },
+    ],
   },
   {
     id: "computer",
@@ -199,6 +254,7 @@ const BUILT_IN_TEMPLATES: readonly ItemTemplate[] = [
         validation: { minLength: 1, maxLength: 120 },
       },
     ],
+    maintenanceRules: [],
   },
   {
     id: "appliance",
@@ -228,6 +284,16 @@ const BUILT_IN_TEMPLATES: readonly ItemTemplate[] = [
         label: "Warranty expiry",
         dataType: "date",
         required: false,
+      },
+    ],
+    maintenanceRules: [
+      {
+        key: "change_filter",
+        name: "Change filter",
+        description: "Replace the appliance filter so it runs cleanly and efficiently.",
+        triggerType: "time",
+        intervalValue: 6,
+        intervalUnit: "months",
       },
     ],
   },
@@ -442,6 +508,76 @@ export function validateTemplateDefinition(template: ItemTemplate): void {
       validateFieldValue(field, field.defaultValue);
     }
   }
+
+  if (!Array.isArray(template.maintenanceRules)) {
+    throw new ValidationError("Template maintenance rules must be a list.");
+  }
+  const seenRuleKeys = new Set<string>();
+  for (const rule of template.maintenanceRules) {
+    if (!rule || typeof rule !== "object") {
+      throw new ValidationError("Each maintenance rule must be a rule definition.");
+    }
+    if (typeof rule.key !== "string" || !FIELD_KEY_PATTERN.test(rule.key)) {
+      throw new ValidationError(
+        "Maintenance rule keys use lowercase letters, numbers, and underscores, starting with a letter.",
+      );
+    }
+    if (seenRuleKeys.has(rule.key)) {
+      throw new ValidationError(
+        `Maintenance rule "${rule.key}" is defined more than once.`,
+      );
+    }
+    seenRuleKeys.add(rule.key);
+
+    if (typeof rule.name !== "string" || rule.name.trim() === "" || rule.name.length > 200) {
+      throw new ValidationError("Give each maintenance rule a name under 200 characters.");
+    }
+    if (
+      typeof rule.description !== "string" ||
+      rule.description.trim() === "" ||
+      rule.description.length > 500
+    ) {
+      throw new ValidationError(
+        `Maintenance rule "${rule.name}" needs a description under 500 characters.`,
+      );
+    }
+    if (!TRIGGER_TYPES.includes(rule.triggerType)) {
+      throw new ValidationError(`Maintenance rule "${rule.name}" has an unsupported trigger type.`);
+    }
+
+    if (rule.triggerType === "manual") {
+      if (rule.intervalValue !== null || rule.intervalUnit !== null) {
+        throw new ValidationError(
+          `Maintenance rule "${rule.name}" is manual and should not set an interval.`,
+        );
+      }
+      continue;
+    }
+
+    if (
+      typeof rule.intervalValue !== "number" ||
+      !Number.isInteger(rule.intervalValue) ||
+      rule.intervalValue < 1
+    ) {
+      throw new ValidationError(
+        `Maintenance rule "${rule.name}" needs a whole-number interval of at least 1.`,
+      );
+    }
+    const allowedUnits =
+      rule.triggerType === "time" ? TIME_INTERVAL_UNITS : MILEAGE_INTERVAL_UNITS;
+    const maxInterval = rule.triggerType === "time" ? 100000 : 10_000_000;
+    if (rule.intervalValue > maxInterval) {
+      throw new ValidationError(`Maintenance rule "${rule.name}" has an interval that is too long.`);
+    }
+    if (
+      typeof rule.intervalUnit !== "string" ||
+      !(allowedUnits as readonly string[]).includes(rule.intervalUnit)
+    ) {
+      throw new ValidationError(
+        `Maintenance rule "${rule.name}" uses an unsupported unit for a ${rule.triggerType} trigger.`,
+      );
+    }
+  }
 }
 
 /**
@@ -591,11 +727,26 @@ export async function instantiateItemFromTemplate(
   const { templateId, type, ...rest } = input;
   void templateId;
   void type;
-  return createItem(actor, propertyId, {
+  const item = await createItem(actor, propertyId, {
     ...rest,
     type: template.typeKey,
     metadata,
   });
+  if (template.maintenanceRules.length > 0) {
+    await createPlansFromTemplateRules(
+      actor,
+      propertyId,
+      item.id,
+      template.maintenanceRules.map((rule) => ({
+        name: rule.name,
+        description: rule.description,
+        triggerType: rule.triggerType,
+        intervalValue: rule.intervalValue,
+        intervalUnit: rule.intervalUnit,
+      })),
+    );
+  }
+  return item;
 }
 
 // Built-in templates load eagerly when this module is imported, and again

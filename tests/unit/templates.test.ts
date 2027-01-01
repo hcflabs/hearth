@@ -29,12 +29,133 @@ describe("built-in item template registry", () => {
     expect(computer.fields.map((field) => field.key)).toEqual(
       expect.arrayContaining(["cpu", "ram_gb", "storage_gb", "os", "serial_number"]),
     );
+    expect(computer.maintenanceRules).toEqual([]);
 
     const appliance = getTemplate("appliance");
     expect(appliance.typeKey).toBe("appliance");
     expect(appliance.fields.map((field) => field.key)).toEqual(
       expect.arrayContaining(["appliance_category", "model_number", "warranty_expiry"]),
     );
+  });
+
+  it("ships car and appliance templates with default maintenance rules", () => {
+    const carRules = getTemplate("car").maintenanceRules;
+    expect(carRules.map((rule) => rule.name).sort()).toEqual([
+      "Change oil",
+      "Change tires",
+      "Windshield wiper replacement",
+    ]);
+    expect(carRules.find((rule) => rule.name === "Change tires")).toMatchObject({
+      triggerType: "mileage",
+      intervalValue: 50000,
+      intervalUnit: "miles",
+    });
+    expect(carRules.find((rule) => rule.name === "Change oil")).toMatchObject({
+      triggerType: "mileage",
+      intervalValue: 5000,
+      intervalUnit: "miles",
+    });
+    expect(carRules.find((rule) => rule.name === "Windshield wiper replacement")).toMatchObject({
+      triggerType: "time",
+      intervalValue: 12,
+      intervalUnit: "months",
+    });
+
+    const applianceRules = getTemplate("appliance").maintenanceRules;
+    expect(applianceRules).toHaveLength(1);
+    expect(applianceRules[0]).toMatchObject({
+      name: "Change filter",
+      triggerType: "time",
+      intervalValue: 6,
+      intervalUnit: "months",
+    });
+  });
+
+  it("rejects malformed maintenance rule definitions", () => {
+    const base: ItemTemplate = {
+      id: "rule_fixture",
+      name: "Rule fixture",
+      typeKey: "rule_fixture",
+      description: "Fixture for maintenance rule validation",
+      fields: [],
+      maintenanceRules: [
+        {
+          key: "change_oil",
+          name: "Change oil",
+          description: "Change the oil.",
+          triggerType: "mileage",
+          intervalValue: 5000,
+          intervalUnit: "miles",
+        },
+      ],
+    };
+    expect(() => validateTemplateDefinition(base)).not.toThrow();
+
+    expect(() =>
+      validateTemplateDefinition({
+        ...base,
+        id: "bad_mileage_unit",
+        typeKey: "bad_mileage_unit",
+        maintenanceRules: [
+          {
+            key: "change_oil",
+            name: "Change oil",
+            description: "Change the oil.",
+            triggerType: "time",
+            intervalValue: 5000,
+            intervalUnit: "miles",
+          },
+        ],
+      }),
+    ).toThrow(/unit/i);
+
+    expect(() =>
+      validateTemplateDefinition({
+        ...base,
+        id: "missing_description",
+        typeKey: "missing_description",
+        maintenanceRules: [
+          {
+            key: "change_oil",
+            name: "Change oil",
+            description: "",
+            triggerType: "mileage",
+            intervalValue: 5000,
+            intervalUnit: "miles",
+          },
+        ],
+      }),
+    ).toThrow(/description/i);
+
+    expect(() =>
+      validateTemplateDefinition({
+        ...base,
+        id: "manual_with_interval",
+        typeKey: "manual_with_interval",
+        maintenanceRules: [
+          {
+            key: "inspect",
+            name: "Inspect",
+            description: "Have a look when you remember.",
+            triggerType: "manual",
+            intervalValue: 5,
+            intervalUnit: "miles",
+          },
+        ],
+      }),
+    ).toThrow(/manual/i);
+
+    expect(() =>
+      validateTemplateDefinition({
+        ...base,
+        id: "duplicate_rules",
+        typeKey: "duplicate_rules",
+        maintenanceRules: [
+          base.maintenanceRules[0]!,
+          { ...base.maintenanceRules[0]!, name: "Change oil again" },
+        ],
+      }),
+    ).toThrow(/more than once|duplicate/i);
   });
 
   it("is idempotent when templates load again on startup", () => {
@@ -65,6 +186,7 @@ describe("built-in item template registry", () => {
       fields: [
         { key: "item_code", label: "Item code", dataType: "text", required: true },
       ],
+      maintenanceRules: [],
     };
     expect(() => validateTemplateDefinition(redefining)).toThrow(ValidationError);
     expect(() => validateTemplateDefinition(redefining)).toThrow(/item_code/);
@@ -94,6 +216,7 @@ describe("built-in item template registry", () => {
         { key: "kind", label: "Kind", dataType: "select", required: false, validation: { options: ["a", "b"] } },
         { key: "expires_on", label: "Expires on", dataType: "date", required: false },
       ],
+      maintenanceRules: [],
     };
     validateTemplateDefinition(template);
 
@@ -173,6 +296,7 @@ describe("built-in item template registry", () => {
       typeKey: "bad_select",
       description: "Missing options",
       fields: [{ key: "kind", label: "Kind", dataType: "select", required: true }],
+      maintenanceRules: [],
     };
     expect(() => validateTemplateDefinition(base)).toThrow(/options/);
 
@@ -193,6 +317,7 @@ describe("built-in item template registry", () => {
       fields: [
         { key: "year", label: "Year", dataType: "number", required: true, defaultValue: 99, validation: { min: 1886 } },
       ],
+      maintenanceRules: [],
     };
     expect(() => validateTemplateDefinition(badDefault)).toThrow(/Year/);
   });

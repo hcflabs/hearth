@@ -22,6 +22,7 @@ A `Template` (TypeScript `ItemTemplate`) carries:
 | `typeKey` | Value written to `items.type` when an item is instantiated from the template. |
 | `description` | Plain-language explanation of what the template is for. |
 | `fields` | Declarative list of metadata field definitions (see below). |
+| `maintenanceRules` | Default maintenance alert rules materialized on each item instantiated from the template. |
 
 Each field definition includes:
 
@@ -32,6 +33,17 @@ Each field definition includes:
 - `defaultValue` — optional value used when metadata omits the field.
 - `validation` — optional rules: `min`/`max`/`integer` for numbers,
   `minLength`/`maxLength`/`pattern` for text, `options` for selects.
+
+Each maintenance rule definition includes:
+
+- `key` — stable lowercase slug identifying the rule within the template.
+- `name` — household-facing alert name (`Change oil`).
+- `description` — plain-language explanation stored as the alert's instructions.
+- `triggerType` — `time` (calendar interval), `mileage` (distance interval), or
+  `manual` (no automatic due date).
+- `intervalValue` / `intervalUnit` — whole-number interval and unit for `time`
+  (`days` | `weeks` | `months` | `years`) or `mileage` (`miles` | `kilometers`);
+  both `null` for `manual` rules.
 
 ## Inherited common fields and reserved keys
 
@@ -57,16 +69,20 @@ idempotently, from server startup in `src/instrumentation.ts`
 1886–2100), `vin` (text, optional, 17 chars no I/O/Q), `license_plate` (text,
 optional), `mileage` (number, optional, whole number ≥ 0), `fuel_type` (select,
 required: gasoline, diesel, electric, hybrid, plug_in_hybrid, hydrogen, other).
+Default maintenance rules: `Change tires` (mileage, every 50,000 miles),
+`Change oil` (mileage, every 5,000 miles), `Windshield wiper replacement`
+(time, every 12 months).
 
 ### Computer (`computer`)
 `cpu` (text, required), `ram_gb` (number, required, whole GB), `storage_gb`
 (number, required, whole GB), `os` (text, required), `serial_number` (text,
-optional).
+optional). No default maintenance rules.
 
 ### Appliance (`appliance`)
 `appliance_category` (select, required: kitchen, laundry, hvac, water_heater,
 cleaning, outdoor, other), `model_number` (text, required), `warranty_expiry`
-(date, optional, `YYYY-MM-DD`).
+(date, optional, `YYYY-MM-DD`). Default maintenance rules: `Change filter`
+(time, every 6 months).
 
 ## Services and API
 
@@ -80,6 +96,19 @@ Service (`src/server/services/inventory/templates.ts`):
 - `instantiateItemFromTemplate(actor, propertyId, input)` — validates metadata
   and creates the item through `createItem`, setting `items.type` to the
   template's `typeKey` and storing normalized metadata in `items.metadata`.
+  Each `maintenanceRules` entry is then copied into its own
+  `maintenance_plans` row linked to the new item.
+- `createPlansFromTemplateRules(actor, propertyId, itemId, rules)` — materializes
+  template rules as per-item alerts (`src/server/services/inventory/maintenance.ts`).
+- `listItemMaintenanceAlerts(actor, itemId)` — lists alerts linked to one item,
+  scoped and authorized against the item's property.
+
+`maintenance_plans` now stores `trigger_type` (`time | mileage | manual`,
+default `time`; migration `0006_template_maintenance_rules`). Mileage alerts
+keep their distance interval in `interval_value`/`interval_unit` (`miles` or
+`kilometers`) and have no calendar due date; manual alerts have no interval.
+Per-item `PATCH`/`DELETE` on an alert edits, disables, or archives only that
+item's row and never mutates the template defaults.
 
 HTTP routes:
 
@@ -88,6 +117,8 @@ HTTP routes:
 - `POST /api/v1/properties/:propertyId/items/from-template` → `{ item }` (201;
   requires editor access). Body is the normal item create payload plus
   `templateId`.
+- `GET /api/v1/items/:itemId/maintenance-alerts` → `{ alerts }` (authenticated;
+  property-scoped).
 
 ## Validation behavior
 

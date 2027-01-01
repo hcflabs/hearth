@@ -15,7 +15,10 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
   INTERVAL_UNIT_OPTIONS,
+  MILEAGE_UNIT_OPTIONS,
+  TRIGGER_TYPE_OPTIONS,
   type MaintenanceIntervalUnit,
+  type MaintenanceTriggerType,
 } from "@/lib/maintenance";
 
 export interface MaintenancePlanFormItem {
@@ -28,6 +31,7 @@ export interface MaintenancePlanFormExisting {
   itemId: string;
   itemName?: string;
   name: string;
+  triggerType: MaintenanceTriggerType;
   instructions: string | null;
   partsNeeded: string[] | null;
   provider: string | null;
@@ -52,6 +56,7 @@ interface MaintenancePlanFormProps {
 interface FormState {
   itemId: string;
   name: string;
+  triggerType: MaintenanceTriggerType;
   instructions: string;
   partsNeeded: string;
   provider: string;
@@ -82,6 +87,7 @@ function initialState(
   return {
     itemId: plan?.itemId ?? fixedItemId ?? items[0]?.id ?? "",
     name: plan?.name ?? "",
+    triggerType: plan?.triggerType ?? "time",
     instructions: plan?.instructions ?? "",
     partsNeeded: plan?.partsNeeded?.join(", ") ?? "",
     provider: plan?.provider ?? "",
@@ -110,6 +116,24 @@ export function MaintenancePlanForm({
     setForm((current) => ({ ...current, [key]: value }));
   }
 
+  function updateTrigger(triggerType: MaintenanceTriggerType) {
+    setForm((current) => {
+      const wasMileage =
+        current.intervalUnit === "miles" || current.intervalUnit === "kilometers";
+      const intervalUnit: MaintenanceIntervalUnit =
+        triggerType === "mileage"
+          ? wasMileage
+            ? current.intervalUnit
+            : "miles"
+          : triggerType === "time"
+            ? wasMileage
+              ? "months"
+              : current.intervalUnit
+            : current.intervalUnit;
+      return { ...current, triggerType, intervalUnit };
+    });
+  }
+
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
@@ -119,10 +143,13 @@ export function MaintenancePlanForm({
       setError("Choose which item this plan belongs to.");
       return;
     }
-    const intervalValue = Number(form.intervalValue);
-    if (!Number.isInteger(intervalValue) || intervalValue < 1) {
-      setError("Enter how often this comes around as a whole number of one or more.");
-      return;
+    let intervalValue: number | undefined;
+    if (form.triggerType !== "manual") {
+      intervalValue = Number(form.intervalValue);
+      if (!Number.isInteger(intervalValue) || intervalValue < 1) {
+        setError("Enter how often this comes around as a whole number of one or more.");
+        return;
+      }
     }
 
     setPending(true);
@@ -130,6 +157,7 @@ export function MaintenancePlanForm({
       const payload = {
         ...(plan ? {} : { itemId }),
         name: form.name.trim(),
+        triggerType: form.triggerType,
         instructions: form.instructions.trim() ? form.instructions.trim() : null,
         partsNeeded: form.partsNeeded
           .split(",")
@@ -137,8 +165,9 @@ export function MaintenancePlanForm({
           .filter((part) => part.length > 0),
         provider: form.provider.trim() ? form.provider.trim() : null,
         contact: form.contact.trim() ? form.contact.trim() : null,
-        intervalValue,
-        intervalUnit: form.intervalUnit,
+        ...(form.triggerType !== "manual"
+          ? { intervalValue, intervalUnit: form.intervalUnit }
+          : {}),
         estimatedCostCents: inputToCents(form.estimatedCost),
       };
       const response = await fetch(
@@ -234,37 +263,66 @@ export function MaintenancePlanForm({
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label htmlFor="maintenance-interval-value">Repeat every</Label>
-              <Input
-                id="maintenance-interval-value"
-                type="number"
-                min="1"
-                step="1"
-                value={form.intervalValue}
-                onChange={(event) => update("intervalValue", event.target.value)}
-                required
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="maintenance-interval-unit">Unit</Label>
-              <select
-                id="maintenance-interval-unit"
-                value={form.intervalUnit}
-                className="h-9 w-full rounded-[0.625rem] border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring dark:bg-input/30"
-                onChange={(event) =>
-                  update("intervalUnit", event.target.value as MaintenanceIntervalUnit)
-                }
-              >
-                {INTERVAL_UNIT_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="maintenance-trigger">Alert trigger</Label>
+            <select
+              id="maintenance-trigger"
+              value={form.triggerType}
+              className="h-9 w-full rounded-[0.625rem] border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring dark:bg-input/30"
+              onChange={(event) =>
+                updateTrigger(event.target.value as MaintenanceTriggerType)
+              }
+            >
+              {TRIGGER_TYPE_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
           </div>
+
+          {form.triggerType !== "manual" ? (
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="maintenance-interval-value">
+                  {form.triggerType === "mileage" ? "Repeat every distance" : "Repeat every"}
+                </Label>
+                <Input
+                  id="maintenance-interval-value"
+                  type="number"
+                  min="1"
+                  step="1"
+                  value={form.intervalValue}
+                  onChange={(event) => update("intervalValue", event.target.value)}
+                  required
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="maintenance-interval-unit">Unit</Label>
+                <select
+                  id="maintenance-interval-unit"
+                  value={form.intervalUnit}
+                  className="h-9 w-full rounded-[0.625rem] border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring dark:bg-input/30"
+                  onChange={(event) =>
+                    update("intervalUnit", event.target.value as MaintenanceIntervalUnit)
+                  }
+                >
+                  {(form.triggerType === "mileage"
+                    ? MILEAGE_UNIT_OPTIONS
+                    : INTERVAL_UNIT_OPTIONS
+                  ).map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          ) : (
+            <p className="rounded-[0.625rem] bg-muted/40 px-3 py-2 text-sm text-muted-foreground">
+              Manual alerts stay on the list without a due date until you log them.
+            </p>
+          )}
 
           <div className="space-y-1.5">
             <Label htmlFor="maintenance-instructions">Instructions</Label>

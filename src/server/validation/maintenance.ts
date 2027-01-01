@@ -1,6 +1,16 @@
 import { z } from "zod";
 
-export const intervalUnitSchema = z.enum(["days", "weeks", "months", "years"]);
+export const timeIntervalUnitSchema = z.enum(["days", "weeks", "months", "years"]);
+export const mileageIntervalUnitSchema = z.enum(["miles", "kilometers"]);
+export const intervalUnitSchema = z.enum([
+  "days",
+  "weeks",
+  "months",
+  "years",
+  "miles",
+  "kilometers",
+]);
+export const triggerTypeSchema = z.enum(["time", "mileage", "manual"]);
 
 export const planFilterSchema = z.enum(["all", "overdue", "upcoming", "active"]);
 
@@ -29,21 +39,54 @@ const partsNeededSchema = z
   .max(50)
   .optional();
 
-export const createMaintenancePlanSchema = z.object({
-  itemId: z.string().uuid("Choose an item."),
-  name: z
-    .string()
-    .trim()
-    .min(1, "A plan name is required.")
-    .max(200, "That name is a little too long."),
-  instructions: nullableText(5000),
-  partsNeeded: partsNeededSchema,
-  provider: nullableText(200),
-  contact: nullableText(200),
-  intervalValue: intervalValueSchema,
-  intervalUnit: intervalUnitSchema,
-  estimatedCostCents: optionalMoney,
-});
+export const createMaintenancePlanSchema = z
+  .object({
+    itemId: z.string().uuid("Choose an item."),
+    name: z
+      .string()
+      .trim()
+      .min(1, "A plan name is required.")
+      .max(200, "That name is a little too long."),
+    triggerType: triggerTypeSchema.optional(),
+    instructions: nullableText(5000),
+    partsNeeded: partsNeededSchema,
+    provider: nullableText(200),
+    contact: nullableText(200),
+    intervalValue: intervalValueSchema.optional(),
+    intervalUnit: intervalUnitSchema.optional(),
+    estimatedCostCents: optionalMoney,
+  })
+  .superRefine((value, ctx) => {
+    const trigger = value.triggerType ?? "time";
+    if (trigger === "manual") return;
+    if (value.intervalValue === undefined) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["intervalValue"],
+        message: "Enter how often this comes around.",
+      });
+    }
+    if (value.intervalUnit === undefined) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["intervalUnit"],
+        message: trigger === "time" ? "Choose days, weeks, months, or years." : "Choose miles or kilometers.",
+      });
+      return;
+    }
+    const allowed =
+      trigger === "time"
+        ? timeIntervalUnitSchema.options
+        : mileageIntervalUnitSchema.options;
+    if (!(allowed as readonly string[]).includes(value.intervalUnit)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["intervalUnit"],
+        message:
+          trigger === "time" ? "Choose days, weeks, months, or years." : "Choose miles or kilometers.",
+      });
+    }
+  });
 
 export const updateMaintenancePlanSchema = z
   .object({
@@ -53,6 +96,7 @@ export const updateMaintenancePlanSchema = z
       .min(1, "A plan name is required.")
       .max(200, "That name is a little too long.")
       .optional(),
+    triggerType: triggerTypeSchema.optional(),
     instructions: nullableText(5000),
     partsNeeded: partsNeededSchema,
     provider: nullableText(200),

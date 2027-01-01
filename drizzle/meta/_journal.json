@@ -50,6 +50,13 @@
       "when": 1798780620475,
       "tag": "0006_custom_field_definitions",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798780621000,
+      "tag": "0007_template_maintenance_rules",
+      "breakpoints": true
     }
   ]
 }

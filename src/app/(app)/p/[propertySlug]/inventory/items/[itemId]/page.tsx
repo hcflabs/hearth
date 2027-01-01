@@ -204,6 +204,7 @@ async function Content({ params }: PageProps) {
     itemId: plan.itemId,
     itemName: plan.itemName,
     name: plan.name,
+    triggerType: plan.triggerType,
     instructions: plan.instructions,
     partsNeeded: plan.partsNeeded ?? null,
     provider: plan.provider,

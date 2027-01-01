@@ -5,14 +5,17 @@ import {
   maintenanceLogs,
   maintenancePlans,
   type MaintenanceIntervalUnit,
+  type MaintenanceTriggerType,
 } from "@/server/db/schema/inventory";
 import type { Actor } from "@/server/auth/types";
 import { config } from "@/server/config";
 import { NotFoundError, ValidationError } from "@/server/http/errors";
 import { writeAudit } from "../audit";
 import { requirePropertyAccess } from "../authorization";
+import { getItem } from "./items";
 
 export type IntervalUnit = MaintenanceIntervalUnit;
+export type TriggerType = MaintenanceTriggerType;
 export type MaintenancePlan = typeof maintenancePlans.$inferSelect;
 export type MaintenanceLog = typeof maintenanceLogs.$inferSelect;
 export type DueState = "overdue" | "upcoming" | "active" | "none";
@@ -39,18 +42,20 @@ export interface MaintenanceLogView {
 export interface CreatePlanInput {
   itemId: string;
   name: string;
+  triggerType?: TriggerType | string;
   instructions?: string | null;
   partsNeeded?: string[] | null;
   provider?: string | null;
   contact?: string | null;
-  intervalValue: number;
-  intervalUnit: IntervalUnit | string;
+  intervalValue?: number;
+  intervalUnit?: IntervalUnit | string;
   estimatedCostCents?: number | null;
   externalId?: string | null;
 }
 
 export interface UpdatePlanInput {
   name?: string;
+  triggerType?: TriggerType | string;
   instructions?: string | null;
   partsNeeded?: string[] | null;
   provider?: string | null;
@@ -62,13 +67,23 @@ export interface UpdatePlanInput {
   externalId?: string | null;
 }
 
+export interface TemplatePlanRule {
+  name: string;
+  description: string;
+  triggerType: TriggerType | string;
+  intervalValue: number | null;
+  intervalUnit: IntervalUnit | string | null;
+}
+
 export interface LogMaintenanceInput {
   performedOn: Date | string;
   costCents?: number | null;
   notes?: string | null;
 }
 
-const INTERVAL_UNITS: readonly IntervalUnit[] = ["days", "weeks", "months", "years"];
+const TIME_INTERVAL_UNITS: readonly IntervalUnit[] = ["days", "weeks", "months", "years"];
+const MILEAGE_INTERVAL_UNITS: readonly IntervalUnit[] = ["miles", "kilometers"];
+const TRIGGER_TYPES: readonly TriggerType[] = ["time", "mileage", "manual"];
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -134,12 +149,30 @@ function parseIntervalValue(value: unknown): number {
   return numeric;
 }
 
-function parseIntervalUnit(value: unknown): IntervalUnit {
-  if (typeof value === "string" && (INTERVAL_UNITS as readonly string[]).includes(value)) {
+function parseTimeIntervalUnit(value: unknown): IntervalUnit {
+  if (typeof value === "string" && (TIME_INTERVAL_UNITS as readonly string[]).includes(value)) {
     return value as IntervalUnit;
   }
   throw new ValidationError("Choose days, weeks, months, or years.", {
     intervalUnit: ["Choose days, weeks, months, or years."],
+  });
+}
+
+function parseMileageIntervalUnit(value: unknown): IntervalUnit {
+  if (typeof value === "string" && (MILEAGE_INTERVAL_UNITS as readonly string[]).includes(value)) {
+    return value as IntervalUnit;
+  }
+  throw new ValidationError("Choose miles or kilometers.", {
+    intervalUnit: ["Choose miles or kilometers."],
+  });
+}
+
+function parseTriggerType(value: unknown): TriggerType {
+  if (typeof value === "string" && (TRIGGER_TYPES as readonly string[]).includes(value)) {
+    return value as TriggerType;
+  }
+  throw new ValidationError("Choose time, mileage, or manual for this alert.", {
+    triggerType: ["Choose time, mileage, or manual."],
   });
 }
 
@@ -166,7 +199,7 @@ export function computeNextDue(
 ): Date {
   void _now;
   const intervalValue = parseIntervalValue(plan.intervalValue);
-  const intervalUnit = parseIntervalUnit(plan.intervalUnit);
+  const intervalUnit = parseTimeIntervalUnit(plan.intervalUnit);
   const base = toDateParts(plan.lastPerformedOn ?? plan.createdAt);
 
   switch (intervalUnit) {
@@ -182,6 +215,11 @@ export function computeNextDue(
       return addCalendarMonths(base, intervalValue);
     case "years":
       return addCalendarMonths(base, intervalValue * 12);
+    case "miles":
+    case "kilometers":
+      throw new ValidationError("Mileage intervals don't use calendar due dates.", {
+        intervalUnit: ["Use a time interval like days, weeks, months, or years."],
+      });
   }
 }
 
@@ -316,9 +354,11 @@ function toPlanView(plan: MaintenancePlan, itemName: string, today: string): Mai
   return {
     ...plan,
     itemName,
-    dueState: plan.isActive
-      ? classifyDueState(plan.nextDueOn, today)
-      : "none",
+    dueState: !plan.isActive
+      ? "none"
+      : plan.triggerType === "time"
+        ? classifyDueState(plan.nextDueOn, today)
+        : "active",
   };
 }
 
@@ -394,17 +434,29 @@ export async function createPlan(
   await assertItemInProperty(propertyId, input.itemId);
 
   const name = normalizeName(input.name);
-  const intervalValue = parseIntervalValue(input.intervalValue);
-  const intervalUnit = parseIntervalUnit(input.intervalUnit);
-  const now = new Date();
-  const nextDueOn = formatDueDate(
-    computeNextDue({
-      intervalValue,
-      intervalUnit,
-      lastPerformedOn: null,
-      createdAt: now,
-    }),
-  );
+  const triggerType = input.triggerType === undefined ? "time" : parseTriggerType(input.triggerType);
+  let intervalValue: number | null = null;
+  let intervalUnit: IntervalUnit | null = null;
+  let nextDueOn: string | null = null;
+
+  if (triggerType === "time" || triggerType === "mileage") {
+    intervalValue = parseIntervalValue(input.intervalValue);
+    intervalUnit =
+      triggerType === "time"
+        ? parseTimeIntervalUnit(input.intervalUnit)
+        : parseMileageIntervalUnit(input.intervalUnit);
+    if (triggerType === "time") {
+      const now = new Date();
+      nextDueOn = formatDueDate(
+        computeNextDue({
+          intervalValue,
+          intervalUnit,
+          lastPerformedOn: null,
+          createdAt: now,
+        }),
+      );
+    }
+  }
 
   const inserted = await db
     .insert(maintenancePlans)
@@ -412,6 +464,7 @@ export async function createPlan(
       propertyId,
       itemId: input.itemId,
       name,
+      triggerType,
       instructions: cleanOptional(input.instructions),
       partsNeeded: normalizePartsNeeded(input.partsNeeded),
       provider: cleanOptional(input.provider),
@@ -440,6 +493,7 @@ export async function createPlan(
     diff: {
       itemId: plan.itemId,
       name: plan.name,
+      triggerType: plan.triggerType,
       intervalValue: plan.intervalValue,
       intervalUnit: plan.intervalUnit,
       nextDueOn: plan.nextDueOn,
@@ -447,6 +501,41 @@ export async function createPlan(
   });
 
   return plan;
+}
+
+/**
+ * Materializes a template's default maintenance rules as per-item plan rows.
+ * Each rule becomes an independent row linked to the new item, so editing or
+ * disabling it later never mutates the template defaults.
+ */
+export async function createPlansFromTemplateRules(
+  actor: Actor,
+  propertyId: string,
+  itemId: string,
+  rules: TemplatePlanRule[],
+): Promise<MaintenancePlan[]> {
+  const created: MaintenancePlan[] = [];
+  for (const rule of rules) {
+    const plan = await createPlan(actor, propertyId, {
+      itemId,
+      name: rule.name,
+      instructions: rule.description,
+      triggerType: rule.triggerType,
+      intervalValue: rule.intervalValue ?? undefined,
+      intervalUnit: rule.intervalUnit ?? undefined,
+    });
+    created.push(plan);
+  }
+  return created;
+}
+
+/** Lists every maintenance alert linked to one item, scoped and authorized. */
+export async function listItemMaintenanceAlerts(
+  actor: Actor,
+  itemId: string,
+): Promise<MaintenancePlanView[]> {
+  const item = await getItem(actor, itemId);
+  return listPlans(actor, item.propertyId, "all", itemId);
 }
 
 export async function updatePlan(
@@ -517,37 +606,86 @@ export async function updatePlan(
     diff.isActive = { from: existing.isActive, to: input.isActive };
   }
 
-  let intervalChanged = false;
-  let intervalValue = existing.intervalValue;
-  let intervalUnit = existing.intervalUnit;
-  if (input.intervalValue !== undefined) {
-    intervalValue = parseIntervalValue(input.intervalValue);
-    if (intervalValue !== existing.intervalValue) {
-      updates.intervalValue = intervalValue;
-      diff.intervalValue = { from: existing.intervalValue, to: intervalValue };
+  const existingTrigger = existing.triggerType;
+  const targetTrigger =
+    input.triggerType !== undefined ? parseTriggerType(input.triggerType) : existingTrigger;
+  if (targetTrigger !== existingTrigger) {
+    updates.triggerType = targetTrigger;
+    diff.triggerType = { from: existingTrigger, to: targetTrigger };
+  }
+
+  let intervalChanged = targetTrigger !== existingTrigger;
+  let intervalValue: number | null = existing.intervalValue;
+  let intervalUnit: IntervalUnit | null = existing.intervalUnit;
+
+  if (targetTrigger === "manual") {
+    intervalValue = null;
+    intervalUnit = null;
+    if (existing.intervalValue !== null) {
+      updates.intervalValue = null;
+      diff.intervalValue = { from: existing.intervalValue, to: null };
       intervalChanged = true;
     }
-  }
-  if (input.intervalUnit !== undefined) {
-    intervalUnit = parseIntervalUnit(input.intervalUnit);
-    if (intervalUnit !== existing.intervalUnit) {
-      updates.intervalUnit = intervalUnit;
-      diff.intervalUnit = { from: existing.intervalUnit, to: intervalUnit };
+    if (existing.intervalUnit !== null) {
+      updates.intervalUnit = null;
+      diff.intervalUnit = { from: existing.intervalUnit, to: null };
       intervalChanged = true;
     }
-  }
-  if (intervalChanged && intervalValue && intervalUnit) {
-    const nextDueOn = formatDueDate(
-      computeNextDue({
-        intervalValue,
-        intervalUnit,
-        lastPerformedOn: existing.lastPerformedOn,
-        createdAt: existing.createdAt,
-      }),
-    );
-    if (nextDueOn !== existing.nextDueOn) {
-      updates.nextDueOn = nextDueOn;
-      diff.nextDueOn = { from: existing.nextDueOn, to: nextDueOn };
+    if (existing.nextDueOn !== null) {
+      updates.nextDueOn = null;
+      diff.nextDueOn = { from: existing.nextDueOn, to: null };
+    }
+  } else {
+    if (input.intervalValue !== undefined) {
+      intervalValue = parseIntervalValue(input.intervalValue);
+      if (intervalValue !== existing.intervalValue) {
+        updates.intervalValue = intervalValue;
+        diff.intervalValue = { from: existing.intervalValue, to: intervalValue };
+        intervalChanged = true;
+      }
+    } else if (existingTrigger !== targetTrigger) {
+      throw new ValidationError("Choose an interval for this alert.", {
+        intervalValue: ["Enter how often this comes around."],
+      });
+    }
+
+    if (input.intervalUnit !== undefined) {
+      intervalUnit =
+        targetTrigger === "time"
+          ? parseTimeIntervalUnit(input.intervalUnit)
+          : parseMileageIntervalUnit(input.intervalUnit);
+      if (intervalUnit !== existing.intervalUnit) {
+        updates.intervalUnit = intervalUnit;
+        diff.intervalUnit = { from: existing.intervalUnit, to: intervalUnit };
+        intervalChanged = true;
+      }
+    } else if (existingTrigger !== targetTrigger) {
+      throw new ValidationError(
+        targetTrigger === "time"
+          ? "Choose days, weeks, months, or years."
+          : "Choose miles or kilometers.",
+        { intervalUnit: ["Choose a unit for this alert."] },
+      );
+    }
+
+    if (targetTrigger === "time") {
+      if (intervalChanged && intervalValue && intervalUnit) {
+        const nextDueOn = formatDueDate(
+          computeNextDue({
+            intervalValue,
+            intervalUnit,
+            lastPerformedOn: existing.lastPerformedOn,
+            createdAt: existing.createdAt,
+          }),
+        );
+        if (nextDueOn !== existing.nextDueOn) {
+          updates.nextDueOn = nextDueOn;
+          diff.nextDueOn = { from: existing.nextDueOn, to: nextDueOn };
+        }
+      }
+    } else if (existing.nextDueOn !== null) {
+      updates.nextDueOn = null;
+      diff.nextDueOn = { from: existing.nextDueOn, to: null };
     }
   }
 
@@ -606,23 +744,26 @@ export async function logMaintenance(
   const existing = await getRawPlan(planId);
   await requirePropertyAccess(actor, existing.propertyId, "editor", "write");
 
-  if (!existing.intervalValue || !existing.intervalUnit) {
-    throw new ValidationError("Set an interval for this plan first.");
-  }
   const performedOn = parseDateOnly(input.performedOn);
   const costCents =
     input.costCents === undefined || input.costCents === null
       ? null
       : parseCostCents(input.costCents, "costCents");
   const notes = cleanOptional(input.notes);
-  const nextDueOn = formatDueDate(
-    computeNextDue({
-      intervalValue: existing.intervalValue,
-      intervalUnit: existing.intervalUnit,
-      lastPerformedOn: performedOn,
-      createdAt: existing.createdAt,
-    }),
-  );
+  let nextDueOn: string | null = existing.nextDueOn;
+  if (existing.triggerType === "time") {
+    if (!existing.intervalValue || !existing.intervalUnit) {
+      throw new ValidationError("Set an interval for this plan first.");
+    }
+    nextDueOn = formatDueDate(
+      computeNextDue({
+        intervalValue: existing.intervalValue,
+        intervalUnit: existing.intervalUnit,
+        lastPerformedOn: performedOn,
+        createdAt: existing.createdAt,
+      }),
+    );
+  }
 
   const now = new Date();
   const result = await db.transaction(async (tx) => {

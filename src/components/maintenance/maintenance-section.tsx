@@ -26,9 +26,10 @@ import { formatDate, formatMoney } from "@/lib/items";
 import {
   dueStateBadgeVariant,
   dueStateLabel,
-  formatInterval,
+  formatMaintenanceTrigger,
   type MaintenanceDueState,
   type MaintenanceIntervalUnit,
+  type MaintenanceTriggerType,
 } from "@/lib/maintenance";
 import { CompletionDialog, type CompletionTarget } from "./completion-dialog";
 import {
@@ -42,6 +43,7 @@ export interface MaintenancePlanRow {
   itemId: string;
   itemName: string;
   name: string;
+  triggerType: MaintenanceTriggerType;
   instructions: string | null;
   partsNeeded: string[] | null;
   provider: string | null;
@@ -152,6 +154,7 @@ export function MaintenanceSection({
       itemId: plan.itemId,
       itemName: plan.itemName,
       name: plan.name,
+      triggerType: plan.triggerType,
       instructions: plan.instructions,
       partsNeeded: plan.partsNeeded,
       provider: plan.provider,
@@ -240,7 +243,11 @@ export function MaintenanceSection({
                   ) : null}
                 </TableCell>
                 <TableCell className="px-3 text-sm whitespace-nowrap text-muted-foreground">
-                  {formatInterval(plan.intervalValue, plan.intervalUnit)}
+                  {formatMaintenanceTrigger(
+                    plan.triggerType,
+                    plan.intervalValue,
+                    plan.intervalUnit,
+                  )}
                 </TableCell>
                 <TableCell className="px-3 text-sm whitespace-nowrap text-muted-foreground">
                   {formatDate(plan.lastPerformedOn)}
