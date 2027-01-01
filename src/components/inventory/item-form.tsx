@@ -945,7 +945,7 @@ export function ItemForm({
         </div>
       </FormSection>
 
-      <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border/70 pt-4">
+      <div className="sticky bottom-2 z-10 flex flex-wrap items-center justify-end gap-2 rounded-[0.75rem] bg-card px-4 py-3 ring-1 ring-foreground/10 shadow-[0_14px_34px_-24px_oklch(0.26_0.025_55/0.45)]">
         {onCancel ? (
           <Button type="button" variant="outline" className="h-9 px-3" onClick={onCancel}>
             Cancel

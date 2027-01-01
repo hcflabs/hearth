@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { connection } from "@/server/connection";
 import { readSearchParams } from "@/server/search-params";
-import { Package, ShieldCheck } from "lucide-react";
+import { Package, Plus, ShieldCheck } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { PageHeader, EmptyState } from "@/components/empty-state";
@@ -235,6 +235,15 @@ async function Content({ params, searchParams }: PageProps) {
                 { module: "item_links", label: "Related items (CSV)" },
               ]}
             />
+            {canManage ? (
+              <Link
+                href={`/p/${property.slug}/inventory/items/new`}
+                className={buttonVariants({ className: "h-9 gap-1.5 px-3.5" })}
+              >
+                <Plus className="size-4" aria-hidden />
+                New item
+              </Link>
+            ) : null}
           </div>
         }
       />
@@ -263,7 +272,6 @@ async function Content({ params, searchParams }: PageProps) {
             <>
               <ItemFilters
                 key={JSON.stringify(filterValues)}
-                propertySlug={property.slug}
                 currency={property.currency}
                 filters={filterValues}
                 view={view}
@@ -271,7 +279,6 @@ async function Content({ params, searchParams }: PageProps) {
                 total={result.total}
                 locations={locationRows}
                 categories={categoryRows}
-                canWrite={canManage}
               />
               <ItemCollection
                 key={JSON.stringify({ filterValues, view, sort, page: result.page })}

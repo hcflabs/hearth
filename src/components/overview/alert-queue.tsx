@@ -1,12 +1,8 @@
 import Link from "next/link";
-import { CheckCircle2 } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { CheckCircle2, ChevronRight } from "lucide-react";
 import { formatDate } from "@/lib/items";
 import {
   alertKindLabel,
-  alertSeverityBadgeVariant,
-  alertSeverityLabel,
-  alertSummary,
   groupAlertsBySeverity,
 } from "@/lib/overview";
 import type { Alert } from "@/server/services/overview";
@@ -22,27 +18,31 @@ function alertHref(alert: Alert, fallbackSlug?: string): string | null {
 
 function AlertRow({ alert, propertySlug }: { alert: Alert; propertySlug?: string }) {
   const href = alertHref(alert, propertySlug);
-  const body = (
-    <div className="flex flex-wrap items-center justify-between gap-3 py-3">
-      <div className="min-w-0">
-        <p className="text-sm text-foreground">{alert.title}</p>
-        <p className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-          <span>{alertKindLabel(alert.kind)}</span>
-          {alert.propertyName ? <span>· {alert.propertyName}</span> : null}
-          {alert.dueOn ? <span>· {formatDate(alert.dueOn)}</span> : null}
-        </p>
-      </div>
-      <Badge variant={alertSeverityBadgeVariant(alert.severity)}>
-        {alertSeverityLabel(alert.severity)}
-      </Badge>
-    </div>
-  );
   return href ? (
-    <Link href={href} className="block rounded-[0.75rem] px-2 transition-colors hover:bg-muted/40">
-      {body}
+    <Link
+      href={href}
+      className="flex items-center justify-between gap-3 rounded-[0.75rem] px-2 py-3 transition-colors hover:bg-muted/40"
+    >
+      <AlertRowText alert={alert} />
+      <ChevronRight className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.5} aria-hidden />
     </Link>
   ) : (
-    <div className="rounded-[0.75rem] px-2">{body}</div>
+    <div className="flex items-center justify-between gap-3 rounded-[0.75rem] px-2 py-3">
+      <AlertRowText alert={alert} />
+    </div>
+  );
+}
+
+function AlertRowText({ alert }: { alert: Alert }) {
+  return (
+    <div className="min-w-0">
+      <p className="text-sm text-foreground">{alert.title}</p>
+      <p className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+        <span>{alertKindLabel(alert.kind)}</span>
+        {alert.propertyName ? <span>· {alert.propertyName}</span> : null}
+        {alert.dueOn ? <span>· {formatDate(alert.dueOn)}</span> : null}
+      </p>
+    </div>
   );
 }
 
@@ -61,10 +61,7 @@ export function AlertQueue({
       className="rounded-[1rem] bg-card p-5 ring-1 ring-foreground/10"
     >
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h2 className="font-heading text-lg font-semibold text-foreground">Needs a little attention</h2>
-          <p className="mt-1 text-sm text-muted-foreground">{alertSummary(alerts.length)}</p>
-        </div>
+        <h2 className="font-heading text-lg font-semibold text-foreground">Needs a little attention</h2>
       </div>
 
       {alerts.length === 0 ? (
