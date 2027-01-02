@@ -11,6 +11,7 @@ import {
 import {
   GitHubLinks,
   GitHubLinksCompact,
+  GitHubRepoLink,
 } from "@/components/github-links";
 
 describe("GitHub link targets", () => {
@@ -34,17 +35,28 @@ describe("GitHub link targets", () => {
 });
 
 describe("GitHubLinks rendering", () => {
-  it("renders labelled external links in a new tab", () => {
+  it("renders the repo icon link for the top navigation bar", () => {
+    const html = renderToStaticMarkup(createElement(GitHubRepoLink));
+    expect(html).toContain(`href="${GITHUB_REPO_URL}"`);
+    expect(html).toContain(
+      'aria-label="View the Hearth repository on GitHub (opens in a new tab)"',
+    );
+    expect(html).toContain('target="_blank"');
+    expect(html).toContain('rel="noopener noreferrer"');
+  });
+
+  it("renders labelled support links in the sidebar without duplicating the repo link", () => {
     const html = renderToStaticMarkup(createElement(GitHubLinks));
-    for (const url of [GITHUB_REPO_URL, GITHUB_ISSUES_URL, GITHUB_NEW_ISSUE_URL]) {
+    for (const url of [GITHUB_ISSUES_URL, GITHUB_NEW_ISSUE_URL]) {
       const escaped = url.replaceAll("&", "&amp;");
       expect(html).toContain(`href="${escaped}"`);
     }
-    expect(html).toContain("GitHub repository");
+    expect(html).not.toContain(`href="${GITHUB_REPO_URL}"`);
+    expect(html).not.toContain("GitHub repository");
     expect(html).toContain("GitHub issues");
     expect(html).toContain("Report an issue");
-    expect(html.match(/target="_blank"/g)).toHaveLength(3);
-    expect(html.match(/rel="noopener noreferrer"/g)).toHaveLength(3);
+    expect(html.match(/target="_blank"/g)).toHaveLength(2);
+    expect(html.match(/rel="noopener noreferrer"/g)).toHaveLength(2);
   });
 
   it("renders accessible icon-only links for narrow viewports", () => {
