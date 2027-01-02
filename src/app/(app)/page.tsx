@@ -51,7 +51,7 @@ async function OverviewContent() {
       <PageHeader
         eyebrow="Your places"
         title="Your home at a glance"
-        description="Everything you look after across every property — money, things, and what needs a little attention."
+        description="What you look after across every property — money, things, and what needs a little attention."
         action={
           actor.isAdmin ? (
             <Link

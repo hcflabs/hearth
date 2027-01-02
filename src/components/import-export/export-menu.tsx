@@ -66,12 +66,12 @@ export function ExportMenu({ propertyId, options, datasetId, label = "Export" }:
         <DropdownMenuGroup>
           <DropdownMenuLabel>Full property backup</DropdownMenuLabel>
           <DropdownMenuItem onClick={() => downloadHref(`/api/v1/export/${propertyId}`)}>
-            Everything as JSON
+            All data as JSON
           </DropdownMenuItem>
           <DropdownMenuItem
             onClick={() => downloadHref(`/api/v1/export/${propertyId}?attachments=zip`)}
           >
-            Everything with files (zip)
+            All data with files (zip)
           </DropdownMenuItem>
         </DropdownMenuGroup>
       </DropdownMenuContent>

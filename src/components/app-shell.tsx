@@ -99,7 +99,7 @@ interface Crumb {
   href?: string;
 }
 
-function buildCrumbs(pathname: string, properties: PropertyOption[]): Crumb[] {
+export function buildCrumbs(pathname: string, properties: PropertyOption[]): Crumb[] {
   const slug = extractPropertySlug(pathname);
   const segments = pathname.split("/").filter(Boolean);
 
@@ -133,22 +133,25 @@ function buildCrumbs(pathname: string, properties: PropertyOption[]): Crumb[] {
     return crumbs;
   }
 
-  const crumbs: Crumb[] = [{ label: "Everything", href: "/" }];
+  const crumbs: Crumb[] = [];
   const top = segments[0];
-  if (top) {
-    crumbs.push({
-      label: MODULE_LABELS[top] ?? prettifySegment(top),
-      href: segments.length > 1 ? `/${top}` : undefined,
-    });
-    for (const part of segments.slice(1)) {
-      if (top === "pets") {
-        crumbs.push({ label: part === "new" ? "Add a pet" : "Pet details" });
-      } else if (UUID_PATTERN.test(part)) {
-        const property = properties.find((item) => item.id === part);
-        crumbs.push({ label: property?.name ?? "Details" });
-      } else {
-        crumbs.push({ label: prettifySegment(part) });
-      }
+  if (!top) {
+    // The portfolio overview has a single crumb.
+    crumbs.push({ label: "Overview" });
+    return crumbs;
+  }
+  crumbs.push({
+    label: MODULE_LABELS[top] ?? prettifySegment(top),
+    href: segments.length > 1 ? `/${top}` : undefined,
+  });
+  for (const part of segments.slice(1)) {
+    if (top === "pets") {
+      crumbs.push({ label: part === "new" ? "Add a pet" : "Pet details" });
+    } else if (UUID_PATTERN.test(part)) {
+      const property = properties.find((item) => item.id === part);
+      crumbs.push({ label: property?.name ?? "Details" });
+    } else {
+      crumbs.push({ label: prettifySegment(part) });
     }
   }
   return crumbs;

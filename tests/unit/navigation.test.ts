@@ -8,11 +8,11 @@ import {
   visibleNavGroups,
 } from "@/components/nav";
 
-it("groups the sidebar into Everything, Places, and Admin", () => {
+it("groups the sidebar into Household, Places, and Admin", () => {
   const groups = visibleNavGroups(false);
   expect(groups.map((group) => ({ key: group.key, label: group.label }))).toEqual([
-    { key: "everything", label: "EVERYTHING" },
-    { key: "places", label: "PLACES" },
+    { key: "household", label: "Household" },
+    { key: "places", label: "Places" },
   ]);
   expect(groups[0]?.items.map((item) => item.label)).toEqual([
     "Overview",
@@ -28,7 +28,7 @@ it("groups the sidebar into Everything, Places, and Admin", () => {
   expect(groups[1]?.items.map((item) => item.label)).toEqual(["Places"]);
 
   const adminGroups = visibleNavGroups(true);
-  expect(adminGroups.map((group) => group.key)).toEqual(["everything", "places", "admin"]);
+  expect(adminGroups.map((group) => group.key)).toEqual(["household", "places", "admin"]);
   expect(adminGroups[2]?.items.map((item) => item.label)).toEqual(["Admin"]);
 });
 

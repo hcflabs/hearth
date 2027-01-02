@@ -18,7 +18,7 @@ export interface NavItem {
   icon: NavIcon;
 }
 
-export type NavGroupKey = "everything" | "places" | "admin";
+export type NavGroupKey = "household" | "places" | "admin";
 
 export interface NavGroup {
   key: NavGroupKey;
@@ -26,7 +26,7 @@ export interface NavGroup {
   items: NavItem[];
 }
 
-const EVERYTHING_NAV: readonly NavItem[] = [
+const HOUSEHOLD_NAV: readonly NavItem[] = [
   { label: "Overview", href: "/", icon: "overview" },
   { label: "Inventory", href: "/inventory", icon: "inventory" },
   { label: "Projects", href: "/projects", icon: "projects" },
@@ -55,16 +55,16 @@ const ADMIN_NAV: NavItem = {
 };
 
 /**
- * Sidebar groups: everything you track, the places they live in, and (for app
- * admins) admin. Settings lives in the sidebar footer.
+ * Sidebar groups: the household things you track, the places they live in,
+ * and (for app admins) admin. Settings lives in the sidebar footer.
  */
 export function visibleNavGroups(isAdmin: boolean): NavGroup[] {
   const groups: NavGroup[] = [
-    { key: "everything", label: "EVERYTHING", items: [...EVERYTHING_NAV] },
-    { key: "places", label: "PLACES", items: [...PLACES_NAV] },
+    { key: "household", label: "Household", items: [...HOUSEHOLD_NAV] },
+    { key: "places", label: "Places", items: [...PLACES_NAV] },
   ];
   if (isAdmin) {
-    groups.push({ key: "admin", label: "ADMIN", items: [ADMIN_NAV] });
+    groups.push({ key: "admin", label: "Admin", items: [ADMIN_NAV] });
   }
   return groups;
 }
@@ -74,7 +74,7 @@ export function visibleNavGroups(isAdmin: boolean): NavGroup[] {
  * with Settings before Admin.
  */
 export function visibleNav(isAdmin: boolean): NavItem[] {
-  const items = [...EVERYTHING_NAV, ...PLACES_NAV, SETTINGS_NAV];
+  const items = [...HOUSEHOLD_NAV, ...PLACES_NAV, SETTINGS_NAV];
   if (isAdmin) items.push(ADMIN_NAV);
   return items;
 }

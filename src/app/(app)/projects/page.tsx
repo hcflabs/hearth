@@ -188,7 +188,7 @@ async function Content({ searchParams }: PageProps) {
     <div className="mx-auto w-full max-w-[1200px] px-6 py-10 sm:px-8">
       <PageHeader
         eyebrow="Projects"
-        title="Everything you're working on"
+        title="What you're working on"
         description="Every project across your places, in one list. Narrow by place or room when you want."
         action={
           <div className="flex flex-wrap items-center gap-2">

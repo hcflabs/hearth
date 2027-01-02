@@ -377,7 +377,7 @@ export function PlaceRoomFilterBar({
       {invalidPlace || invalidRoom ? (
         <p className="text-xs text-muted-foreground">
           {invalidPlace
-            ? "That place wasn't found, so we're showing everything."
+            ? "That place wasn't found, so we're showing all of them."
             : "That room wasn't found, so we left the room filter off."}
         </p>
       ) : null}
@@ -502,7 +502,7 @@ export function PlaceRoomFilterBar({
                 size="sm"
                 onClick={clearPlaceAndRoom}
               >
-                Show everything
+                Show all
               </Button>
               <Button
                 type="button"
