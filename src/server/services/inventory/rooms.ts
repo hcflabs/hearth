@@ -4,10 +4,10 @@ import { db } from "@/server/db";
 import { itemRoomLinks } from "@/server/db/schema/inventory";
 import { rooms, type RoomType } from "@/server/db/schema/rooms";
 import type { Actor } from "@/server/auth/types";
-import { ConflictError, NotFoundError, ValidationError } from "@/server/http/errors";
+import { ConflictError, InsufficientScopeError, NotFoundError, ValidationError } from "@/server/http/errors";
+import { hasApiTokenScope, scopeDeniedMessage } from "@/server/auth/scopes";
 import { writeAudit } from "../audit";
-import { requirePropertyAccess } from "../authorization";
-import { getItem } from "./items";
+import { loadRecordForActor } from "../recordAccess";
 
 export type ItemRoomLinkRow = typeof itemRoomLinks.$inferSelect;
 
@@ -89,20 +89,6 @@ async function getActiveRoomInProperty(
   return room;
 }
 
-async function getLinkForItem(itemId: string, linkId: string): Promise<ItemRoomLinkRow> {
-  if (!linkId || !isUuid(linkId)) {
-    throw new NotFoundError("We couldn't find that linked room on this item.");
-  }
-  const rows = await db
-    .select()
-    .from(itemRoomLinks)
-    .where(and(eq(itemRoomLinks.id, linkId), eq(itemRoomLinks.itemId, itemId)))
-    .limit(1);
-  const link = rows[0];
-  if (!link) throw new NotFoundError("We couldn't find that linked room on this item.");
-  return link;
-}
-
 function toView(row: {
   id: string;
   roomId: string;
@@ -138,8 +124,19 @@ export async function listItemRooms(
   actor: Actor,
   itemId: string,
 ): Promise<ItemRoomLinkView[]> {
-  const item = await getItem(actor, itemId);
-  await requirePropertyAccess(actor, item.propertyId, "viewer", "read");
+  let requiredScopes: readonly ["read:item_room_link"] | readonly ["read:item"] = ["read:item"];
+  if (actor.token) {
+    if (hasApiTokenScope(actor.token.scopes, "read:item_room_link")) {
+      requiredScopes = ["read:item_room_link"];
+    } else if (!hasApiTokenScope(actor.token.scopes, "read:item")) {
+      throw new InsufficientScopeError(
+        scopeDeniedMessage(["read:item_room_link"]),
+        ["read:item_room_link"],
+        ["read:item_room_link"],
+      );
+    }
+  }
+  await loadRecordForActor(actor, "item", itemId, "read", { requiredScopes });
 
   const rows = await db
     .select({
@@ -173,11 +170,12 @@ export async function linkItemRoom(
   itemId: string,
   input: LinkItemRoomInput,
 ): Promise<ItemRoomLinkView> {
-  const item = await getItem(actor, itemId);
+  const item = await loadRecordForActor(actor, "item", itemId, "write", {
+    requiredScopes: ["write:item_room_link"],
+  });
   if (item.archivedAt) {
     throw new NotFoundError("We couldn't find that item.");
   }
-  await requirePropertyAccess(actor, item.propertyId, "editor", "write");
 
   const room = await getActiveRoomInProperty(item.propertyId, input.roomId);
 
@@ -228,10 +226,13 @@ export async function unlinkItemRoom(
   itemId: string,
   linkId: string,
 ): Promise<void> {
-  const item = await getItem(actor, itemId);
-  await requirePropertyAccess(actor, item.propertyId, "editor", "write");
-
-  const link = await getLinkForItem(itemId, linkId);
+  const item = await loadRecordForActor(actor, "item", itemId, "write", {
+    requiredScopes: ["write:item_room_link"],
+  });
+  const link = await loadRecordForActor(actor, "item_room_link", linkId, "write");
+  if (link.itemId !== itemId || link.propertyId !== item.propertyId) {
+    throw new NotFoundError("We couldn't find that linked room on this item.");
+  }
   await db.delete(itemRoomLinks).where(eq(itemRoomLinks.id, link.id));
 
   await writeAudit(actor, {

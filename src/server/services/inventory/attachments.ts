@@ -28,7 +28,7 @@ import {
   validateUpload,
 } from "@/server/storage/upload";
 import { writeAudit } from "../audit";
-import { requirePropertyAccess } from "../authorization";
+import { loadRecordForActor } from "../recordAccess";
 
 export {
   ALLOWED_UPLOAD_MIME_TYPES,
@@ -196,17 +196,6 @@ export async function assertEntityBelongsToProperty(
   }
 }
 
-async function getAttachmentRow(attachmentId: string): Promise<Attachment> {
-  const rows = await db
-    .select()
-    .from(attachments)
-    .where(eq(attachments.id, attachmentId))
-    .limit(1);
-  const row = rows[0];
-  if (!row) throw new NotFoundError("We couldn't find that file.");
-  return row;
-}
-
 /**
  * Stores an allowed upload, verifies the owning record belongs to the property,
  * strips EXIF from images, generates a thumbnail, and records an audit event on
@@ -227,7 +216,9 @@ export async function saveUpload(actor: Actor, input: SaveUploadInput): Promise<
 
   validateUpload({ size: input.file?.size ?? 0, type: input.file?.type ?? "" });
 
-  await requirePropertyAccess(actor, propertyId, "editor", "write");
+  await loadRecordForActor(actor, "property", propertyId, "write", {
+    requiredScopes: ["write:attachment"],
+  });
   await assertEntityBelongsToProperty(entityType, input.entityId, propertyId);
 
   const mimeType = normalizeMimeType(input.file.type);
@@ -311,9 +302,7 @@ export async function saveUpload(actor: Actor, input: SaveUploadInput): Promise<
 }
 
 export async function getAttachment(actor: Actor, attachmentId: string): Promise<Attachment> {
-  const attachment = await getAttachmentRow(attachmentId);
-  await requirePropertyAccess(actor, attachment.propertyId, "viewer", "read");
-  return attachment;
+  return loadRecordForActor(actor, "attachment", attachmentId, "read");
 }
 
 export async function listAttachments(
@@ -327,7 +316,9 @@ export async function listAttachments(
     });
   }
   const entityType = parseEntityType(input.entityType);
-  await requirePropertyAccess(actor, propertyId, "viewer", "read");
+  await loadRecordForActor(actor, "property", propertyId, "read", {
+    requiredScopes: ["read:attachment"],
+  });
   await assertEntityBelongsToProperty(entityType, input.entityId, propertyId);
 
   return db
@@ -377,8 +368,7 @@ export async function updateAttachmentCaption(
   attachmentId: string,
   captionInput: string | null | undefined,
 ): Promise<Attachment> {
-  const attachment = await getAttachmentRow(attachmentId);
-  await requirePropertyAccess(actor, attachment.propertyId, "editor", "write");
+  const attachment = await loadRecordForActor(actor, "attachment", attachmentId, "write");
   if (captionInput === undefined) return attachment;
 
   const caption = normalizeCaption(captionInput);
@@ -408,8 +398,7 @@ export async function updateAttachment(
   attachmentId: string,
   input: UpdateAttachmentInput,
 ): Promise<Attachment> {
-  let attachment = await getAttachmentRow(attachmentId);
-  await requirePropertyAccess(actor, attachment.propertyId, "editor", "write");
+  let attachment = await loadRecordForActor(actor, "attachment", attachmentId, "write");
 
   if (input.caption !== undefined) {
     attachment = await updateAttachmentCaption(actor, attachmentId, input.caption);
@@ -447,8 +436,7 @@ export async function updateAttachment(
 }
 
 export async function deleteAttachment(actor: Actor, attachmentId: string): Promise<Attachment> {
-  const attachment = await getAttachmentRow(attachmentId);
-  await requirePropertyAccess(actor, attachment.propertyId, "editor", "write");
+  const attachment = await loadRecordForActor(actor, "attachment", attachmentId, "write");
 
   await db.delete(attachments).where(eq(attachments.id, attachmentId));
   await removeStoredFile(attachment.storageKey).catch(() => undefined);
@@ -480,12 +468,11 @@ export async function setPrimaryPhoto(
   itemId: string,
   attachmentId: string,
 ): Promise<Attachment> {
-  const itemPropertyId = await lookupEntityProperty("item", itemId);
-  if (!itemPropertyId) throw new NotFoundError("We couldn't find that item.");
-
-  await requirePropertyAccess(actor, itemPropertyId, "editor", "write");
-
-  const attachment = await getAttachmentRow(attachmentId);
+  const item = await loadRecordForActor(actor, "item", itemId, "write", {
+    requiredScopes: ["write:attachment"],
+  });
+  const itemPropertyId = item.propertyId;
+  const attachment = await loadRecordForActor(actor, "attachment", attachmentId, "write");
   if (
     attachment.entityType !== "item" ||
     attachment.entityId !== itemId ||

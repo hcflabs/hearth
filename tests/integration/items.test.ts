@@ -154,7 +154,7 @@ describe("item listing and access control", () => {
     await expect(getItem(editor.actor, hvac.id)).resolves.toMatchObject({ id: hvac.id });
 
     await expect(listItems(outsider.actor, propertyA.id, {})).rejects.toBeInstanceOf(
-      ForbiddenError,
+      NotFoundError,
     );
   });
 

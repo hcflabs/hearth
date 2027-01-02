@@ -4,7 +4,7 @@ import { itemCategories, items } from "@/server/db/schema/inventory";
 import type { Actor } from "@/server/auth/types";
 import { ConflictError, NotFoundError, ValidationError } from "@/server/http/errors";
 import { writeAudit } from "../audit";
-import { requirePropertyAccess } from "../authorization";
+import { loadRecordForActor } from "../recordAccess";
 
 export type ItemCategory = typeof itemCategories.$inferSelect;
 
@@ -64,20 +64,6 @@ function cleanColor(value: string | null | undefined): string | null {
   return color;
 }
 
-async function getCategory(categoryId: string): Promise<ItemCategory> {
-  if (!categoryId || typeof categoryId !== "string") {
-    throw new NotFoundError("We couldn't find that category.");
-  }
-  const rows = await db
-    .select()
-    .from(itemCategories)
-    .where(eq(itemCategories.id, categoryId))
-    .limit(1);
-  const category = rows[0];
-  if (!category) throw new NotFoundError("We couldn't find that category.");
-  return category;
-}
-
 async function assertNameAvailable(
   propertyId: string,
   name: string,
@@ -113,7 +99,9 @@ export async function seedDefaultCategories(propertyId: string): Promise<void> {
 }
 
 export async function listCategories(actor: Actor, propertyId: string): Promise<CategoryView[]> {
-  await requirePropertyAccess(actor, propertyId, "viewer", "read");
+  await loadRecordForActor(actor, "property", propertyId, "read", {
+    requiredScopes: ["read:category"],
+  });
 
   const rows = await db
     .select({
@@ -141,7 +129,9 @@ export async function createCategory(
   propertyId: string,
   input: CreateCategoryInput,
 ): Promise<ItemCategory> {
-  await requirePropertyAccess(actor, propertyId, "editor", "write");
+  await loadRecordForActor(actor, "property", propertyId, "write", {
+    requiredScopes: ["write:category"],
+  });
   const name = trimName(input.name);
   await assertNameAvailable(propertyId, name);
 
@@ -173,8 +163,7 @@ export async function updateCategory(
   categoryId: string,
   input: UpdateCategoryInput,
 ): Promise<ItemCategory> {
-  const existing = await getCategory(categoryId);
-  await requirePropertyAccess(actor, existing.propertyId, "editor", "write");
+  const existing = await loadRecordForActor(actor, "category", categoryId, "write");
 
   const updates: Partial<typeof itemCategories.$inferInsert> = {};
   const diff: Record<string, { from: unknown; to: unknown }> = {};
@@ -228,8 +217,7 @@ export async function updateCategory(
 }
 
 export async function archiveCategory(actor: Actor, categoryId: string): Promise<void> {
-  const existing = await getCategory(categoryId);
-  await requirePropertyAccess(actor, existing.propertyId, "editor", "write");
+  const existing = await loadRecordForActor(actor, "category", categoryId, "write");
 
   await db.delete(itemCategories).where(eq(itemCategories.id, categoryId));
 

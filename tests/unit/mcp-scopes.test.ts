@@ -3,8 +3,6 @@ import type { Actor } from "@/server/auth/types";
 import {
   MAX_TOKEN_SCOPES,
   SCOPE_TYPES,
-  hasAnyReadScope,
-  hasAnyWriteScope,
   hasApiTokenScope,
   normalizeNewScopes,
   normalizeStoredScopes,
@@ -140,19 +138,12 @@ describe("scope implication rules", () => {
     expect(hasScope(["write"], "read:project")).toBe(true);
   });
 
-  it("handles the empty scope set and coarse HTTP helpers", () => {
+  it("handles the empty scope set", () => {
     expect(hasScope([], "read:item")).toBe(false);
     expect(hasApiTokenScope(["read:item"], "read:item")).toBe(true);
-    expect(hasAnyReadScope(["read:item"])).toBe(true);
-    expect(hasAnyReadScope(["write:item"])).toBe(true);
-    expect(hasAnyReadScope(["read"])).toBe(true);
-    expect(hasAnyReadScope(["write"])).toBe(true);
-    expect(hasAnyReadScope([])).toBe(false);
-    expect(hasAnyReadScope(["bogus"])).toBe(false);
-    expect(hasAnyWriteScope(["read:all"])).toBe(false);
-    expect(hasAnyWriteScope(["write:item"])).toBe(true);
-    expect(hasAnyWriteScope(["write"])).toBe(true);
-    expect(hasAnyWriteScope(["write:all"])).toBe(true);
+    expect(hasApiTokenScope(["write:item"], "read:item")).toBe(true);
+    expect(hasApiTokenScope(["read:all"], "read:project")).toBe(true);
+    expect(hasApiTokenScope(["write:all"], "write:item")).toBe(true);
   });
 });
 

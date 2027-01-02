@@ -510,7 +510,7 @@ describe("pet route authentication and token scopes", () => {
       { name: "Read only", species: "dog" },
     );
     expect(readCreate.status).toBe(403);
-    expect(readCreate.json.error.code).toBe("forbidden");
+    expect(readCreate.json.error.code).toBe("insufficient_scope");
 
     const propertyRead = await callJson(
       listPetsRoute as unknown as RouteHandler,

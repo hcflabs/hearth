@@ -129,7 +129,7 @@ export async function listPets(actor: Actor, input: ListPetsInput): Promise<{
   page: number;
   limit: number;
 }> {
-  requirePetAccess(actor, "read");
+  requirePetAccess(actor, "read", "pet");
 
   const conditions: SQL[] = [];
   if (!input.includeArchived) conditions.push(isNull(pets.archivedAt));
@@ -190,7 +190,7 @@ export async function listPets(actor: Actor, input: ListPetsInput): Promise<{
 }
 
 export async function getPet(actor: Actor, petId: string): Promise<PetDto> {
-  requirePetAccess(actor, "read");
+  requirePetAccess(actor, "read", "pet");
   const row = await getPetRow(petId);
 
   const [
@@ -249,7 +249,7 @@ export async function getPet(actor: Actor, petId: string): Promise<PetDto> {
 }
 
 export async function createPet(actor: Actor, input: CreatePetInput): Promise<PetDto> {
-  const checked = requirePetAccess(actor, "write");
+  const checked = requirePetAccess(actor, "write", "pet");
 
   let inserted: typeof pets.$inferSelect;
   try {
@@ -302,7 +302,7 @@ export async function updatePet(
   petId: string,
   input: UpdatePetInput,
 ): Promise<PetDto> {
-  const checked = requirePetAccess(actor, "write");
+  const checked = requirePetAccess(actor, "write", "pet");
   const row = await getPetRow(petId);
   ensurePetWritable(row);
 
@@ -356,7 +356,7 @@ export async function updatePet(
 }
 
 export async function archivePet(actor: Actor, petId: string): Promise<void> {
-  const checked = requirePetAccess(actor, "write");
+  const checked = requirePetAccess(actor, "write", "pet");
   const row = await getPetRow(petId);
   if (row.archivedAt) return;
 
@@ -374,7 +374,7 @@ export async function archivePet(actor: Actor, petId: string): Promise<void> {
 }
 
 export async function purgePet(actor: Actor, petId: string): Promise<void> {
-  const checked = requirePetAccess(actor, "write");
+  const checked = requirePetAccess(actor, "write", "pet");
   requirePetAdmin(checked);
   await getPetRow(petId);
 
@@ -404,7 +404,7 @@ export async function listVaccinationReminders(
   actor: Actor,
   withinDays: number,
 ): Promise<VaccinationReminderDto[]> {
-  requirePetAccess(actor, "read");
+  requirePetAccess(actor, "read", "pet");
   const today = utcTodayDateOnly();
   const limit = addDaysDateOnly(today, withinDays);
 

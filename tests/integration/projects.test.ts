@@ -246,7 +246,7 @@ describe("project authorization and isolation", () => {
     await expect(getProject(editor.actor, projectB.id)).resolves.toMatchObject({
       propertyId: propertyB.id,
     });
-    await expect(getProject(outsider.actor, project.id)).rejects.toThrow(ForbiddenError);
+    await expect(getProject(outsider.actor, project.id)).rejects.toThrow(NotFoundError);
     await expect(getProject(viewer.actor, project.id)).resolves.toMatchObject({
       id: project.id,
       propertyId: propertyA.id,
@@ -264,7 +264,7 @@ describe("project authorization and isolation", () => {
     const otherTask = await createTask(editor.actor, otherProject.id, {
       title: "Other task",
     });
-    await expect(archiveTask(viewer.actor, otherTask.id)).rejects.toThrow(ForbiddenError);
+    await expect(archiveTask(viewer.actor, otherTask.id)).rejects.toThrow(NotFoundError);
 
     const archived = await archiveProject(editor.actor, project.id);
     expect(archived.archivedAt).not.toBeNull();

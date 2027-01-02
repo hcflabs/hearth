@@ -1,4 +1,3 @@
-import { isUuid } from "@/server/validation/uuid";
 import { and, asc, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import { db } from "@/server/db";
 import { datasetRows, datasets, type DatasetColumn } from "@/server/db/schema/datasets";
@@ -6,7 +5,8 @@ import type { Actor } from "@/server/auth/types";
 import { ConflictError, NotFoundError, ValidationError } from "@/server/http/errors";
 import { parseColumns, validateDatasetRow } from "@/server/validation/datasets";
 import { writeAudit } from "./audit";
-import { requirePropertyAccess } from "./authorization";
+import { loadRecordForActor } from "./recordAccess";
+import { assertScopes } from "@/server/auth/scopes";
 import { resolveReadableProperties } from "./properties";
 
 export type Dataset = typeof datasets.$inferSelect;
@@ -147,18 +147,6 @@ function toRowView(row: DatasetRow): DatasetRowView {
   };
 }
 
-async function getRawDataset(datasetId: string): Promise<Dataset> {
-  if (!datasetId || !isUuid(datasetId)) {
-    throw new NotFoundError("We couldn't find that dataset.");
-  }
-  const rows = await db.select().from(datasets).where(eq(datasets.id, datasetId)).limit(1);
-  const dataset = rows[0];
-  if (!dataset || dataset.archivedAt) {
-    throw new NotFoundError("We couldn't find that dataset.");
-  }
-  return dataset;
-}
-
 async function countRows(datasetId: string, includeArchived = false): Promise<number> {
   const conditions: SQL[] = [eq(datasetRows.datasetId, datasetId)];
   if (!includeArchived) conditions.push(isNull(datasetRows.archivedAt));
@@ -167,25 +155,6 @@ async function countRows(datasetId: string, includeArchived = false): Promise<nu
     .from(datasetRows)
     .where(and(...conditions));
   return rows[0]?.n ?? 0;
-}
-
-async function getRawRow(
-  rowId: string,
-): Promise<{ row: DatasetRow; dataset: Dataset }> {
-  if (!rowId || !isUuid(rowId)) {
-    throw new NotFoundError("We couldn't find that row.");
-  }
-  const rows = await db
-    .select({ row: datasetRows, dataset: datasets })
-    .from(datasetRows)
-    .innerJoin(datasets, eq(datasetRows.datasetId, datasets.id))
-    .where(eq(datasetRows.id, rowId))
-    .limit(1);
-  const found = rows[0];
-  if (!found || found.row.archivedAt || found.dataset.archivedAt) {
-    throw new NotFoundError("We couldn't find that row.");
-  }
-  return found;
 }
 
 async function assertExternalIdAvailable(
@@ -211,7 +180,9 @@ async function assertExternalIdAvailable(
 }
 
 export async function listDatasets(actor: Actor, propertyId: string): Promise<DatasetView[]> {
-  await requirePropertyAccess(actor, propertyId, "viewer", "read");
+  await loadRecordForActor(actor, "property", propertyId, "read", {
+    requiredScopes: ["read:dataset"],
+  });
 
   const rows = await db
     .select()
@@ -245,6 +216,7 @@ export interface UnifiedDatasetView extends DatasetView {
 
 /** Unified list entry point: all active datasets across readable places. */
 export async function listDatasetsForActor(actor: Actor): Promise<UnifiedDatasetView[]> {
+  assertScopes(actor, ["read:dataset"]);
   const accessible = await resolveReadableProperties(actor);
   if (accessible.length === 0) return [];
   const propertyById = new Map(accessible.map((property) => [property.id, property]));
@@ -283,8 +255,7 @@ export async function listDatasetsForActor(actor: Actor): Promise<UnifiedDataset
 }
 
 export async function getDataset(actor: Actor, datasetId: string): Promise<DatasetView> {
-  const dataset = await getRawDataset(datasetId);
-  await requirePropertyAccess(actor, dataset.propertyId, "viewer", "read");
+  const dataset = await loadRecordForActor(actor, "dataset", datasetId, "read");
   return toDatasetView(dataset, await countRows(dataset.id));
 }
 
@@ -293,7 +264,9 @@ export async function createDataset(
   propertyId: string,
   input: CreateDatasetInput,
 ): Promise<DatasetView> {
-  await requirePropertyAccess(actor, propertyId, "editor", "write");
+  await loadRecordForActor(actor, "property", propertyId, "write", {
+    requiredScopes: ["write:dataset"],
+  });
 
   const name = normalizeRequiredText(input.name, "name", "Give this dataset a name.", 160);
   const description = cleanOptional(input.description, "description", 5000);
@@ -329,8 +302,7 @@ export async function updateDataset(
   datasetId: string,
   input: UpdateDatasetInput,
 ): Promise<DatasetView> {
-  const existing = await getRawDataset(datasetId);
-  await requirePropertyAccess(actor, existing.propertyId, "editor", "write");
+  const existing = await loadRecordForActor(actor, "dataset", datasetId, "write");
 
   const updates: Partial<typeof datasets.$inferInsert> = {};
   const diff: Record<string, { from: unknown; to: unknown }> = {};
@@ -377,8 +349,7 @@ export async function updateDataset(
 }
 
 export async function archiveDataset(actor: Actor, datasetId: string): Promise<DatasetView> {
-  const existing = await getRawDataset(datasetId);
-  await requirePropertyAccess(actor, existing.propertyId, "editor", "write");
+  const existing = await loadRecordForActor(actor, "dataset", datasetId, "write");
 
   const now = new Date();
   const updatedRows = await db
@@ -405,8 +376,7 @@ export async function updateColumns(
   datasetId: string,
   columns: ColumnDef[],
 ): Promise<DatasetView> {
-  const existing = await getRawDataset(datasetId);
-  await requirePropertyAccess(actor, existing.propertyId, "editor", "write");
+  const existing = await loadRecordForActor(actor, "dataset", datasetId, "write");
 
   const nextColumns = parseColumns(columns);
   const rows = await countRows(datasetId, true);
@@ -462,8 +432,9 @@ export async function listRows(
   datasetId: string,
   query: ListRowsQuery = {},
 ): Promise<ListRowsPage> {
-  const dataset = await getRawDataset(datasetId);
-  await requirePropertyAccess(actor, dataset.propertyId, "viewer", "read");
+  const dataset = await loadRecordForActor(actor, "dataset", datasetId, "read", {
+    requiredScopes: ["read:dataset_row"],
+  });
 
   const conditions: SQL[] = [
     eq(datasetRows.datasetId, dataset.id),
@@ -505,8 +476,9 @@ export async function createRow(
   datasetId: string,
   input: CreateRowInput,
 ): Promise<DatasetRowView> {
-  const dataset = await getRawDataset(datasetId);
-  await requirePropertyAccess(actor, dataset.propertyId, "editor", "write");
+  const dataset = await loadRecordForActor(actor, "dataset", datasetId, "write", {
+    requiredScopes: ["write:dataset_row"],
+  });
 
   const columns = Array.isArray(dataset.columns) ? dataset.columns : [];
   const data = validateDatasetRow(columns, input.data);
@@ -553,11 +525,19 @@ export async function updateRow(
   rowId: string,
   input: UpdateRowInput,
 ): Promise<DatasetRowView> {
-  const { row: existing, dataset } = await getRawRow(rowId);
+  const existing = await loadRecordForActor(actor, "dataset_row", rowId, "write");
   if (input.datasetId !== undefined && input.datasetId !== existing.datasetId) {
     throw new NotFoundError("We couldn't find that row.");
   }
-  await requirePropertyAccess(actor, dataset.propertyId, "editor", "write");
+  const datasetRowsResult = await db
+    .select()
+    .from(datasets)
+    .where(eq(datasets.id, existing.datasetId))
+    .limit(1);
+  const dataset = datasetRowsResult[0];
+  if (!dataset || dataset.archivedAt) {
+    throw new NotFoundError("We couldn't find that row.");
+  }
 
   const updates: Partial<typeof datasetRows.$inferInsert> = {};
   const diff: Record<string, { from: unknown; to: unknown }> = {};
@@ -621,11 +601,19 @@ export async function archiveRow(
   rowId: string,
   datasetId?: string,
 ): Promise<DatasetRowView> {
-  const { row: existing, dataset } = await getRawRow(rowId);
+  const existing = await loadRecordForActor(actor, "dataset_row", rowId, "write");
   if (datasetId !== undefined && datasetId !== existing.datasetId) {
     throw new NotFoundError("We couldn't find that row.");
   }
-  await requirePropertyAccess(actor, dataset.propertyId, "editor", "write");
+  const datasetRowsResult = await db
+    .select()
+    .from(datasets)
+    .where(eq(datasets.id, existing.datasetId))
+    .limit(1);
+  const dataset = datasetRowsResult[0];
+  if (!dataset || dataset.archivedAt) {
+    throw new NotFoundError("We couldn't find that row.");
+  }
 
   const now = new Date();
   const updatedRows = await db

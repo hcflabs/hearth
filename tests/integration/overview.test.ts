@@ -8,7 +8,7 @@ import { itemLoans, items, maintenancePlans } from "@/server/db/schema/inventory
 import { projects, tasks } from "@/server/db/schema/projects";
 import { properties, propertyMembers } from "@/server/db/schema/properties";
 import type { Actor } from "@/server/auth/types";
-import { ForbiddenError } from "@/server/http/errors";
+import { NotFoundError } from "@/server/http/errors";
 import { addMember, createProperty, listPropertySummaries, type Property } from "@/server/services/properties";
 import { getOverview, getPortfolioOverview, getPropertyValue } from "@/server/services/overview";
 import { createTokenKey } from "@/server/services/tokens";
@@ -212,7 +212,7 @@ describe("property overview", () => {
   it("allows viewers to read overview but blocks outsiders", async () => {
     const overview = await getOverview(viewer.actor, propertyA.id);
     expect(overview.inventoryCount).toBe(1);
-    await expect(getOverview(outsider.actor, propertyA.id)).rejects.toThrow(ForbiddenError);
+    await expect(getOverview(outsider.actor, propertyA.id)).rejects.toThrow(NotFoundError);
   });
 });
 
@@ -353,9 +353,9 @@ describe("total property value API", () => {
       }),
       { params: Promise.resolve({ propertyId: propertyA.id }) },
     );
-    expect(forbidden.status).toBe(403);
+    expect(forbidden.status).toBe(404);
     const forbiddenBody = (await forbidden.json()) as { error: { code: string } };
-    expect(forbiddenBody.error.code).toBe("forbidden");
+    expect(forbiddenBody.error.code).toBe("not_found");
 
     const anonymous = await propertyValueRoute(
       new Request(`http://localhost/api/v1/properties/${propertyA.id}/value`),
@@ -363,7 +363,7 @@ describe("total property value API", () => {
     );
     expect(anonymous.status).toBe(401);
 
-    await expect(getPropertyValue(outsider.actor, propertyA.id)).rejects.toThrow(ForbiddenError);
+    await expect(getPropertyValue(outsider.actor, propertyA.id)).rejects.toThrow(NotFoundError);
   });
 });
 

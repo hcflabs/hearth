@@ -19,7 +19,9 @@ import {
   ValidationError,
 } from "@/server/http/errors";
 import { writeAudit } from "./audit";
-import { parsePropertyRole, requireAppAdmin, requirePropertyAccess, type PropertyRole } from "./authorization";
+import { parsePropertyRole, requireAppAdmin, type PropertyRole } from "./authorization";
+import { loadRecordForActor } from "./recordAccess";
+import { assertScopes } from "@/server/auth/scopes";
 
 export type Invitation = typeof invitations.$inferSelect;
 
@@ -130,17 +132,6 @@ function invitationUrl(rawToken: string): string {
   return `${base}/invite/${rawToken}`;
 }
 
-async function assertActiveProperty(propertyId: string): Promise<void> {
-  const rows = await db
-    .select({ id: properties.id })
-    .from(properties)
-    .where(and(eq(properties.id, propertyId), isNull(properties.archivedAt)))
-    .limit(1);
-  if (rows.length === 0) {
-    throw new NotFoundError("We couldn't find that property.");
-  }
-}
-
 /**
  * Creates a single-use invitation for an email + property role. App admins
  * only. The raw token is returned exactly once; only its sha256 hash is stored.
@@ -150,9 +141,12 @@ export async function createInvitation(
   propertyId: string,
   input: CreateInvitationInput,
 ): Promise<CreateInvitationResult> {
+  assertScopes(actor, ["write:invitation"]);
   requireAppAdmin(actor);
-  await requirePropertyAccess(actor, propertyId, "owner", "write");
-  await assertActiveProperty(propertyId);
+  await loadRecordForActor(actor, "property", propertyId, "write", {
+    minRole: "owner",
+    requiredScopes: ["write:invitation"],
+  });
 
   const email = normalizeEmail(typeof input.email === "string" ? input.email : "");
   const role: PropertyRole = parsePropertyRole(input.role);
@@ -230,9 +224,12 @@ export async function listInvitations(
   actor: Actor,
   propertyId: string,
 ): Promise<InvitationView[]> {
+  assertScopes(actor, ["read:invitation"]);
   requireAppAdmin(actor);
-  await requirePropertyAccess(actor, propertyId, "owner", "read");
-  await assertActiveProperty(propertyId);
+  await loadRecordForActor(actor, "property", propertyId, "read", {
+    minRole: "owner",
+    requiredScopes: ["read:invitation"],
+  });
 
   const rows = await db
     .select()
@@ -250,15 +247,14 @@ export async function revokeInvitation(
   invitationId: string,
   expectedPropertyId?: string,
 ): Promise<InvitationView> {
+  assertScopes(actor, ["write:invitation"]);
   requireAppAdmin(actor);
-  const rows = await db.select().from(invitations).where(eq(invitations.id, invitationId)).limit(1);
-  const invitation = rows[0];
-  if (!invitation) throw new NotFoundError("We couldn't find that invitation.");
+  const invitation = await loadRecordForActor(actor, "invitation", invitationId, "write", {
+    minRole: "owner",
+  });
   if (expectedPropertyId && invitation.propertyId !== expectedPropertyId) {
     throw new NotFoundError("We couldn't find that invitation.");
   }
-
-  await requirePropertyAccess(actor, invitation.propertyId, "owner", "write");
 
   if (invitation.acceptedAt) {
     throw new ConflictError("That invitation has already been accepted.");
@@ -530,6 +526,7 @@ export interface AdminInvitationView extends InvitationView {
  * App admins only; never includes token hashes.
  */
 export async function listAllInvitations(actor: Actor): Promise<AdminInvitationView[]> {
+  assertScopes(actor, ["read:invitation"]);
   if (!actor.isAdmin) {
     throw new ForbiddenError("Only app admins can see every invitation.");
   }

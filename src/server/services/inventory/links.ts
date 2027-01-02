@@ -3,9 +3,10 @@ import { and, desc, eq, or } from "drizzle-orm";
 import { db } from "@/server/db";
 import { itemLinks, items, type ItemRelation } from "@/server/db/schema/inventory";
 import type { Actor } from "@/server/auth/types";
-import { ConflictError, NotFoundError, ValidationError } from "@/server/http/errors";
+import { ConflictError, InsufficientScopeError, NotFoundError, ValidationError } from "@/server/http/errors";
+import { hasApiTokenScope, scopeDeniedMessage } from "@/server/auth/scopes";
 import { writeAudit } from "../audit";
-import { requirePropertyAccess } from "../authorization";
+import { loadRecordForActor } from "../recordAccess";
 import { updateItem } from "./items";
 
 export type ItemLink = typeof itemLinks.$inferSelect;
@@ -88,16 +89,6 @@ async function getItemRecord(itemId: string): Promise<ItemIdentity> {
   return item;
 }
 
-async function getRawLink(linkId: string): Promise<ItemLink> {
-  if (!linkId || !isUuid(linkId)) {
-    throw new NotFoundError("We couldn't find that link.");
-  }
-  const rows = await db.select().from(itemLinks).where(eq(itemLinks.id, linkId)).limit(1);
-  const link = rows[0];
-  if (!link) throw new NotFoundError("We couldn't find that link.");
-  return link;
-}
-
 function isUniqueViolation(error: unknown): boolean {
   const candidate = error as { code?: string; cause?: { code?: string } } | null;
   return candidate?.code === "23505" || candidate?.cause?.code === "23505";
@@ -112,8 +103,10 @@ export async function linkItems(
   itemId: string,
   input: LinkItemsInput,
 ): Promise<ItemLink> {
-  const item = await getItemRecord(itemId);
-  await requirePropertyAccess(actor, item.propertyId, "editor", "write");
+  const item = await loadRecordForActor(actor, "item", itemId, "write", {
+    requiredScopes: ["write:item_link"],
+  });
+  if (item.archivedAt) throw new NotFoundError("We couldn't find that item.");
 
   const relation = parseRelation(input.relation);
   const notes = cleanOptional(input.notes, 5000);
@@ -185,8 +178,7 @@ export async function linkItems(
 }
 
 export async function unlinkItem(actor: Actor, linkId: string): Promise<void> {
-  const link = await getRawLink(linkId);
-  await requirePropertyAccess(actor, link.propertyId, "editor", "write");
+  const link = await loadRecordForActor(actor, "item_link", linkId, "write");
 
   await db.delete(itemLinks).where(eq(itemLinks.id, linkId));
 
@@ -200,8 +192,20 @@ export async function unlinkItem(actor: Actor, linkId: string): Promise<void> {
 }
 
 export async function listLinks(actor: Actor, itemId: string): Promise<ItemLinkView[]> {
-  const item = await getItemRecord(itemId);
-  await requirePropertyAccess(actor, item.propertyId, "viewer", "read");
+  let requiredScopes: readonly ["read:item_link"] | readonly ["read:item"] = ["read:item"];
+  if (actor.token) {
+    if (hasApiTokenScope(actor.token.scopes, "read:item_link")) {
+      requiredScopes = ["read:item_link"];
+    } else if (!hasApiTokenScope(actor.token.scopes, "read:item")) {
+      throw new InsufficientScopeError(
+        scopeDeniedMessage(["read:item_link"]),
+        ["read:item_link"],
+        ["read:item_link"],
+      );
+    }
+  }
+  const item = await loadRecordForActor(actor, "item", itemId, "read", { requiredScopes });
+  if (item.archivedAt) throw new NotFoundError("We couldn't find that item.");
 
   const rows = await db
     .select()

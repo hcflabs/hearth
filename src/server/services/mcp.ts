@@ -23,7 +23,7 @@ import {
   type ProjectView,
   type Task,
 } from "./projects";
-import { getProperty } from "./properties";
+import { loadRecordForActor } from "./recordAccess";
 
 export interface ItemDetail {
   item: Item;
@@ -78,7 +78,9 @@ export async function getPropertyTaxonomy(
   actor: Actor,
   propertyId: string,
 ): Promise<PropertyTaxonomy> {
-  await getProperty(actor, propertyId);
+  await loadRecordForActor(actor, "property", propertyId, "read", {
+    requiredScopes: ["read:location", "read:category", "read:field_definition"],
+  });
   const [locations, categories, fieldDefinitions] = await Promise.all([
     listLocations(actor, propertyId),
     listCategories(actor, propertyId),

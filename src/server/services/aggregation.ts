@@ -1,7 +1,7 @@
 import { isUuid } from "@/server/validation/uuid";
 import type { Actor } from "@/server/auth/types";
-import { hasAnyReadScope } from "@/server/auth/scopes";
-import { ForbiddenError, ValidationError } from "@/server/http/errors";
+import { assertScopes } from "@/server/auth/scopes";
+import { ValidationError } from "@/server/http/errors";
 import { listAccessibleProperties, type Property } from "./properties";
 import {
   listProjectsForProperties,
@@ -77,10 +77,7 @@ function parseLimit(value: GlobalAggregationQuery["limit"]): number {
 }
 
 function assertTokenCanRead(actor: Actor): void {
-  if (!actor.token) return;
-  if (!hasAnyReadScope(actor.token.scopes)) {
-    throw new ForbiddenError("This API key can't read the global view.");
-  }
+  assertScopes(actor, ["read:property", "read:project", "read:metric"]);
 }
 
 /**

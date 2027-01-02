@@ -1,5 +1,5 @@
 import type { Actor, TokenScope } from "@/server/auth/types";
-import { hasAnyReadScope, hasAnyWriteScope } from "@/server/auth/scopes";
+import { assertScopes, type ScopeType } from "@/server/auth/scopes";
 import { ForbiddenError } from "@/server/http/errors";
 import { requireActor } from "@/server/http/response";
 
@@ -9,40 +9,42 @@ export interface EvaluatePetAccessInput {
   mode: PetAccessMode;
   token?: { scopes: TokenScope[]; propertyId: string | null };
   isAdmin?: boolean;
+  scopeType?: ScopeType;
 }
 
 /**
  * Pure pet authorization evaluation. Pets are household-level: property roles
- * do not apply, and property-scoped API tokens are rejected.
+ * do not apply, and property-scoped API tokens are rejected. Account-wide
+ * tokens must hold the per-type read/write scope for the pet data being used.
  */
-export function evaluatePetAccess({ mode, token }: EvaluatePetAccessInput): void {
+export function evaluatePetAccess({
+  mode,
+  token,
+  scopeType = "pet",
+}: EvaluatePetAccessInput): void {
   if (!token) return;
 
   if (token.propertyId !== null) {
     throw new ForbiddenError("Pets aren't tied to a property; use an account-wide token.");
   }
 
-  const allowed =
-    mode === "write"
-      ? hasAnyWriteScope(token.scopes)
-      : hasAnyReadScope(token.scopes);
-
-  if (!allowed) {
-    throw new ForbiddenError(
-      mode === "write"
-        ? "This API key can only read, not change things."
-        : "This API key can't read pets.",
-    );
-  }
+  assertScopes(
+    { userId: "pet-token", isAdmin: false, token },
+    [`${mode}:${scopeType}`],
+  );
 }
 
 /**
  * Enforces authenticated household access to pet endpoints. Throws 401 for
  * unauthenticated callers and 403 for property-scoped or under-scoped tokens.
  */
-export function requirePetAccess(actor: Actor | null, mode: PetAccessMode): Actor {
+export function requirePetAccess(
+  actor: Actor | null,
+  mode: PetAccessMode,
+  scopeType: ScopeType = "pet",
+): Actor {
   requireActor(actor);
-  evaluatePetAccess({ mode, token: actor.token, isAdmin: actor.isAdmin });
+  evaluatePetAccess({ mode, token: actor.token, isAdmin: actor.isAdmin, scopeType });
   return actor;
 }
 

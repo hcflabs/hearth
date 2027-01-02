@@ -8,7 +8,7 @@ import type { Actor } from "@/server/auth/types";
 import { config } from "@/server/config";
 import { NotFoundError } from "@/server/http/errors";
 import { writeAudit } from "../audit";
-import { requirePropertyAccess } from "../authorization";
+import { loadRecordForActor } from "../recordAccess";
 
 export interface ItemLabel {
   itemId: string;
@@ -124,20 +124,10 @@ function itemDeepLink(appUrl: string, slug: string, itemId: string): string {
  * to the item page, and a QR code rendering of that link.
  */
 export async function getItemLabel(actor: Actor, itemId: string): Promise<ItemLabel> {
-  if (!itemId || !isUuid(itemId)) {
+  const item = await loadRecordForActor(actor, "item", itemId, "read");
+  if (item.archivedAt) {
     throw new NotFoundError("We couldn't find that item.");
   }
-  const itemRows = await db
-    .select({ id: items.id, propertyId: items.propertyId, archivedAt: items.archivedAt })
-    .from(items)
-    .where(eq(items.id, itemId))
-    .limit(1);
-  const item = itemRows[0];
-  if (!item || item.archivedAt) {
-    throw new NotFoundError("We couldn't find that item.");
-  }
-
-  await requirePropertyAccess(actor, item.propertyId, "viewer", "read");
 
   const propertyRows = await db
     .select({ slug: properties.slug })

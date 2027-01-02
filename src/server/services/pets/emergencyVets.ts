@@ -95,7 +95,7 @@ export async function listEmergencyVets(
   page: number;
   limit: number;
 }> {
-  requirePetAccess(actor, "read");
+  requirePetAccess(actor, "read", "pet_emergency_vet");
   await getPetRow(petId);
 
   const conditions: SQL[] = [eq(petEmergencyVets.petId, petId)];
@@ -132,7 +132,7 @@ export async function getEmergencyVet(
   petId: string,
   vetId: string,
 ): Promise<EmergencyVetDto> {
-  requirePetAccess(actor, "read");
+  requirePetAccess(actor, "read", "pet_emergency_vet");
   await getPetRow(petId);
   const row = await getVetRow(petId, vetId);
   return serializeEmergencyVet(row);
@@ -143,7 +143,7 @@ export async function createEmergencyVet(
   petId: string,
   input: CreateEmergencyVetInput,
 ): Promise<EmergencyVetDto> {
-  const checked = requirePetAccess(actor, "write");
+  const checked = requirePetAccess(actor, "write", "pet_emergency_vet");
   const pet = await getPetRow(petId);
   ensurePetWritable(pet);
 
@@ -205,7 +205,7 @@ export async function updateEmergencyVet(
   vetId: string,
   input: UpdateEmergencyVetInput,
 ): Promise<EmergencyVetDto> {
-  const checked = requirePetAccess(actor, "write");
+  const checked = requirePetAccess(actor, "write", "pet_emergency_vet");
   const pet = await getPetRow(petId);
   ensurePetWritable(pet);
   const row = await getVetRow(petId, vetId);
@@ -292,7 +292,7 @@ export async function deleteEmergencyVet(
   vetId: string,
   purge = false,
 ): Promise<void> {
-  const checked = requirePetAccess(actor, "write");
+  const checked = requirePetAccess(actor, "write", "pet_emergency_vet");
   const pet = await getPetRow(petId);
   const row = await getVetRow(petId, vetId);
 

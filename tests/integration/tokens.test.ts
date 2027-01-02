@@ -213,7 +213,7 @@ describe("API token keys", () => {
         scopes: ["read"],
         propertyId: propertyB.id,
       }),
-    ).rejects.toBeInstanceOf(ForbiddenError);
+    ).rejects.toBeInstanceOf(NotFoundError);
 
     await expect(
       createTokenKey(outsider.actor, {
@@ -221,7 +221,7 @@ describe("API token keys", () => {
         scopes: ["read"],
         propertyId: propertyA.id,
       }),
-    ).rejects.toBeInstanceOf(ForbiddenError);
+    ).rejects.toBeInstanceOf(NotFoundError);
 
     const writeKey = await createTokenKey(editor.actor, {
       name: "writer",
@@ -300,7 +300,7 @@ describe("API token keys", () => {
       new Request("http://localhost:3000/api/v1/tokens", {
         method: "POST",
         headers: { "Content-Type": "application/json", cookie: sessionCookie },
-        body: JSON.stringify({ name: "route key", scopes: ["read"], propertyId: propertyA.id }),
+        body: JSON.stringify({ name: "route key", scopes: ["read", "write:api_token"], propertyId: propertyA.id }),
       }),
     );
     expect(created.status).toBe(201);
@@ -332,7 +332,7 @@ describe("API token keys", () => {
       new Request(`http://localhost:3000/api/v1/properties/${propertyB.id}`, { headers: bearer }),
       { params: Promise.resolve({ propertyId: propertyB.id }) },
     );
-    expect(readOtherProperty.status).toBe(403);
+    expect(readOtherProperty.status).toBe(404);
 
     const writeWithReadKey = await patchPropertyRoute(
       new Request(`http://localhost:3000/api/v1/properties/${propertyA.id}`, {

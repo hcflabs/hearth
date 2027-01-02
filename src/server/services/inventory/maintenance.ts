@@ -12,8 +12,8 @@ import type { Actor } from "@/server/auth/types";
 import { config } from "@/server/config";
 import { NotFoundError, ValidationError } from "@/server/http/errors";
 import { writeAudit } from "../audit";
-import { requirePropertyAccess } from "../authorization";
-import { getItem } from "./items";
+import { loadRecordForActor } from "../recordAccess";
+import type { ApiTokenScope } from "@/server/auth/scopes";
 
 export type IntervalUnit = MaintenanceIntervalUnit;
 export type TriggerType = MaintenanceTriggerType;
@@ -310,22 +310,6 @@ function normalizePartsNeeded(value: unknown): string[] | null {
 }
 
 
-async function getRawPlan(planId: string): Promise<MaintenancePlan> {
-  if (!planId || !isUuid(planId)) {
-    throw new NotFoundError("We couldn't find that maintenance plan.");
-  }
-  const rows = await db
-    .select()
-    .from(maintenancePlans)
-    .where(eq(maintenancePlans.id, planId))
-    .limit(1);
-  const plan = rows[0];
-  if (!plan || plan.archivedAt) {
-    throw new NotFoundError("We couldn't find that maintenance plan.");
-  }
-  return plan;
-}
-
 async function assertItemInProperty(propertyId: string, itemId: string): Promise<void> {
   if (!itemId || !isUuid(itemId)) {
     throw new NotFoundError("We couldn't find that item at this property.");
@@ -364,7 +348,9 @@ export async function listPlans(
   filter: PlanFilter = "all",
   itemId?: string,
 ): Promise<MaintenancePlanView[]> {
-  await requirePropertyAccess(actor, propertyId, "viewer", "read");
+  await loadRecordForActor(actor, "property", propertyId, "read", {
+    requiredScopes: ["read:maintenance_plan"],
+  });
 
   const today = todayDateOnly();
   const upcomingLimit = addDaysDateOnly(today, config.MAINTENANCE_UPCOMING_DAYS);
@@ -411,8 +397,7 @@ export async function listPlans(
 }
 
 export async function getPlan(actor: Actor, planId: string): Promise<MaintenancePlanView> {
-  const plan = await getRawPlan(planId);
-  await requirePropertyAccess(actor, plan.propertyId, "viewer", "read");
+  const plan = await loadRecordForActor(actor, "maintenance_plan", planId, "read");
   const [item] = await db
     .select({ name: items.name })
     .from(items)
@@ -425,8 +410,11 @@ export async function createPlan(
   actor: Actor,
   propertyId: string,
   input: CreatePlanInput,
+  options: { requiredScopes?: readonly ApiTokenScope[] } = {},
 ): Promise<MaintenancePlan> {
-  await requirePropertyAccess(actor, propertyId, "editor", "write");
+  await loadRecordForActor(actor, "property", propertyId, "write", {
+    requiredScopes: options.requiredScopes ?? ["write:maintenance_plan"],
+  });
   await assertItemInProperty(propertyId, input.itemId);
 
   const name = normalizeName(input.name);
@@ -512,14 +500,19 @@ export async function createPlansFromTemplateRules(
 ): Promise<MaintenancePlan[]> {
   const created: MaintenancePlan[] = [];
   for (const rule of rules) {
-    const plan = await createPlan(actor, propertyId, {
-      itemId,
-      name: rule.name,
-      instructions: rule.description,
-      triggerType: rule.triggerType,
-      intervalValue: rule.intervalValue ?? undefined,
-      intervalUnit: rule.intervalUnit ?? undefined,
-    });
+    const plan = await createPlan(
+      actor,
+      propertyId,
+      {
+        itemId,
+        name: rule.name,
+        instructions: rule.description,
+        triggerType: rule.triggerType,
+        intervalValue: rule.intervalValue ?? undefined,
+        intervalUnit: rule.intervalUnit ?? undefined,
+      },
+      { requiredScopes: ["write:item"] },
+    );
     created.push(plan);
   }
   return created;
@@ -530,7 +523,9 @@ export async function listItemMaintenanceAlerts(
   actor: Actor,
   itemId: string,
 ): Promise<MaintenancePlanView[]> {
-  const item = await getItem(actor, itemId);
+  const item = await loadRecordForActor(actor, "item", itemId, "read", {
+    requiredScopes: ["read:maintenance_plan"],
+  });
   return listPlans(actor, item.propertyId, "all", itemId);
 }
 
@@ -539,8 +534,7 @@ export async function updatePlan(
   planId: string,
   input: UpdatePlanInput,
 ): Promise<MaintenancePlan> {
-  const existing = await getRawPlan(planId);
-  await requirePropertyAccess(actor, existing.propertyId, "editor", "write");
+  const existing = await loadRecordForActor(actor, "maintenance_plan", planId, "write");
 
   const updates: Partial<typeof maintenancePlans.$inferInsert> = {};
   const diff: Record<string, { from: unknown; to: unknown }> = {};
@@ -710,8 +704,7 @@ export async function updatePlan(
 }
 
 export async function archivePlan(actor: Actor, planId: string): Promise<void> {
-  const existing = await getRawPlan(planId);
-  await requirePropertyAccess(actor, existing.propertyId, "editor", "write");
+  const existing = await loadRecordForActor(actor, "maintenance_plan", planId, "write");
 
   const now = new Date();
   await db
@@ -737,8 +730,9 @@ export async function logMaintenance(
   planId: string,
   input: LogMaintenanceInput,
 ): Promise<{ log: MaintenanceLog; plan: MaintenancePlan }> {
-  const existing = await getRawPlan(planId);
-  await requirePropertyAccess(actor, existing.propertyId, "editor", "write");
+  const existing = await loadRecordForActor(actor, "maintenance_plan", planId, "write", {
+    requiredScopes: ["write:maintenance_log"],
+  });
 
   const performedOn = parseDateOnly(input.performedOn);
   const costCents =
@@ -816,8 +810,9 @@ export async function logMaintenance(
 }
 
 export async function listLogs(actor: Actor, planId: string): Promise<MaintenanceLog[]> {
-  const plan = await getRawPlan(planId);
-  await requirePropertyAccess(actor, plan.propertyId, "viewer", "read");
+  const plan = await loadRecordForActor(actor, "maintenance_plan", planId, "read", {
+    requiredScopes: ["read:maintenance_log"],
+  });
   return db
     .select()
     .from(maintenanceLogs)
@@ -830,7 +825,9 @@ export async function listRecentLogs(
   propertyId: string,
   options: { itemId?: string; limit?: number } = {},
 ): Promise<MaintenanceLogView[]> {
-  await requirePropertyAccess(actor, propertyId, "viewer", "read");
+  await loadRecordForActor(actor, "property", propertyId, "read", {
+    requiredScopes: ["read:maintenance_log"],
+  });
   const conditions: SQL[] = [eq(maintenanceLogs.propertyId, propertyId)];
   if (options.itemId) conditions.push(eq(maintenanceLogs.itemId, options.itemId));
 

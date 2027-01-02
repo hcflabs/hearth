@@ -1,4 +1,3 @@
-import { isUuid } from "@/server/validation/uuid";
 import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { db } from "@/server/db";
@@ -35,7 +34,7 @@ import {
 import { HEARTH_VERSION } from "@/server/version";
 import { renderShareBookletPdf } from "@/lib/booklets-pdf";
 import { writeAudit } from "./audit";
-import { requirePropertyAccess } from "./authorization";
+import { loadRecordForActor } from "./recordAccess";
 
 export interface BookletDraftView {
   id: string;
@@ -225,24 +224,6 @@ async function assertSelectionReferences(
   }
 }
 
-async function findBookletRow(propertyId: string, bookletId: string): Promise<BookletRow> {
-  if (!isUuid(bookletId)) throw new NotFoundError("We couldn't find that booklet.");
-  const rows = await db
-    .select()
-    .from(shareBooklets)
-    .where(
-      and(
-        eq(shareBooklets.id, bookletId),
-        eq(shareBooklets.propertyId, propertyId),
-        isNull(shareBooklets.archivedAt),
-      ),
-    )
-    .limit(1);
-  const row = rows[0];
-  if (!row) throw new NotFoundError("We couldn't find that booklet.");
-  return row;
-}
-
 function auditDiff(row: BookletRow): Record<string, unknown> {
   return {
     title: row.title,
@@ -260,7 +241,9 @@ function auditDiff(row: BookletRow): Record<string, unknown> {
  * notes, ownership, timestamps, slugs, or storage/account data.
  */
 export async function getBookletSource(actor: Actor, propertyId: string): Promise<BookletSource> {
-  await requirePropertyAccess(actor, propertyId, "viewer", "read");
+  await loadRecordForActor(actor, "property", propertyId, "read", {
+    requiredScopes: ["read:property", "read:room", "read:room_change", "read:metric"],
+  });
 
   const propertyRows = await db
     .select()
@@ -334,7 +317,9 @@ export async function listBookletDrafts(
   actor: Actor,
   propertyId: string,
 ): Promise<BookletDraftView[]> {
-  await requirePropertyAccess(actor, propertyId, "viewer", "read");
+  await loadRecordForActor(actor, "property", propertyId, "read", {
+    requiredScopes: ["read:share_booklet"],
+  });
   const rows = await db
     .select()
     .from(shareBooklets)
@@ -348,8 +333,10 @@ export async function getBookletDraft(
   propertyId: string,
   bookletId: string,
 ): Promise<BookletDraftView> {
-  await requirePropertyAccess(actor, propertyId, "viewer", "read");
-  const row = await findBookletRow(propertyId, bookletId);
+  const row = await loadRecordForActor(actor, "booklet", bookletId, "read");
+  if (row.propertyId !== propertyId) {
+    throw new NotFoundError("We couldn't find that booklet.");
+  }
   return toDraftView(row);
 }
 
@@ -358,7 +345,9 @@ export async function createBookletDraft(
   propertyId: string,
   input: CreateBookletDraftData,
 ): Promise<BookletDraftView> {
-  await requirePropertyAccess(actor, propertyId, "editor", "write");
+  await loadRecordForActor(actor, "property", propertyId, "write", {
+    requiredScopes: ["write:share_booklet"],
+  });
 
   const roomIds = uniqueStrings(input.roomIds);
   const roomDesignFields = normalizeDesignFields(input.roomDesignFields);
@@ -402,8 +391,10 @@ export async function updateBookletDraft(
   bookletId: string,
   input: UpdateBookletDraftData,
 ): Promise<BookletDraftView> {
-  await requirePropertyAccess(actor, propertyId, "editor", "write");
-  const existing = await findBookletRow(propertyId, bookletId);
+  const existing = await loadRecordForActor(actor, "booklet", bookletId, "write");
+  if (existing.propertyId !== propertyId) {
+    throw new NotFoundError("We couldn't find that booklet.");
+  }
 
   const roomIds = input.roomIds !== undefined ? uniqueStrings(input.roomIds) : existing.roomIds;
   let roomDesignFields =
@@ -672,7 +663,9 @@ export async function previewBooklet(
     } | null;
   },
 ): Promise<BookletPreviewResult> {
-  await requirePropertyAccess(actor, propertyId, "viewer", "read");
+  await loadRecordForActor(actor, "property", propertyId, "read", {
+    requiredScopes: ["read:share_booklet"],
+  });
   const draft = draftFromInput(propertyId, input);
   return composeBooklet(draft, new Date());
 }
@@ -683,8 +676,10 @@ export async function previewBookletDraft(
   propertyId: string,
   bookletId: string,
 ): Promise<BookletPreviewResult> {
-  await requirePropertyAccess(actor, propertyId, "viewer", "read");
-  const row = await findBookletRow(propertyId, bookletId);
+  const row = await loadRecordForActor(actor, "booklet", bookletId, "read");
+  if (row.propertyId !== propertyId) {
+    throw new NotFoundError("We couldn't find that booklet.");
+  }
   return composeBooklet(row, new Date());
 }
 
@@ -698,8 +693,10 @@ export async function buildShareBookletForExport(
   propertyId: string,
   bookletId: string,
 ): Promise<ShareBooklet> {
-  await requirePropertyAccess(actor, propertyId, "viewer", "read");
-  const row = await findBookletRow(propertyId, bookletId);
+  const row = await loadRecordForActor(actor, "booklet", bookletId, "read");
+  if (row.propertyId !== propertyId) {
+    throw new NotFoundError("We couldn't find that booklet.");
+  }
   const now = new Date();
   const result = await composeBooklet(row, now);
   if (!result.ok) {

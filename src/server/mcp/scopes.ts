@@ -1,10 +1,12 @@
 import type { Actor } from "@/server/auth/types";
 import {
+  assertScopes,
   hasApiTokenScope,
-  normalizeStoredScopes,
+  scopeDeniedMessage,
   type ApiTokenScope,
 } from "@/server/auth/scopes";
-import { InsufficientScopeError, NotFoundError } from "@/server/http/errors";
+import { NotFoundError } from "@/server/http/errors";
+export { scopeDeniedMessage };
 
 export type ToolName =
   | "get_overview"
@@ -80,24 +82,6 @@ export function requiredScopesForResource(uri: string): readonly ApiTokenScope[]
   throw new NotFoundError("We couldn't find that resource.");
 }
 
-function humanTypeLabel(type: string): string {
-  if (type === "all") return "all data";
-  const words = type.replace(/_/g, " ");
-  if (words.endsWith("y")) return `${words.slice(0, -1)}ies`;
-  if (words.endsWith("s")) return words;
-  return `${words}s`;
-}
-
-export function scopeDeniedMessage(missingScopes: readonly string[]): string {
-  const first = missingScopes[0];
-  if (!first) return "This API key doesn't have permission for that.";
-  const separator = first.indexOf(":");
-  const action = separator >= 0 ? first.slice(0, separator) : "";
-  const type = separator >= 0 ? first.slice(separator + 1) : "data";
-  const verb = action === "write" ? "change" : "read";
-  return `This API key doesn't have permission to ${verb} ${humanTypeLabel(type)}. It needs ${missingScopes.join(", ")}.`;
-}
-
 /**
  * Authoritative MCP scope check. Session actors (no token) are not scope
  * limited. Throws InsufficientScopeError before any handler or resource loader
@@ -107,18 +91,5 @@ export function assertMcpScopes(
   actor: Actor,
   requiredScopes: readonly ApiTokenScope[] | undefined,
 ): void {
-  if (!actor.token) return;
-  if (!requiredScopes || requiredScopes.length === 0) {
-    throw new InsufficientScopeError("This API key doesn't have permission to use this tool.", [], []);
-  }
-
-  const held = normalizeStoredScopes(actor.token.scopes);
-  const missing = requiredScopes.filter((required) => !hasApiTokenScope(held, required));
-  if (missing.length === 0) return;
-
-  throw new InsufficientScopeError(
-    scopeDeniedMessage(missing),
-    requiredScopes,
-    missing,
-  );
+  assertScopes(actor, requiredScopes, "This API key doesn't have permission to use this tool.");
 }

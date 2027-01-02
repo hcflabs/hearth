@@ -38,7 +38,8 @@ import {
   ValidationError,
 } from "@/server/http/errors";
 import { writeAudit } from "../audit";
-import { requirePropertyAccess } from "../authorization";
+import { loadRecordForActor } from "../recordAccess";
+import { assertScopes } from "@/server/auth/scopes";
 import { resolveReadableProperties } from "../properties";
 import { validateCustomFields } from "./fieldDefinitions";
 
@@ -270,16 +271,6 @@ function normalizeTags(value: unknown): string[] {
   return cleaned;
 }
 
-
-async function getRawItem(itemId: string): Promise<Item> {
-  if (!itemId || !isUuid(itemId)) {
-    throw new NotFoundError("We couldn't find that item.");
-  }
-  const rows = await db.select().from(items).where(eq(items.id, itemId)).limit(1);
-  const item = rows[0];
-  if (!item) throw new NotFoundError("We couldn't find that item.");
-  return item;
-}
 
 async function assertLocationInProperty(propertyId: string, locationId: string): Promise<void> {
   const rows = await db
@@ -714,7 +705,9 @@ export async function listItems(
   propertyId: string,
   query: ItemListQuery = {},
 ): Promise<ItemListResult> {
-  await requirePropertyAccess(actor, propertyId, "viewer", "read");
+  await loadRecordForActor(actor, "property", propertyId, "read", {
+    requiredScopes: ["read:item"],
+  });
   return listItemsForProperties([propertyId], query);
 }
 
@@ -727,6 +720,7 @@ export async function listItemsForActor(
   actor: Actor,
   query: ItemListQuery = {},
 ): Promise<ItemListResult> {
+  assertScopes(actor, ["read:item"]);
   const accessible = await resolveReadableProperties(actor);
   let propertyIds = accessible.map((property) => property.id);
   if (query.propertyId) {
@@ -737,16 +731,7 @@ export async function listItemsForActor(
 }
 
 export async function getItem(actor: Actor, itemId: string): Promise<Item> {
-  const item = await getRawItem(itemId);
-  try {
-    await requirePropertyAccess(actor, item.propertyId, "viewer", "read");
-  } catch (error) {
-    if (error instanceof ForbiddenError) {
-      throw new NotFoundError("We couldn't find that item.");
-    }
-    throw error;
-  }
-  return item;
+  return loadRecordForActor(actor, "item", itemId, "read");
 }
 
 function buildInsertValues(
@@ -807,7 +792,9 @@ export async function createItem(
   propertyId: string,
   input: CreateItemInput,
 ): Promise<Item> {
-  await requirePropertyAccess(actor, propertyId, "editor", "write");
+  await loadRecordForActor(actor, "property", propertyId, "write", {
+    requiredScopes: ["write:item"],
+  });
 
   const externalId = cleanOptional(input.externalId);
   if (externalId) {
@@ -887,8 +874,7 @@ export async function updateItem(
   itemId: string,
   input: UpdateItemInput,
 ): Promise<Item> {
-  const existing = await getRawItem(itemId);
-  await requirePropertyAccess(actor, existing.propertyId, "editor", "write");
+  const existing = await loadRecordForActor(actor, "item", itemId, "write");
 
   const updates: Partial<typeof items.$inferInsert> = {};
   const diff: Record<string, { from: unknown; to: unknown }> = {};
@@ -1099,8 +1085,7 @@ export async function updateItem(
 }
 
 export async function archiveItem(actor: Actor, itemId: string): Promise<void> {
-  const existing = await getRawItem(itemId);
-  await requirePropertyAccess(actor, existing.propertyId, "editor", "write");
+  const existing = await loadRecordForActor(actor, "item", itemId, "write");
 
   const now = new Date();
   await db.transaction(async (tx) => {
@@ -1125,10 +1110,11 @@ export async function archiveItem(actor: Actor, itemId: string): Promise<void> {
 
 /** Permanently deletes an item and its dependent rows. App admins only. */
 export async function purgeItem(actor: Actor, itemId: string): Promise<void> {
+  assertScopes(actor, ["write:item"]);
   if (!actor.isAdmin) {
     throw new ForbiddenError("Only app admins can permanently delete an item.");
   }
-  const existing = await getRawItem(itemId);
+  const existing = await loadRecordForActor(actor, "item", itemId, "write");
 
   await db.transaction(async (tx) => {
     await tx
@@ -1164,7 +1150,9 @@ export async function bulkUpdateItems(
   propertyId: string,
   input: BulkUpdateInput,
 ): Promise<void> {
-  await requirePropertyAccess(actor, propertyId, "editor", "write");
+  await loadRecordForActor(actor, "property", propertyId, "write", {
+    requiredScopes: ["write:item"],
+  });
 
   const ids = [...new Set(input.ids)];
   if (ids.length === 0) {

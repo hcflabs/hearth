@@ -8,7 +8,7 @@ import { attachments } from "@/server/db/schema/attachments";
 import { items } from "@/server/db/schema/inventory";
 import { properties, propertyMembers } from "@/server/db/schema/properties";
 import type { Actor } from "@/server/auth/types";
-import { ForbiddenError } from "@/server/http/errors";
+import { ForbiddenError, NotFoundError } from "@/server/http/errors";
 import { addMember, createProperty, type Property } from "@/server/services/properties";
 import { createTokenKey } from "@/server/services/tokens";
 import { createItem } from "@/server/services/inventory/items";
@@ -162,7 +162,7 @@ describe("asset tags and QR labels", () => {
     });
 
     expect((await getItemLabel(viewer.actor, item.id)).assetTag).toMatch(/^H-\d{6}$/);
-    await expect(getItemLabel(outsider.actor, item.id)).rejects.toThrow(ForbiddenError);
+    await expect(getItemLabel(outsider.actor, item.id)).rejects.toThrow(NotFoundError);
     await expect(ensureAssetTag(propertyA.id, foreignItem.id)).rejects.toThrow();
   });
 });
@@ -242,7 +242,7 @@ describe("insurance and valuation report", () => {
     expect(viewerReport.totalsByCurrency.USD.count).toBe(3);
     await expect(
       getInsuranceReport(outsider.actor, propertyA.id, {}),
-    ).rejects.toThrow(ForbiddenError);
+    ).rejects.toThrow(NotFoundError);
   });
 
   it("groups by category and location without losing unassigned items", async () => {

@@ -5,7 +5,8 @@ import { properties } from "@/server/db/schema/properties";
 import { user } from "@/server/db/schema/auth";
 import type { Actor } from "@/server/auth/types";
 import { ForbiddenError } from "@/server/http/errors";
-import { requirePropertyAccess } from "./authorization";
+import { assertScopes } from "@/server/auth/scopes";
+import { loadRecordForActor } from "./recordAccess";
 
 export interface AuditActor {
   userId: string;
@@ -134,6 +135,7 @@ export async function listAuditEvents(
   actor: Actor,
   query: AdminAuditQuery = {},
 ): Promise<AdminAuditPage> {
+  assertScopes(actor, ["read:audit"]);
   if (!actor.isAdmin) {
     throw new ForbiddenError("Only app admins can read the audit log.");
   }
@@ -150,6 +152,9 @@ export async function listPropertyAuditEvents(
   propertyId: string,
   query: AdminAuditQuery = {},
 ): Promise<AdminAuditPage> {
-  await requirePropertyAccess(actor, propertyId, "viewer", "read");
+  await loadRecordForActor(actor, "property", propertyId, "read", {
+    requiredScopes: ["read:audit"],
+    allowArchivedProperty: actor.isAdmin,
+  });
   return queryAuditEvents({ ...query, propertyId });
 }

@@ -32,7 +32,8 @@ import { validateDatasetRow } from "@/server/validation/datasets";
 import { validateCustomFields } from "../inventory/fieldDefinitions";
 import { computeNextDue, formatDueDate } from "../inventory/maintenance";
 import { roundCurrency } from "../metrics";
-import { requirePropertyAccess } from "../authorization";
+import { loadRecordForActor } from "../recordAccess";
+import type { ApiTokenScope } from "@/server/auth/scopes";
 import {
   isImportModule,
   mapHeaders,
@@ -1129,6 +1130,35 @@ function verifyPreviewToken(
   }
 }
 
+function importScopeForModule(module: ImportModule): ApiTokenScope {
+  switch (module) {
+    case "items":
+      return "write:item";
+    case "maintenance_plans":
+      return "write:maintenance_plan";
+    case "maintenance_logs":
+      return "write:maintenance_log";
+    case "item_loans":
+      return "write:loan";
+    case "item_links":
+      return "write:item_link";
+    case "item_field_definitions":
+      return "write:field_definition";
+    case "projects":
+      return "write:project";
+    case "tasks":
+      return "write:task";
+    case "expenses":
+      return "write:expense";
+    case "metrics":
+      return "write:metric";
+    case "readings":
+      return "write:metric_reading";
+    case "dataset_rows":
+      return "write:dataset_row";
+  }
+}
+
 /**
  * Validates an import without writing anything. Returns counts, row-level
  * errors, a small preview of normalized values, and an HMAC preview token that
@@ -1139,7 +1169,12 @@ export async function dryRunImport(
   propertyId: string,
   input: ImportInput,
 ): Promise<DryRunResult> {
-  await requirePropertyAccess(actor, propertyId, "editor", "write");
+  if (!isImportModule(input.module)) {
+    throw new ValidationError("That module can't be imported.");
+  }
+  await loadRecordForActor(actor, "property", propertyId, "write", {
+    requiredScopes: [importScopeForModule(input.module)],
+  });
   const prepared = await prepareFile(actor, propertyId, input);
 
   const errors: ImportError[] = [];
@@ -1176,7 +1211,12 @@ export async function commitImport(
   propertyId: string,
   input: ImportInput & { previewToken: string },
 ): Promise<CommitResult> {
-  await requirePropertyAccess(actor, propertyId, "editor", "write");
+  if (!isImportModule(input.module)) {
+    throw new ValidationError("That module can't be imported.");
+  }
+  await loadRecordForActor(actor, "property", propertyId, "write", {
+    requiredScopes: [importScopeForModule(input.module)],
+  });
   verifyPreviewToken(actor, propertyId, input);
   const prepared = await prepareFile(actor, propertyId, input);
 

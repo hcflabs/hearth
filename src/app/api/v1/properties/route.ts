@@ -3,7 +3,7 @@ import { jsonOk, requireActor } from "@/server/http/response";
 import { apiHandler } from "@/server/http/api";
 import {
   createProperty,
-  listAccessibleProperties,
+  listPropertiesForActor,
 } from "@/server/services/properties";
 import {
   createPropertySchema,
@@ -14,7 +14,7 @@ import {
 export const GET = apiHandler(async (request: Request) => {
   const actor = await getActor(request);
   requireActor(actor);
-  const items = await listAccessibleProperties(actor);
+  const items = await listPropertiesForActor(actor);
   return jsonOk({ properties: items });
 });
 

@@ -5,6 +5,7 @@ import { user } from "@/server/db/schema/auth";
 import { apiTokens, properties } from "@/server/db/schema/properties";
 import type { Actor } from "@/server/auth/types";
 import {
+  assertScopes,
   normalizeNewScopes,
   normalizeStoredScopes,
   type ApiTokenScope,
@@ -12,7 +13,7 @@ import {
 } from "@/server/auth/scopes";
 import { NotFoundError, ValidationError } from "@/server/http/errors";
 import { writeAudit } from "./audit";
-import { requirePropertyAccess } from "./authorization";
+import { loadRecordForActor } from "./recordAccess";
 
 export type ApiToken = typeof apiTokens.$inferSelect;
 export type ApiTokenStatus = "active" | "revoked" | "expired";
@@ -117,17 +118,6 @@ function toTokenView(
   };
 }
 
-async function assertActiveProperty(propertyId: string): Promise<void> {
-  const rows = await db
-    .select({ id: properties.id })
-    .from(properties)
-    .where(and(eq(properties.id, propertyId), isNull(properties.archivedAt)))
-    .limit(1);
-  if (rows.length === 0) {
-    throw new NotFoundError("We couldn't find that property.");
-  }
-}
-
 /**
  * Creates a named API key for the caller. The raw token is returned exactly
  * once (`hsk_` + 32 random bytes, base64url); only its sha256 hash and first
@@ -138,6 +128,7 @@ export async function createTokenKey(
   actor: Actor,
   input: CreateTokenKeyInput,
 ): Promise<CreateTokenKeyResult> {
+  assertScopes(actor, ["write:api_token"]);
   const name = normalizeName(input.name);
   const scopes = normalizeNewScopes(input.scopes);
   const expiresAt = normalizeExpiry(input.expiresAt);
@@ -150,8 +141,9 @@ export async function createTokenKey(
       });
     }
     propertyId = input.propertyId;
-    await requirePropertyAccess(actor, propertyId, "viewer", "read");
-    await assertActiveProperty(propertyId);
+    await loadRecordForActor(actor, "property", propertyId, "read", {
+      requiredScopes: ["write:api_token"],
+    });
   }
 
   const token = `${TOKEN_PREFIX}${randomBytes(32).toString("base64url")}`;
@@ -194,6 +186,7 @@ export async function createTokenKey(
  * hash — only the short prefix so the UI can tell keys apart.
  */
 export async function listTokenKeys(actor: Actor): Promise<TokenKeyView[]> {
+  assertScopes(actor, ["read:api_token"]);
   const rows = await db
     .select({
       token: apiTokens,
@@ -210,6 +203,7 @@ export async function listTokenKeys(actor: Actor): Promise<TokenKeyView[]> {
 
 /** Revokes one of the caller's keys. Revoking twice is calm and idempotent. */
 export async function revokeTokenKey(actor: Actor, tokenId: string): Promise<TokenKeyView> {
+  assertScopes(actor, ["write:api_token"]);
   const rows = await db
     .select({ token: apiTokens, propertyName: properties.name })
     .from(apiTokens)

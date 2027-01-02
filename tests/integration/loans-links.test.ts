@@ -7,7 +7,7 @@ import { user } from "@/server/db/schema/auth";
 import { itemLinks, itemLoans } from "@/server/db/schema/inventory";
 import { properties, propertyMembers } from "@/server/db/schema/properties";
 import type { Actor } from "@/server/auth/types";
-import { ConflictError, ForbiddenError, ValidationError } from "@/server/http/errors";
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@/server/http/errors";
 import { addMember, createProperty, type Property } from "@/server/services/properties";
 import { createTokenKey } from "@/server/services/tokens";
 import { createItem, getItem } from "@/server/services/inventory/items";
@@ -151,13 +151,13 @@ describe("item loans", () => {
     ).rejects.toThrow(ForbiddenError);
     await expect(
       createLoan(viewer.actor, itemB.id, { borrowerName: "Nope" }),
-    ).rejects.toThrow(ForbiddenError);
+    ).rejects.toThrow(NotFoundError);
     await expect(
       createLoan(editor.actor, itemB.id, { borrowerName: "Nope" }),
-    ).rejects.toThrow(ForbiddenError);
+    ).rejects.toThrow(NotFoundError);
     await expect(
       listLoans(outsider.actor, itemA.id),
-    ).rejects.toThrow(ForbiddenError);
+    ).rejects.toThrow(NotFoundError);
 
     const loan = await createLoan(editor.actor, itemA.id, { borrowerName: "Sam" });
     await expect(returnLoan(viewer.actor, loan.id, {})).rejects.toThrow(ForbiddenError);

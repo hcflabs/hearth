@@ -43,7 +43,8 @@ import { config } from "@/server/config";
 import { ValidationError } from "@/server/http/errors";
 import { readStoredFile } from "@/server/storage/files";
 import { parseColumns, validateDatasetRow } from "@/server/validation/datasets";
-import { requirePropertyAccess } from "../authorization";
+import { loadRecordForActor } from "../recordAccess";
+import type { ApiTokenScope } from "@/server/auth/scopes";
 import { writeAudit } from "../audit";
 import { getProperty } from "../properties";
 
@@ -110,6 +111,46 @@ const SECTION_KEYS = [
   "datasetRows",
   "attachments",
 ] as const;
+
+const BUNDLE_READ_SCOPES: readonly ApiTokenScope[] = [
+  "read:property",
+  "read:location",
+  "read:category",
+  "read:item",
+  "read:loan",
+  "read:item_link",
+  "read:field_definition",
+  "read:maintenance_plan",
+  "read:maintenance_log",
+  "read:project",
+  "read:task",
+  "read:expense",
+  "read:metric",
+  "read:metric_reading",
+  "read:dataset",
+  "read:dataset_row",
+  "read:attachment",
+];
+
+const BUNDLE_WRITE_SCOPES: readonly ApiTokenScope[] = [
+  "write:property",
+  "write:location",
+  "write:category",
+  "write:item",
+  "write:loan",
+  "write:item_link",
+  "write:field_definition",
+  "write:maintenance_plan",
+  "write:maintenance_log",
+  "write:project",
+  "write:task",
+  "write:expense",
+  "write:metric",
+  "write:metric_reading",
+  "write:dataset",
+  "write:dataset_row",
+  "write:attachment",
+];
 
 const PROPERTY_KINDS: readonly PropertyKind[] = [
   "primary_residence",
@@ -232,7 +273,9 @@ export async function exportBundle(
   propertyId: string,
   options: ExportBundleOptions = {},
 ): Promise<{ bundle: Bundle; zip?: NodeJS.ReadableStream }> {
-  await requirePropertyAccess(actor, propertyId, "viewer", "read");
+  await loadRecordForActor(actor, "property", propertyId, "read", {
+    requiredScopes: BUNDLE_READ_SCOPES,
+  });
   const property = await getProperty(actor, propertyId);
 
   const [
@@ -1502,14 +1545,19 @@ export async function importBundle(
   bundleInput: Bundle,
   options: ImportBundleOptions = {},
 ): Promise<ImportBundleResult> {
-  await requirePropertyAccess(actor, propertyId, "editor", "write");
+  await loadRecordForActor(actor, "property", propertyId, "write", {
+    requiredScopes: BUNDLE_WRITE_SCOPES,
+  });
   const bundle = assertBundleShape(bundleInput);
   const onConflict: "skip" | "update" = options.onConflict ?? "skip";
   const update = onConflict === "update";
 
   let propertyUpdates: Partial<typeof properties.$inferInsert> | null = null;
   if (options.updateProperty) {
-    await requirePropertyAccess(actor, propertyId, "owner", "write");
+    await loadRecordForActor(actor, "property", propertyId, "write", {
+      minRole: "owner",
+      requiredScopes: ["write:property"],
+    });
     propertyUpdates = propertyInputFromBundle(bundle.property);
   }
 

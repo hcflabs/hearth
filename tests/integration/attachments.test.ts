@@ -192,7 +192,7 @@ describe("attachment upload validation and storage", () => {
         kind: "photo",
         file,
       }),
-    ).rejects.toThrow(ForbiddenError);
+    ).rejects.toThrow(NotFoundError);
   });
 
   it("rejects disallowed MIME types and oversized uploads", async () => {
@@ -302,8 +302,8 @@ describe("attachment authorization and reads", () => {
     const thumb = await readAttachmentThumbnail(viewer.actor, attachment.id);
     expect((await streamToBuffer(thumb.stream)).length).toBeGreaterThan(0);
 
-    await expect(readAttachmentFile(outsider.actor, attachment.id)).rejects.toThrow(ForbiddenError);
-    await expect(getAttachment(outsider.actor, attachment.id)).rejects.toThrow(ForbiddenError);
+    await expect(readAttachmentFile(outsider.actor, attachment.id)).rejects.toThrow(NotFoundError);
+    await expect(getAttachment(outsider.actor, attachment.id)).rejects.toThrow(NotFoundError);
     await expect(getAttachment(editor.actor, randomUUID())).rejects.toThrow(NotFoundError);
 
     const listed = await listAttachments(viewer.actor, {
@@ -476,7 +476,7 @@ describe("attachment HTTP routes", () => {
       }),
       { params: Promise.resolve({ attachmentId }) },
     );
-    expect(outsiderDownload.status).toBe(403);
+    expect(outsiderDownload.status).toBe(404);
 
     const anonymousDownload = await getAttachmentRoute(
       new Request(`http://localhost/api/v1/attachments/${attachmentId}`),

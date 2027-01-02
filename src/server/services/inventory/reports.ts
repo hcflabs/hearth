@@ -19,7 +19,7 @@ import {
   type InsuranceReportGroup,
   type InsuranceReportRow,
 } from "@/lib/reports";
-import { requirePropertyAccess } from "../authorization";
+import { loadRecordForActor } from "../recordAccess";
 import { ITEM_STATUSES } from "./items";
 
 export interface InsuranceReportFilters {
@@ -117,20 +117,9 @@ export async function getInsuranceReport(
   propertyId: string,
   filters: InsuranceReportFilters = {},
 ): Promise<InsuranceReportData> {
-  if (!propertyId || !isUuid(propertyId)) {
-    throw new NotFoundError("We couldn't find that property.");
-  }
-  await requirePropertyAccess(actor, propertyId, "viewer", "read");
-
-  const propertyRows = await db
-    .select({ id: properties.id, currency: properties.currency, archivedAt: properties.archivedAt })
-    .from(properties)
-    .where(eq(properties.id, propertyId))
-    .limit(1);
-  const property = propertyRows[0];
-  if (!property || property.archivedAt) {
-    throw new NotFoundError("We couldn't find that property.");
-  }
+  const property = await loadRecordForActor(actor, "property", propertyId, "read", {
+    requiredScopes: ["read:item", "read:attachment"],
+  });
 
   const conditions: SQL[] = [eq(items.propertyId, propertyId), isNull(items.archivedAt)];
 

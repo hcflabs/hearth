@@ -5,7 +5,7 @@ import { properties, propertyMembers, type PropertyKind } from "@/server/db/sche
 import { items } from "@/server/db/schema/inventory";
 import { user } from "@/server/db/schema/auth";
 import type { Actor } from "@/server/auth/types";
-import { hasAnyReadScope, hasAnyWriteScope } from "@/server/auth/scopes";
+import { assertScopes, hasApiTokenScope } from "@/server/auth/scopes";
 import { config } from "@/server/config";
 import {
   ConflictError,
@@ -20,9 +20,9 @@ import {
   isPropertyRole,
   parsePropertyRole,
   requireAppAdmin,
-  requirePropertyAccess,
   type PropertyRole,
 } from "./authorization";
+import { loadRecordForActor } from "./recordAccess";
 
 export type Property = typeof properties.$inferSelect;
 export type PropertyMember = typeof propertyMembers.$inferSelect;
@@ -175,17 +175,6 @@ async function uniqueSlug(name: string, requested?: string): Promise<string> {
   throw new ConflictError("We couldn't find a unique slug for that name. Add a slug manually.");
 }
 
-async function assertPropertyExists(propertyId: string): Promise<Property> {
-  const rows = await db
-    .select()
-    .from(properties)
-    .where(and(eq(properties.id, propertyId), isNull(properties.archivedAt)))
-    .limit(1);
-  const property = rows[0];
-  if (!property) throw new NotFoundError("We couldn't find that property.");
-  return property;
-}
-
 export interface PropertySummary {
   property: Property;
   role: PropertyRole | "admin";
@@ -265,15 +254,22 @@ export async function listAccessibleProperties(actor: Actor): Promise<Property[]
   return rows.map((row) => row.property);
 }
 
+/** API-facing property list: enforces the property read scope before lookup. */
+export async function listPropertiesForActor(actor: Actor): Promise<Property[]> {
+  assertScopes(actor, ["read:property"]);
+  const accessible = await listAccessibleProperties(actor);
+  if (actor.token?.propertyId) {
+    return accessible.filter((property) => property.id === actor.token?.propertyId);
+  }
+  return accessible;
+}
+
 /**
  * Properties an actor may read for unified list pages: active accessible
  * properties, narrowed to a scoped API token's property when present. API
  * tokens must hold at least one read scope.
  */
 export async function resolveReadableProperties(actor: Actor): Promise<Property[]> {
-  if (actor.token && !hasAnyReadScope(actor.token.scopes)) {
-    throw new ForbiddenError("This API key can't read this property.");
-  }
   const accessible = await listAccessibleProperties(actor);
   if (actor.token?.propertyId) {
     return accessible.filter((property) => property.id === actor.token?.propertyId);
@@ -286,6 +282,7 @@ export async function createProperty(
   actor: Actor,
   input: CreatePropertyInput,
 ): Promise<Property> {
+  assertScopes(actor, ["write:property"]);
   if (!actor.isAdmin) {
     throw new ForbiddenError("Only app admins can add a property.");
   }
@@ -340,12 +337,11 @@ export async function createProperty(
 }
 
 export async function getProperty(actor: Actor, propertyId: string): Promise<Property> {
-  const property = await assertPropertyExists(propertyId);
-  await requirePropertyAccess(actor, propertyId, "viewer", "read");
-  return property;
+  return loadRecordForActor(actor, "property", propertyId, "read");
 }
 
 export async function getPropertyBySlug(actor: Actor, slug: string): Promise<Property> {
+  assertScopes(actor, ["read:property"]);
   const rows = await db
     .select()
     .from(properties)
@@ -353,8 +349,7 @@ export async function getPropertyBySlug(actor: Actor, slug: string): Promise<Pro
     .limit(1);
   const property = rows[0];
   if (!property) throw new NotFoundError("We couldn't find that property.");
-  await requirePropertyAccess(actor, property.id, "viewer", "read");
-  return property;
+  return loadRecordForActor(actor, "property", property.id, "read");
 }
 
 export async function updateProperty(
@@ -362,9 +357,11 @@ export async function updateProperty(
   propertyId: string,
   input: UpdatePropertyInput,
 ): Promise<Property> {
+  assertScopes(actor, ["write:property"]);
   requireAppAdmin(actor);
-  await requirePropertyAccess(actor, propertyId, "owner", "write");
-  const existing = await assertPropertyExists(propertyId);
+  const existing = await loadRecordForActor(actor, "property", propertyId, "write", {
+    minRole: "owner",
+  });
 
   const updates: Partial<typeof properties.$inferInsert> = {};
   const diff: Record<string, { from: unknown; to: unknown }> = {};
@@ -457,9 +454,9 @@ async function countOwners(propertyId: string): Promise<number> {
 }
 
 export async function archiveProperty(actor: Actor, propertyId: string): Promise<Property> {
+  assertScopes(actor, ["write:property"]);
   requireAppAdmin(actor);
-  await requirePropertyAccess(actor, propertyId, "owner", "write");
-  await assertPropertyExists(propertyId);
+  await loadRecordForActor(actor, "property", propertyId, "write", { minRole: "owner" });
 
   const updatedRows = await db
     .update(properties)
@@ -481,9 +478,12 @@ export async function archiveProperty(actor: Actor, propertyId: string): Promise
 }
 
 export async function listMembers(actor: Actor, propertyId: string): Promise<MemberView[]> {
+  assertScopes(actor, ["read:property_member"]);
   requireAppAdmin(actor);
-  await requirePropertyAccess(actor, propertyId, "owner", "read");
-  await assertPropertyExists(propertyId);
+  await loadRecordForActor(actor, "property", propertyId, "read", {
+    minRole: "owner",
+    requiredScopes: ["read:property_member"],
+  });
 
   const rows = await db
     .select({
@@ -515,9 +515,13 @@ export async function addMember(
   userId: string,
   roleInput: PropertyRole | string,
 ): Promise<MemberView> {
+  assertScopes(actor, ["write:property_member"]);
   requireAppAdmin(actor);
-  const actorRole = await requirePropertyAccess(actor, propertyId, "owner", "write");
-  await assertPropertyExists(propertyId);
+  await loadRecordForActor(actor, "property", propertyId, "write", {
+    minRole: "owner",
+    requiredScopes: ["write:property_member"],
+  });
+  const actorRole = "admin";
   const role = parsePropertyRole(roleInput);
 
   if (typeof userId !== "string" || !userId.trim()) {
@@ -640,9 +644,13 @@ export async function removeMember(
   propertyId: string,
   userId: string,
 ): Promise<void> {
+  assertScopes(actor, ["write:property_member"]);
   requireAppAdmin(actor);
-  const actorRole = await requirePropertyAccess(actor, propertyId, "owner", "write");
-  await assertPropertyExists(propertyId);
+  await loadRecordForActor(actor, "property", propertyId, "write", {
+    minRole: "owner",
+    requiredScopes: ["write:property_member"],
+  });
+  const actorRole = "admin";
 
   const targetUserId = userId?.trim();
   if (!targetUserId) {
@@ -677,6 +685,6 @@ export async function canManageProperty(actor: Actor, propertyId: string): Promi
   if (!actor.isAdmin) return false;
   const role = await getEffectiveRole(actor, propertyId);
   if (!role) return false;
-  if (actor.token && !hasAnyWriteScope(actor.token.scopes)) return false;
+  if (actor.token && !hasApiTokenScope(actor.token.scopes, "write:property")) return false;
   return role === "admin";
 }

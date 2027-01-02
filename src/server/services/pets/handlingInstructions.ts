@@ -55,7 +55,7 @@ export async function getHandlingInstructions(
   actor: Actor,
   petId: string,
 ): Promise<HandlingInstructionsDto | null> {
-  requirePetAccess(actor, "read");
+  requirePetAccess(actor, "read", "pet_handling");
   await getPetRow(petId);
   const row = await getActiveRow(petId);
   return row ? serializeHandlingInstructions(row) : null;
@@ -66,7 +66,7 @@ export async function putHandlingInstructions(
   petId: string,
   input: PutHandlingInstructionsInput,
 ): Promise<HandlingInstructionsDto> {
-  const checked = requirePetAccess(actor, "write");
+  const checked = requirePetAccess(actor, "write", "pet_handling");
   const pet = await getPetRow(petId);
   ensurePetWritable(pet);
 
@@ -123,7 +123,7 @@ export async function deleteHandlingInstructions(
   petId: string,
   purge = false,
 ): Promise<void> {
-  const checked = requirePetAccess(actor, "write");
+  const checked = requirePetAccess(actor, "write", "pet_handling");
   const pet = await getPetRow(petId);
 
   if (purge) {

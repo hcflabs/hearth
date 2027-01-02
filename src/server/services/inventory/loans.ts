@@ -1,11 +1,10 @@
-import { isUuid } from "@/server/validation/uuid";
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { db } from "@/server/db";
 import { itemLoans, items } from "@/server/db/schema/inventory";
 import type { Actor } from "@/server/auth/types";
 import { ConflictError, NotFoundError, ValidationError } from "@/server/http/errors";
 import { writeAudit } from "../audit";
-import { requirePropertyAccess } from "../authorization";
+import { loadRecordForActor } from "../recordAccess";
 
 export type ItemLoan = typeof itemLoans.$inferSelect;
 
@@ -82,28 +81,6 @@ function cleanOptional(value: unknown, max: number, field: string): string | nul
   return trimmed ? trimmed : null;
 }
 
-async function getRawItem(itemId: string) {
-  if (!itemId || !isUuid(itemId)) {
-    throw new NotFoundError("We couldn't find that item.");
-  }
-  const rows = await db.select().from(items).where(eq(items.id, itemId)).limit(1);
-  const item = rows[0];
-  if (!item || item.archivedAt) {
-    throw new NotFoundError("We couldn't find that item.");
-  }
-  return item;
-}
-
-async function getRawLoan(loanId: string): Promise<ItemLoan> {
-  if (!loanId || !isUuid(loanId)) {
-    throw new NotFoundError("We couldn't find that loan.");
-  }
-  const rows = await db.select().from(itemLoans).where(eq(itemLoans.id, loanId)).limit(1);
-  const loan = rows[0];
-  if (!loan) throw new NotFoundError("We couldn't find that loan.");
-  return loan;
-}
-
 function toLoanView(loan: ItemLoan, today: string): LoanView {
   return {
     ...loan,
@@ -120,8 +97,10 @@ export async function createLoan(
   itemId: string,
   input: CreateLoanInput,
 ): Promise<ItemLoan> {
-  const item = await getRawItem(itemId);
-  await requirePropertyAccess(actor, item.propertyId, "editor", "write");
+  const item = await loadRecordForActor(actor, "item", itemId, "write", {
+    requiredScopes: ["write:loan"],
+  });
+  if (item.archivedAt) throw new NotFoundError("We couldn't find that item.");
 
   const borrowerName = parseBorrowerName(input.borrowerName);
   const borrowerContact = cleanOptional(input.borrowerContact, 200, "borrowerContact");
@@ -210,8 +189,7 @@ export async function returnLoan(
   loanId: string,
   input: ReturnLoanInput = {},
 ): Promise<ItemLoan> {
-  const loan = await getRawLoan(loanId);
-  await requirePropertyAccess(actor, loan.propertyId, "editor", "write");
+  const loan = await loadRecordForActor(actor, "loan", loanId, "write");
 
   if (loan.returnedOn) {
     throw new ConflictError("That loan was already marked as returned.");
@@ -270,8 +248,10 @@ export async function returnLoan(
 }
 
 export async function listLoans(actor: Actor, itemId: string): Promise<LoanView[]> {
-  const item = await getRawItem(itemId);
-  await requirePropertyAccess(actor, item.propertyId, "viewer", "read");
+  const item = await loadRecordForActor(actor, "item", itemId, "read", {
+    requiredScopes: ["read:loan"],
+  });
+  if (item.archivedAt) throw new NotFoundError("We couldn't find that item.");
 
   const today = todayDateOnly();
   const rows = await db
@@ -287,7 +267,9 @@ export async function listPropertyLoans(
   actor: Actor,
   propertyId: string,
 ): Promise<PropertyLoanView[]> {
-  await requirePropertyAccess(actor, propertyId, "viewer", "read");
+  await loadRecordForActor(actor, "property", propertyId, "read", {
+    requiredScopes: ["read:loan"],
+  });
 
   const today = todayDateOnly();
   const rows = await db

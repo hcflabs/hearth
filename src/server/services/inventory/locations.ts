@@ -4,7 +4,7 @@ import { items, locations } from "@/server/db/schema/inventory";
 import type { Actor } from "@/server/auth/types";
 import { ConflictError, NotFoundError, ValidationError } from "@/server/http/errors";
 import { writeAudit } from "../audit";
-import { requirePropertyAccess } from "../authorization";
+import { loadRecordForActor } from "../recordAccess";
 
 export type Location = typeof locations.$inferSelect;
 
@@ -64,16 +64,6 @@ function cleanOptional(value: string | null | undefined): string | null {
   return trimmed ? trimmed : null;
 }
 
-async function getLocation(locationId: string): Promise<Location> {
-  if (!locationId || typeof locationId !== "string") {
-    throw new NotFoundError("We couldn't find that location.");
-  }
-  const rows = await db.select().from(locations).where(eq(locations.id, locationId)).limit(1);
-  const location = rows[0];
-  if (!location) throw new NotFoundError("We couldn't find that location.");
-  return location;
-}
-
 async function assertParentInProperty(propertyId: string, parentId: string): Promise<void> {
   const rows = await db
     .select({ propertyId: locations.propertyId })
@@ -126,7 +116,9 @@ async function assertNoCycle(
 }
 
 export async function listLocations(actor: Actor, propertyId: string): Promise<LocationView[]> {
-  await requirePropertyAccess(actor, propertyId, "viewer", "read");
+  await loadRecordForActor(actor, "property", propertyId, "read", {
+    requiredScopes: ["read:location"],
+  });
 
   const rows = await db
     .select({
@@ -156,7 +148,9 @@ export async function createLocation(
   propertyId: string,
   input: CreateLocationInput,
 ): Promise<Location> {
-  await requirePropertyAccess(actor, propertyId, "editor", "write");
+  await loadRecordForActor(actor, "property", propertyId, "write", {
+    requiredScopes: ["write:location"],
+  });
   const name = trimName(input.name);
   const kind = parseLocationKind(input.kind);
   const parentId = input.parentId ?? null;
@@ -196,8 +190,7 @@ export async function updateLocation(
   locationId: string,
   input: UpdateLocationInput,
 ): Promise<Location> {
-  const existing = await getLocation(locationId);
-  await requirePropertyAccess(actor, existing.propertyId, "editor", "write");
+  const existing = await loadRecordForActor(actor, "location", locationId, "write");
 
   const updates: Partial<typeof locations.$inferInsert> = {};
   const diff: Record<string, { from: unknown; to: unknown }> = {};
@@ -259,8 +252,7 @@ export async function updateLocation(
 }
 
 export async function archiveLocation(actor: Actor, locationId: string): Promise<void> {
-  const existing = await getLocation(locationId);
-  await requirePropertyAccess(actor, existing.propertyId, "editor", "write");
+  const existing = await loadRecordForActor(actor, "location", locationId, "write");
 
   await db.delete(locations).where(eq(locations.id, locationId));
 

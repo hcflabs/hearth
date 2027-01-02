@@ -134,9 +134,9 @@ describe("role matrix enforcement (database-backed)", () => {
 
 describe("cross-property isolation", () => {
   it("never returns a property the caller is not a member of", async () => {
-    await expect(getProperty(viewer.actor, propertyB.id)).rejects.toThrow(ForbiddenError);
+    await expect(getProperty(viewer.actor, propertyB.id)).rejects.toThrow(NotFoundError);
     await expect(getPropertyBySlug(viewer.actor, propertyB.slug)).rejects.toThrow(
-      ForbiddenError,
+      NotFoundError,
     );
   });
 

@@ -1,3 +1,4 @@
+import { assertScopes } from "@/server/auth/scopes";
 import { eq } from "drizzle-orm";
 import { ulid } from "ulid";
 import { db } from "@/server/db";
@@ -95,6 +96,15 @@ export async function importBookletAsNewHouse(
   actor: Actor,
   input: unknown,
 ): Promise<BookletImportResult> {
+  assertScopes(actor, [
+    "write:property",
+    "write:property_member",
+    "write:category",
+    "write:room",
+    "write:room_change",
+    "write:metric",
+    "write:metric_reading",
+  ]);
   if (!actor.isAdmin) {
     throw new ForbiddenError("Only app admins can import a booklet as a new property.");
   }

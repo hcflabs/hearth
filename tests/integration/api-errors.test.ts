@@ -73,9 +73,15 @@ describe("API hardening integration", () => {
     });
     const res = await createItemRoute(req, { params: Promise.resolve({ propertyId }) });
     expect(res.status).toBe(403);
-    const body = (await res.json()) as { error: { code: string; message: string } };
-    expect(body.error.code).toBe("forbidden");
-    expect(body.error.message).toBe("This API key can only read, not change things.");
+    const body = (await res.json()) as {
+      error: { code: string; message: string; required_scopes?: string[]; missing_scopes?: string[] };
+    };
+    expect(body.error.code).toBe("insufficient_scope");
+    expect(body.error.message).toBe(
+      "This API key doesn't have permission to change items. It needs write:item.",
+    );
+    expect(body.error.required_scopes).toEqual(["write:item"]);
+    expect(body.error.missing_scopes).toEqual(["write:item"]);
     expect(res.headers.get("x-request-id")).toBeTruthy();
   });
 

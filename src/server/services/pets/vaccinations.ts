@@ -98,7 +98,7 @@ export async function listVaccinations(
   page: number;
   limit: number;
 }> {
-  requirePetAccess(actor, "read");
+  requirePetAccess(actor, "read", "pet_vaccination");
   await getPetRow(petId);
 
   const alertDays = input.withinDays ?? config.VACCINATION_ALERT_DAYS;
@@ -150,7 +150,7 @@ export async function getVaccination(
   petId: string,
   vaccinationId: string,
 ): Promise<VaccinationDto> {
-  requirePetAccess(actor, "read");
+  requirePetAccess(actor, "read", "pet_vaccination");
   await getPetRow(petId);
   const row = await getVaccinationRow(petId, vaccinationId);
   return serializeVaccination(row);
@@ -161,7 +161,7 @@ export async function createVaccination(
   petId: string,
   input: CreateVaccinationInput,
 ): Promise<VaccinationDto> {
-  const checked = requirePetAccess(actor, "write");
+  const checked = requirePetAccess(actor, "write", "pet_vaccination");
   const pet = await getPetRow(petId);
   ensurePetWritable(pet);
   validateVaccinationDates(input.administeredOn, input.dueOn);
@@ -198,7 +198,7 @@ export async function updateVaccination(
   vaccinationId: string,
   input: UpdateVaccinationInput,
 ): Promise<VaccinationDto> {
-  const checked = requirePetAccess(actor, "write");
+  const checked = requirePetAccess(actor, "write", "pet_vaccination");
   const pet = await getPetRow(petId);
   ensurePetWritable(pet);
   const row = await getVaccinationRow(petId, vaccinationId);
@@ -254,7 +254,7 @@ export async function deleteVaccination(
   vaccinationId: string,
   purge = false,
 ): Promise<void> {
-  const checked = requirePetAccess(actor, "write");
+  const checked = requirePetAccess(actor, "write", "pet_vaccination");
   const pet = await getPetRow(petId);
   const row = await getVaccinationRow(petId, vaccinationId);
 
