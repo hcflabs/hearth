@@ -63,10 +63,13 @@ beforeAll(async () => {
 afterAll(async () => {
   if (createdPropertyIds.length > 0) {
     await db.delete(auditEvents).where(inArray(auditEvents.propertyId, createdPropertyIds));
+    await db.delete(apiTokens).where(inArray(apiTokens.propertyId, createdPropertyIds));
     await db.delete(propertyMembers).where(inArray(propertyMembers.propertyId, createdPropertyIds));
     await db.delete(properties).where(inArray(properties.id, createdPropertyIds));
   }
   if (createdUserIds.length > 0) {
+    await db.delete(auditEvents).where(inArray(auditEvents.actorId, createdUserIds));
+    await db.delete(apiTokens).where(inArray(apiTokens.userId, createdUserIds));
     await db.delete(user).where(inArray(user.id, createdUserIds));
   }
   await pool.end();
