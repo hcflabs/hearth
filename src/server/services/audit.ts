@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, ilike, lte, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, gte, ilike, inArray, lte, or, sql, type SQL } from "drizzle-orm";
 import { db } from "@/server/db";
 import { auditEvents, type AuditEntityType } from "@/server/db/schema/audit";
 import { properties } from "@/server/db/schema/properties";
@@ -157,4 +157,79 @@ export async function listPropertyAuditEvents(
     allowArchivedProperty: actor.isAdmin,
   });
   return queryAuditEvents({ ...query, propertyId });
+}
+
+export interface RecordAuditHistoryTarget {
+  entityType: AuditEntityType;
+  entityId: string;
+}
+
+export interface RecordAuditHistoryEvent {
+  id: string;
+  action: string;
+  actorName: string | null;
+  createdAt: Date;
+}
+
+/**
+ * Resolves display names for user ids. Callers must already have authorized
+ * access to the records that reference these users.
+ */
+export async function resolveUserNames(
+  userIds: readonly (string | null | undefined)[],
+  options: { excludeBanned?: boolean } = {},
+): Promise<Map<string, string>> {
+  const ids = [
+    ...new Set(
+      userIds.filter((id): id is string => typeof id === "string" && id.length > 0),
+    ),
+  ];
+  if (ids.length === 0) return new Map();
+  const conditions: SQL[] = [inArray(user.id, ids)];
+  if (options.excludeBanned) conditions.push(eq(user.banned, false));
+  const rows = await db
+    .select({ id: user.id, name: user.name })
+    .from(user)
+    .where(and(...conditions));
+  return new Map(rows.map((row) => [row.id, row.name]));
+}
+
+/**
+ * Entity-scoped audit history shared by detail pages. Callers must be able to
+ * read the property; actor names are resolved in one batch and no emails leave
+ * the server.
+ */
+export async function listRecordAuditHistory(
+  actor: Actor,
+  propertyId: string,
+  targets: readonly RecordAuditHistoryTarget[],
+  options: { limit?: number } = {},
+): Promise<RecordAuditHistoryEvent[]> {
+  await loadRecordForActor(actor, "property", propertyId, "read", {
+    requiredScopes: ["read:audit"],
+    allowArchivedProperty: actor.isAdmin,
+  });
+  const uniqueTargets = targets.filter((target) => target.entityId);
+  if (uniqueTargets.length === 0) return [];
+  const targetConditions = uniqueTargets.map((target) =>
+    and(eq(auditEvents.entityType, target.entityType), eq(auditEvents.entityId, target.entityId)),
+  );
+  const rows = await db
+    .select({
+      id: auditEvents.id,
+      action: auditEvents.action,
+      actorId: auditEvents.actorId,
+      createdAt: auditEvents.createdAt,
+    })
+    .from(auditEvents)
+    .where(and(eq(auditEvents.propertyId, propertyId), or(...targetConditions)))
+    .orderBy(desc(auditEvents.createdAt))
+    .limit(Math.min(Math.max(options.limit ?? 50, 1), 200));
+  const actorNames = await resolveUserNames(rows.map((row) => row.actorId));
+  return rows.map((row) => ({
+    id: row.id,
+    action: row.action,
+    actorName: actorNames.get(row.actorId) ?? null,
+    createdAt: row.createdAt,
+  }));
 }

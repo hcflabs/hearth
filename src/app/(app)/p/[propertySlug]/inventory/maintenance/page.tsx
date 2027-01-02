@@ -2,7 +2,6 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { connection } from "@/server/connection";
-import { asc, and, eq, isNull } from "drizzle-orm";
 import { PageHeader } from "@/components/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -11,10 +10,9 @@ import {
   type MaintenancePlanRow,
 } from "@/components/maintenance/maintenance-section";
 import { getSessionActor } from "@/server/auth/actor";
-import { db } from "@/server/db";
-import { items } from "@/server/db/schema/inventory";
 import { getEffectiveRole } from "@/server/services/authorization";
 import { getPropertyBySlug } from "@/server/services/properties";
+import { listItemOptions } from "@/server/services/inventory/items";
 import { listPlans, listRecentLogs } from "@/server/services/inventory/maintenance";
 import type { MaintenanceDueState } from "@/lib/maintenance";
 
@@ -57,12 +55,7 @@ async function Content({ params }: PageProps) {
 
   const [planRows, itemRows, logRows] = await Promise.all([
     listPlans(actor, property.id, "all"),
-    db
-      .select({ id: items.id, name: items.name })
-      .from(items)
-      .where(and(eq(items.propertyId, property.id), isNull(items.archivedAt)))
-      .orderBy(asc(items.name))
-      .limit(300),
+    listItemOptions(actor, property.id, { limit: 300 }),
     listRecentLogs(actor, property.id, { limit: 50 }),
   ]);
 
@@ -119,7 +112,7 @@ async function Content({ params }: PageProps) {
           propertySlug={property.slug}
           currency={property.currency}
           plans={plans}
-          items={itemRows}
+          items={itemRows.map((item) => ({ id: item.id, name: item.name }))}
           logs={logs}
           canWrite={canWrite}
           showSummary

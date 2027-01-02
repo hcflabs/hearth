@@ -1,7 +1,6 @@
 import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
 import { connection } from "@/server/connection";
-import { and, asc, desc, eq, inArray, or } from "drizzle-orm";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   ProjectDetail,
@@ -10,18 +9,17 @@ import {
 } from "@/components/projects/project-detail";
 import type { TaskAssigneeOption } from "@/components/projects/task-board";
 import { getSessionActor } from "@/server/auth/actor";
-import { db } from "@/server/db";
-import { auditEvents } from "@/server/db/schema/audit";
-import { user } from "@/server/db/schema/auth";
-import { propertyMembers } from "@/server/db/schema/properties";
 import { ForbiddenError, NotFoundError } from "@/server/http/errors";
+import { listRecordAuditHistory } from "@/server/services/audit";
 import { getPropertyBySlug } from "@/server/services/properties";
 import { getEffectiveRole } from "@/server/services/authorization";
 import { listAttachments } from "@/server/services/inventory/attachments";
 import {
   getProject,
   listExpenses,
+  listProjectAssignees,
   listTasks,
+  resolveTaskAssigneeNames,
 } from "@/server/services/projects";
 import type { AttachmentView } from "@/lib/attachments";
 import type { ProjectExpenseRow, ProjectTaskRow } from "@/lib/projects";
@@ -77,7 +75,7 @@ async function Content({ params }: PageProps) {
   const role = await getEffectiveRole(actor, property.id);
   const canWrite = role === "admin" || role === "editor" || role === "owner";
 
-  const [taskRows, expenseRows, attachmentRows, memberRows, adminRows] = await Promise.all([
+  const [taskRows, expenseRows, attachmentRows] = await Promise.all([
     listTasks(actor, project.id),
     listExpenses(actor, project.id),
     listAttachments(actor, {
@@ -85,78 +83,37 @@ async function Content({ params }: PageProps) {
       entityType: "project",
       entityId: project.id,
     }),
-    db
-      .select({
-        id: user.id,
-        name: user.name,
-        email: user.email,
-        banned: user.banned,
-      })
-      .from(propertyMembers)
-      .innerJoin(user, eq(propertyMembers.userId, user.id))
-      .where(eq(propertyMembers.propertyId, property.id))
-      .orderBy(asc(user.name)),
-    db
-      .select({
-        id: user.id,
-        name: user.name,
-        email: user.email,
-        banned: user.banned,
-      })
-      .from(user)
-      .where(eq(user.role, "admin"))
-      .orderBy(asc(user.name)),
   ]);
 
-  const assigneeMap = new Map<string, TaskAssigneeOption>();
-  for (const row of [...memberRows, ...adminRows]) {
-    if (row.banned) continue;
-    if (!assigneeMap.has(row.id)) {
-      assigneeMap.set(row.id, { id: row.id, name: row.name, email: row.email });
-    }
-  }
-  const assignees = [...assigneeMap.values()];
-
-  const relatedIds = [
-    ...taskRows.map((task) => task.id),
-    ...expenseRows.map((expense) => expense.id),
+  const historyTargets = [
+    { entityType: "project" as const, entityId: project.id },
+    ...taskRows.map((task) => ({ entityType: "task" as const, entityId: task.id })),
+    ...expenseRows.map((expense) => ({
+      entityType: "project_expense" as const,
+      entityId: expense.id,
+    })),
   ];
-  const historyConditions = [
-    and(eq(auditEvents.entityType, "project"), eq(auditEvents.entityId, project.id)),
-  ];
-  if (relatedIds.length > 0) {
-    historyConditions.push(
-      and(
-        inArray(auditEvents.entityType, ["task", "project_expense"]),
-        inArray(auditEvents.entityId, relatedIds),
-      ),
-    );
-  }
-  const eventRows = await db
-    .select({
-      id: auditEvents.id,
-      action: auditEvents.action,
-      actorId: auditEvents.actorId,
-      createdAt: auditEvents.createdAt,
-    })
-    .from(auditEvents)
-    .where(and(eq(auditEvents.propertyId, property.id), or(...historyConditions)))
-    .orderBy(desc(auditEvents.createdAt))
-    .limit(60);
+  const [eventRows, assignees, taskAssigneeNames] = await Promise.all([
+    listRecordAuditHistory(actor, property.id, historyTargets, { limit: 60 }),
+    canWrite ? listProjectAssignees(actor, project.id) : Promise.resolve([]),
+    canWrite
+      ? Promise.resolve(new Map<string, string>())
+      : resolveTaskAssigneeNames(
+          actor,
+          project.id,
+          taskRows.map((task) => task.assigneeId),
+        ),
+  ]);
 
-  const actorIds = [...new Set(eventRows.map((event) => event.actorId))];
-  const actorRows =
-    actorIds.length > 0
-      ? await db
-          .select({ id: user.id, name: user.name })
-          .from(user)
-          .where(inArray(user.id, actorIds))
-      : [];
-  const actorNames = new Map(actorRows.map((row) => [row.id, row.name]));
+  const assigneeMap = new Map<string, TaskAssigneeOption>(
+    canWrite
+      ? assignees.map((assignee) => [assignee.id, assignee])
+      : [...taskAssigneeNames].map(([id, name]) => [id, { id, name }]),
+  );
   const history: ProjectDetailAuditEvent[] = eventRows.map((event) => ({
     id: event.id,
     action: event.action,
-    actorName: actorNames.get(event.actorId) ?? null,
+    actorName: event.actorName,
     createdAt: event.createdAt.toISOString(),
   }));
 

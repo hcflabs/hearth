@@ -15,8 +15,9 @@ import { properties, propertyMembers } from "@/server/db/schema/properties";
 import { roomChanges, roomProjects, rooms } from "@/server/db/schema/rooms";
 import type { Actor } from "@/server/auth/types";
 import { NotFoundError, ValidationError } from "@/server/http/errors";
-import { writeAudit } from "./audit";
+import { resolveUserNames, writeAudit } from "./audit";
 import { loadRecordForActor } from "./recordAccess";
+import { getEffectiveRole, roleAtLeast } from "./authorization";
 import { assertScopes } from "@/server/auth/scopes";
 import { resolveReadableProperties } from "./properties";
 
@@ -768,6 +769,63 @@ export async function listTasks(actor: Actor, projectId: string): Promise<Task[]
 
 export async function getTask(actor: Actor, taskId: string): Promise<Task> {
   return loadRecordForActor(actor, "task", taskId, "read");
+}
+
+export interface ProjectAssigneeOption {
+  id: string;
+  name: string;
+}
+
+async function listActivePropertyAssigneeOptions(
+  propertyId: string,
+): Promise<ProjectAssigneeOption[]> {
+  const memberRows = await db
+    .select({ id: user.id, name: user.name, banned: user.banned })
+    .from(propertyMembers)
+    .innerJoin(user, eq(propertyMembers.userId, user.id))
+    .where(eq(propertyMembers.propertyId, propertyId))
+    .orderBy(asc(user.name));
+  const adminRows = await db
+    .select({ id: user.id, name: user.name, banned: user.banned })
+    .from(user)
+    .where(eq(user.role, "admin"))
+    .orderBy(asc(user.name));
+
+  const options = new Map<string, ProjectAssigneeOption>();
+  for (const row of [...memberRows, ...adminRows]) {
+    if (row.banned) continue;
+    if (!options.has(row.id)) options.set(row.id, { id: row.id, name: row.name });
+  }
+  return [...options.values()];
+}
+
+/**
+ * Assignee choices for the task form. Only callers who can edit the project
+ * receive options; viewers get an empty list. Emails are intentionally omitted
+ * because the task board only displays names.
+ */
+export async function listProjectAssignees(
+  actor: Actor,
+  projectId: string,
+): Promise<ProjectAssigneeOption[]> {
+  const project = await loadRecordForActor(actor, "project", projectId, "read", {
+    requiredScopes: ["read:project", "read:property_member", "read:user"],
+  });
+  const role = await getEffectiveRole(actor, project.propertyId);
+  if (!role || (role !== "admin" && !roleAtLeast(role, "editor"))) return [];
+  return listActivePropertyAssigneeOptions(project.propertyId);
+}
+
+/** Resolves display names for assigned task users without exposing emails. */
+export async function resolveTaskAssigneeNames(
+  actor: Actor,
+  projectId: string,
+  assigneeIds: readonly (string | null | undefined)[],
+): Promise<Map<string, string>> {
+  await loadRecordForActor(actor, "project", projectId, "read", {
+    requiredScopes: ["read:project", "read:task", "read:user"],
+  });
+  return resolveUserNames(assigneeIds, { excludeBanned: true });
 }
 
 export async function createTask(

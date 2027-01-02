@@ -740,6 +740,71 @@ export async function getItem(actor: Actor, itemId: string): Promise<Item> {
   return loadRecordForActor(actor, "item", itemId, "read");
 }
 
+export interface ItemOption {
+  id: string;
+  name: string;
+  assetTag: string | null;
+}
+
+export interface ListItemOptionsQuery {
+  excludeItemId?: string;
+  parentItemId?: string;
+  limit?: number;
+}
+
+/**
+ * Lightweight active-item choices scoped to one authorized property. Shared by
+ * item detail/new, maintenance, and related-item pickers.
+ */
+export async function listItemOptions(
+  actor: Actor,
+  propertyId: string,
+  query: ListItemOptionsQuery = {},
+): Promise<ItemOption[]> {
+  await loadRecordForActor(actor, "property", propertyId, "read", {
+    requiredScopes: ["read:item"],
+  });
+  const conditions: SQL[] = [eq(items.propertyId, propertyId), isNull(items.archivedAt)];
+  if (query.excludeItemId && isUuid(query.excludeItemId)) {
+    conditions.push(ne(items.id, query.excludeItemId));
+  }
+  if (query.parentItemId) {
+    if (!isUuid(query.parentItemId)) return [];
+    conditions.push(eq(items.parentItemId, query.parentItemId));
+  }
+  const limit = Math.min(Math.max(query.limit ?? 200, 1), 500);
+  const rows = await db
+    .select({ id: items.id, name: items.name, assetTag: items.assetTag })
+    .from(items)
+    .where(and(...conditions))
+    .orderBy(asc(items.name))
+    .limit(limit);
+  return rows.map((row) => ({
+    id: row.id,
+    name: row.name,
+    assetTag: row.assetTag ?? null,
+  }));
+}
+
+/** Authorized property-scoped item lookup for parent/related item labels. */
+export async function getItemOption(
+  actor: Actor,
+  propertyId: string,
+  itemId: string,
+): Promise<ItemOption | null> {
+  await loadRecordForActor(actor, "property", propertyId, "read", {
+    requiredScopes: ["read:item"],
+  });
+  if (!isUuid(itemId)) return null;
+  const rows = await db
+    .select({ id: items.id, name: items.name, assetTag: items.assetTag })
+    .from(items)
+    .where(and(eq(items.id, itemId), eq(items.propertyId, propertyId)))
+    .limit(1);
+  const row = rows[0];
+  return row ? { id: row.id, name: row.name, assetTag: row.assetTag ?? null } : null;
+}
+
 function buildInsertValues(
   actor: Actor,
   propertyId: string,
