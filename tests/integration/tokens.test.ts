@@ -6,8 +6,8 @@ import { auditEvents } from "@/server/db/schema/audit";
 import { account, session, user } from "@/server/db/schema/auth";
 import { apiTokens, properties, propertyMembers } from "@/server/db/schema/properties";
 import type { Actor } from "@/server/auth/types";
-import { NotFoundError, ValidationError } from "@/server/http/errors";
-import { requirePropertyAccess } from "@/server/services/authorization";
+import { ForbiddenError, InsufficientScopeError, NotFoundError, ValidationError } from "@/server/http/errors";
+import { loadRecordForActor } from "@/server/services/recordAccess";
 import {
   createTokenKey,
   listTokenKeys,
@@ -153,11 +153,15 @@ describe("API token keys", () => {
     expect(actor?.token?.scopes).toEqual(["read:all"]);
     expect(actor?.token?.propertyId).toBe(propertyA.id);
 
-    await expect(requirePropertyAccess(actor!, propertyA.id, "viewer", "read")).resolves.toBe(
-      "editor",
-    );
-    await expect(requirePropertyAccess(actor!, propertyA.id, "viewer", "write")).rejects.toThrow();
-    await expect(requirePropertyAccess(actor!, propertyB.id, "viewer", "read")).rejects.toThrow();
+    await expect(
+      loadRecordForActor(actor!, "property", propertyA.id, "read"),
+    ).resolves.toMatchObject({ id: propertyA.id });
+    await expect(
+      loadRecordForActor(actor!, "property", propertyA.id, "write"),
+    ).rejects.toBeInstanceOf(InsufficientScopeError);
+    await expect(
+      loadRecordForActor(actor!, "property", propertyB.id, "read"),
+    ).rejects.toBeInstanceOf(NotFoundError);
 
     const revoked = await revokeTokenKey(editor.actor, record.id);
     expect(revoked.status).toBe("revoked");
@@ -230,12 +234,12 @@ describe("API token keys", () => {
     });
     const writerActor = await verifyApiToken(writeKey.token);
     expect(writerActor?.token?.scopes).toEqual(["write:all"]);
-    await expect(requirePropertyAccess(writerActor!, propertyA.id, "editor", "write")).resolves.toBe(
-      "editor",
-    );
-    await expect(requirePropertyAccess(writerActor!, propertyA.id, "viewer", "read")).resolves.toBe(
-      "editor",
-    );
+    await expect(
+      loadRecordForActor(writerActor!, "property", propertyA.id, "write"),
+    ).resolves.toMatchObject({ id: propertyA.id });
+    await expect(
+      loadRecordForActor(writerActor!, "property", propertyA.id, "read"),
+    ).resolves.toMatchObject({ id: propertyA.id });
 
     const adminKey = await createTokenKey(admin.actor, {
       name: "admin script",
@@ -253,11 +257,13 @@ describe("API token keys", () => {
       propertyId: propertyA.id,
     });
     const viewerActor = await verifyApiToken(viewerKey.token);
-    await expect(requirePropertyAccess(viewerActor!, propertyA.id, "viewer", "read")).resolves.toBe(
-      "viewer",
-    );
+    await expect(
+      loadRecordForActor(viewerActor!, "property", propertyA.id, "read"),
+    ).resolves.toMatchObject({ id: propertyA.id });
     // A viewer's key still inherits the viewer role: it cannot write.
-    await expect(requirePropertyAccess(viewerActor!, propertyA.id, "viewer", "write")).rejects.toThrow();
+    await expect(
+      loadRecordForActor(viewerActor!, "property", propertyA.id, "write"),
+    ).rejects.toBeInstanceOf(ForbiddenError);
   });
 
   it("lists only own keys and never exposes the hash", async () => {

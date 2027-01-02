@@ -8,6 +8,7 @@ import { properties, propertyMembers } from "@/server/db/schema/properties";
 import type { Actor } from "@/server/auth/types";
 import {
   ForbiddenError,
+  InsufficientScopeError,
   NotFoundError,
 } from "@/server/http/errors";
 import {
@@ -22,7 +23,7 @@ import {
   updateProperty,
   type Property,
 } from "@/server/services/properties";
-import { requirePropertyAccess } from "@/server/services/authorization";
+import { loadRecordForActor } from "@/server/services/recordAccess";
 
 interface TestUser {
   id: string;
@@ -103,32 +104,32 @@ afterAll(async () => {
 describe("role matrix enforcement (database-backed)", () => {
   it("allows viewers to read but not write and blocks non-members", async () => {
     await expect(
-      requirePropertyAccess(viewer.actor, propertyA.id, "viewer", "read"),
-    ).resolves.toBe("viewer");
+      loadRecordForActor(viewer.actor, "property", propertyA.id, "read"),
+    ).resolves.toMatchObject({ id: propertyA.id });
     await expect(
-      requirePropertyAccess(viewer.actor, propertyA.id, "editor", "write"),
-    ).rejects.toThrow(ForbiddenError);
+      loadRecordForActor(viewer.actor, "property", propertyA.id, "write"),
+    ).rejects.toBeInstanceOf(ForbiddenError);
     await expect(
-      requirePropertyAccess(outsider.actor, propertyA.id, "viewer", "read"),
-    ).rejects.toThrow(ForbiddenError);
+      loadRecordForActor(outsider.actor, "property", propertyA.id, "read"),
+    ).rejects.toBeInstanceOf(NotFoundError);
     await expect(
-      requirePropertyAccess(admin.actor, propertyB.id, "owner", "write"),
-    ).resolves.toBe("admin");
+      loadRecordForActor(admin.actor, "property", propertyB.id, "write"),
+    ).resolves.toMatchObject({ id: propertyB.id });
   });
 
   it("lets editors write but not manage the property", async () => {
     await expect(
-      requirePropertyAccess(editor.actor, propertyA.id, "editor", "write"),
-    ).resolves.toBe("editor");
+      loadRecordForActor(editor.actor, "property", propertyA.id, "write"),
+    ).resolves.toMatchObject({ id: propertyA.id });
     await expect(
-      requirePropertyAccess(editor.actor, propertyA.id, "owner", "write"),
-    ).rejects.toThrow(ForbiddenError);
+      loadRecordForActor(editor.actor, "property", propertyA.id, "write", { minRole: "owner" }),
+    ).rejects.toBeInstanceOf(ForbiddenError);
   });
 
   it("lets owners read and write their own property", async () => {
     await expect(
-      requirePropertyAccess(owner.actor, propertyA.id, "owner", "write"),
-    ).resolves.toBe("owner");
+      loadRecordForActor(owner.actor, "property", propertyA.id, "write", { minRole: "owner" }),
+    ).resolves.toMatchObject({ id: propertyA.id });
   });
 });
 
@@ -163,16 +164,16 @@ describe("cross-property isolation", () => {
       token: { scopes: ["read"], propertyId: propertyB.id },
     };
     await expect(
-      requirePropertyAccess(scopedActor, propertyA.id, "viewer", "read"),
-    ).rejects.toThrow(ForbiddenError);
+      loadRecordForActor(scopedActor, "property", propertyA.id, "read"),
+    ).rejects.toBeInstanceOf(NotFoundError);
 
     const matchingActor: Actor = {
       ...viewer.actor,
       token: { scopes: ["read"], propertyId: propertyA.id },
     };
     await expect(
-      requirePropertyAccess(matchingActor, propertyA.id, "viewer", "read"),
-    ).resolves.toBe("viewer");
+      loadRecordForActor(matchingActor, "property", propertyA.id, "read"),
+    ).resolves.toMatchObject({ id: propertyA.id });
   });
 
   it("enforces token read/write scopes on top of role access", async () => {
@@ -181,11 +182,11 @@ describe("cross-property isolation", () => {
       token: { scopes: ["read"], propertyId: null },
     };
     await expect(
-      requirePropertyAccess(readOnlyOwner, propertyA.id, "owner", "read"),
-    ).resolves.toBe("owner");
+      loadRecordForActor(readOnlyOwner, "property", propertyA.id, "read", { minRole: "owner" }),
+    ).resolves.toMatchObject({ id: propertyA.id });
     await expect(
-      requirePropertyAccess(readOnlyOwner, propertyA.id, "editor", "write"),
-    ).rejects.toThrow(ForbiddenError);
+      loadRecordForActor(readOnlyOwner, "property", propertyA.id, "write"),
+    ).rejects.toBeInstanceOf(InsufficientScopeError);
   });
 
   it("separates membership checks across properties", async () => {
@@ -413,7 +414,7 @@ describe("membership management", () => {
     expect(props.map((p) => p.id)).toEqual([propertyB.id]);
 
     await expect(
-      requirePropertyAccess(outsider.actor, propertyA.id, "viewer", "read"),
-    ).rejects.toThrow(ForbiddenError);
+      loadRecordForActor(outsider.actor, "property", propertyA.id, "read"),
+    ).rejects.toBeInstanceOf(NotFoundError);
   });
 });

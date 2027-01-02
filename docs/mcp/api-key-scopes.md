@@ -43,7 +43,7 @@ Hearth API keys used by the MCP server and by `/api/v1/*`.
 ## 2. Why this granularity
 
 The datamodel is property-centric: nearly every domain row has a non-null
-`property_id` and is reached through `requirePropertyAccess` /
+`property_id` and is reached through the record access loader /
 `getEffectiveRole`. Record narrowing is already expressed by:
 
 1. the user's property membership and role (`owner` / `editor` / `viewer` or
@@ -356,7 +356,7 @@ service call**:
    existing `try` block so the error is caught and returned via `mapError` →
    `errorResult`; the assert runs before the handler is invoked.
 5. Only after step 4 passes: `await handler(actor, validation.value)` →
-   existing services → `requirePropertyAccess` / role checks as defense in
+   existing services → record access / role checks as defense in
    depth.
 6. Scrub and return.
 

@@ -145,7 +145,7 @@ export async function listAuditEvents(
 /**
  * Reads a single property's audit trail. Unlike listAuditEvents this does not
  * require an app admin: callers with read access to the property may see its
- * events, and token property binding is enforced by requirePropertyAccess.
+ * events, and token property binding is enforced by the record access loader.
  */
 export async function listPropertyAuditEvents(
   actor: Actor,

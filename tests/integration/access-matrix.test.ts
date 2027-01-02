@@ -20,9 +20,9 @@ import { metricReadings, metrics } from "@/server/db/schema/metrics";
 import { projectExpenses, projects, tasks } from "@/server/db/schema/projects";
 import { invitations } from "@/server/db/schema/properties";
 import { roomChanges, roomMediaAssets, roomProjects, rooms } from "@/server/db/schema/rooms";
-import type { Actor } from "@/server/auth/types";
+import type { Actor, TokenScope } from "@/server/auth/types";
 import type { ApiTokenScope, ScopeType } from "@/server/auth/scopes";
-import { InsufficientScopeError, NotFoundError } from "@/server/http/errors";
+import { ForbiddenError, InsufficientScopeError, NotFoundError } from "@/server/http/errors";
 import { archiveProperty, addMember } from "@/server/services/properties";
 import { loadRecordForActor, type RecordType } from "@/server/services/recordAccess";
 import { createTestHousehold, type TestHousehold } from "../support/household";
@@ -352,7 +352,7 @@ async function seedRecord(type: RecordType, propertyId: string): Promise<string>
   }
 }
 
-function scopedActor(actor: Actor, scopes: ApiTokenScope[], propertyId: string | null): Actor {
+function scopedActor(actor: Actor, scopes: TokenScope[], propertyId: string | null): Actor {
   return { ...actor, token: { scopes, propertyId } };
 }
 
@@ -476,6 +476,53 @@ describe("record access matrix", () => {
     );
     const rightWrite = scopedActor(household.owner.actor, [writeScope], null);
     await expect(loadRecordForActor(rightWrite, type, id, "write")).resolves.toMatchObject({ id });
+  });
+
+  it("treats legacy read and write scopes as wildcards for record access", async () => {
+    const id = activeIds.item!;
+    const legacyRead = scopedActor(household.owner.actor, ["read"], null);
+    await expect(loadRecordForActor(legacyRead, "item", id, "read")).resolves.toMatchObject({
+      id,
+    });
+    await expect(loadRecordForActor(legacyRead, "item", id, "write")).rejects.toBeInstanceOf(
+      InsufficientScopeError,
+    );
+
+    const legacyWrite = scopedActor(household.owner.actor, ["write"], null);
+    await expect(loadRecordForActor(legacyWrite, "item", id, "write")).resolves.toMatchObject({
+      id,
+    });
+    await expect(loadRecordForActor(legacyWrite, "item", id, "read")).resolves.toMatchObject({
+      id,
+    });
+  });
+
+  it("lets a write-scope key read and write within its type", async () => {
+    const id = activeIds.item!;
+    const writeOwner = scopedActor(household.owner.actor, ["write:item"], null);
+    await expect(loadRecordForActor(writeOwner, "item", id, "write")).resolves.toMatchObject({
+      id,
+    });
+    await expect(loadRecordForActor(writeOwner, "item", id, "read")).resolves.toMatchObject({
+      id,
+    });
+  });
+
+  it("keeps the membership role ceiling for write-scope token requests", async () => {
+    const viewerWrite = scopedActor(household.viewer.actor, ["write:item"], null);
+    await expect(
+      loadRecordForActor(viewerWrite, "item", activeIds.item!, "write"),
+    ).rejects.toBeInstanceOf(ForbiddenError);
+  });
+
+  it("treats an empty stored scope list as no permissions before lookup", async () => {
+    const emptyScopes = scopedActor(household.owner.actor, [], null);
+    await expect(
+      loadRecordForActor(emptyScopes, "item", activeIds.item!, "read"),
+    ).rejects.toBeInstanceOf(InsufficientScopeError);
+    await expect(
+      loadRecordForActor(emptyScopes, "item", randomUUID(), "read"),
+    ).rejects.toBeInstanceOf(InsufficientScopeError);
   });
 
   it("does not let a foreign-bound key pass even with the right scope and membership", async () => {
