@@ -47,6 +47,22 @@ Commit with the repository's configured git identity — Cj Buresch
 <cj@haltcatchfire.io>. Do not set `user.name`/`user.email` locally, and never
 commit as an agent identity such as "Hearth Agent".
 
+## Worktree cleanup
+
+Work in an isolated worktree under `.worktrees/<task_id>` on branch
+`wt/<task_id>`. After your PR is squash-merged (and you have confirmed the
+merge commit on `main`), remove both from the primary checkout:
+
+```bash
+cd /opt/data/code/hearth
+git worktree remove --force ".worktrees/<task_id>" 2>/dev/null || rm -rf ".worktrees/<task_id>"
+git worktree prune
+git branch -D "wt/<task_id>"
+```
+
+Commit first — the force remove discards untracked files. Never leave a
+finished card's worktree or branch behind.
+
 ## Architecture rules
 
 - One Next.js App Router app serves both UI and `/api/v1/*`. Route handlers and
