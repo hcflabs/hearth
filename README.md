@@ -118,6 +118,7 @@ full environment reference, OAuth callback URLs, and backups/restore.
 | [Pets reference](docs/superpowers/specs/2026-12-31-pet-tracker-data-model-and-api.md) · [Rooms data model](docs/room-design-catalog-data-model.md) | Pet records, sensitivity registry, authorization and REST contract; room design catalog schema and API behaviour |
 | [Share booklet schema](docs/share-booklet-schema.md) · [JSON Schema](docs/schemas/share-booklet.v1.schema.json) | Versioned moving share booklet contract, shareable vs private field rules, validation, fixtures, and import mapping |
 | [Design spec](docs/superpowers/specs/2026-12-30-hearth-design.md) | Product goals, architecture, data model, interface direction, unified list and filter behaviour, and routes |
+| [Navigation rework](docs/nav-rework.md) | Planned sidebar model (Household group, pin/reorder/hide, Places under Admin); supersedes the design spec's sidebar sections |
 | [Security policy](SECURITY.md) | Supported versions and how to report a vulnerability privately |
 
 ## Development
