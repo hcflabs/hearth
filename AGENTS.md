@@ -41,6 +41,12 @@ docker build -t hearth:test .
 scripts/backup.sh /var/backups/hearth
 ```
 
+## Commit authorship
+
+Commit with the repository's configured git identity — Cj Buresch
+<cj@haltcatchfire.io>. Do not set `user.name`/`user.email` locally, and never
+commit as an agent identity such as "Hearth Agent".
+
 ## Architecture rules
 
 - One Next.js App Router app serves both UI and `/api/v1/*`. Route handlers and
