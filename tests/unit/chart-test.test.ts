@@ -104,7 +104,7 @@ describe("chart-test runner", () => {
     const kubeconformBin = fakeKubeconform(dir);
     const chartDir = join(dir, "charts", "hearth");
 
-    const result = runChartTests({ helmBin, kubeconformBin, chartDir, kubernetesVersion: "1.30.0" });
+    const result = runChartTests({ helmBin, kubeconformBin, chartDir, kubernetesVersion: "1.38.0" });
 
     expect(result.scenarios).toEqual([
       "default",
@@ -117,9 +117,9 @@ describe("chart-test runner", () => {
     expect(calls).toContain("unittest --strict " + chartDir);
     expect(calls.filter((line) => line.startsWith("template "))).toHaveLength(8);
     expect(calls).toContain(
-      "template hearth " + chartDir + " --namespace hearth --kube-version 1.30.0 --values " + join(chartDir, "values-prod.yaml"),
+      "template hearth " + chartDir + " --namespace hearth --kube-version 1.38.0 --values " + join(chartDir, "values-prod.yaml"),
     );
-    expect(calls).toContain("template hearth " + chartDir + " --namespace hearth --kube-version 1.30.0 --set image.tag=latest");
+    expect(calls).toContain("template hearth " + chartDir + " --namespace hearth --kube-version 1.38.0 --set image.tag=latest");
   });
 
   it("fails when helm lint fails", () => {

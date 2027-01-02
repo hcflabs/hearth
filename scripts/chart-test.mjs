@@ -24,7 +24,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 export const DEFAULT_CHART_DIR = resolve(ROOT, "charts/hearth");
-export const DEFAULT_KUBERNETES_VERSION = "1.30.0";
+export const DEFAULT_KUBERNETES_VERSION = "1.38.0";
 
 const REQUIRED_LABELS = [
   "helm.sh/chart",

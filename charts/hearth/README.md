@@ -6,7 +6,7 @@ resources.
 ## Requirements
 
 - Kubernetes 1.25+ (uses `networking.k8s.io/v1` Ingress and `autoscaling/v2` HPA)
-- Helm 3
+- Helm 4 (chart format `apiVersion: v2`)
 
 ## Install from the published OCI registry (GHCR)
 
@@ -121,7 +121,7 @@ A production overlay lives at `charts/hearth/values-prod.yaml`. It enables:
 - `NetworkPolicy` restricting ingress to the ingress controller and allowing
   egress only to DNS, PostgreSQL and outbound HTTPS/SMTP
 - `terminationGracePeriodSeconds: 60`
-- a pinned image tag (`0.1.0`; swap `image.digest` for a `sha256:...` digest for
+- a pinned image tag (`0.5.0`; swap `image.digest` for a `sha256:...` digest for
   content-addressed pinning)
 - Ingress with TLS for `hearth.example.com` (override host/secret/class for
   the target cluster)
@@ -319,7 +319,7 @@ helm template test charts/hearth \
 
 helm template prod charts/hearth -f charts/hearth/values-prod.yaml \
   --namespace hearth > rendered-prod.yaml
-kubeconform -strict -summary -kubernetes-version 1.30.0 rendered-prod.yaml
+kubeconform -strict -summary -kubernetes-version 1.38.0 rendered-prod.yaml
 ```
 
 Golden snapshots live in `charts/hearth/tests/__snapshot__/`; regenerate them
