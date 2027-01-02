@@ -1,12 +1,14 @@
 import { expect, it } from "vitest";
 import {
   extractPropertySlug,
+  householdNavItems,
   isNavActive,
   navHref,
   visibleFooterNav,
   visibleNav,
   visibleNavGroups,
 } from "@/components/nav";
+import { NAV_ITEM_IDS } from "@/lib/nav-layout";
 
 it("groups the sidebar into Household and Admin only", () => {
   const groups = visibleNavGroups(false);
@@ -77,6 +79,21 @@ it("uses stable top-level destinations for every sidebar link", () => {
   expect(navHref("/admin")).toBe("/admin");
 });
 
+it("gives every customizable Household item a stable id in default order", () => {
+  expect(householdNavItems().map((item) => item.id)).toEqual([
+    "overview",
+    "inventory",
+    "projects",
+    "rooms",
+    "pets",
+    "sitting-instructions",
+    "metrics",
+    "datasets",
+    "booklets",
+  ]);
+  expect(householdNavItems().map((item) => item.id)).toEqual([...NAV_ITEM_IDS]);
+});
+
 it("keeps Pets active on detail pages and never property-prefixed", () => {
   expect(isNavActive("/pets", "/pets")).toBe(true);
   expect(isNavActive("/pets/90000000-0000-4000-8000-000000000001", "/pets")).toBe(true);
@@ -85,6 +102,7 @@ it("keeps Pets active on detail pages and never property-prefixed", () => {
 
 it("exposes Sitting instructions as a top-level destination with its own active state", () => {
   expect(visibleNav(false).find((item) => item.label === "Sitting instructions")).toEqual({
+    id: "sitting-instructions",
     label: "Sitting instructions",
     href: "/sitting-instructions",
     icon: "sitting",

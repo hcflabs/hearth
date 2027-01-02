@@ -9,3 +9,4 @@ export * from "./pets";
 export * from "./rooms";
 export * from "./booklets";
 export * from "./audit";
+export * from "./preferences";

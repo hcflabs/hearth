@@ -7,6 +7,11 @@ const shell = readFileSync(
   "utf8",
 );
 
+const sidebarNav = readFileSync(
+  join(__dirname, "..", "..", "src", "components", "sidebar", "sidebar-nav.tsx"),
+  "utf8",
+);
+
 it("pins the desktop sidebar to the viewport while page content scrolls", () => {
   expect(shell).toMatch(
     /<aside className="[^"]*sticky top-0[^"]*h-dvh[^"]*lg:flex lg:flex-col"/,
@@ -14,8 +19,8 @@ it("pins the desktop sidebar to the viewport while page content scrolls", () => 
 });
 
 it("lets the sidebar navigation scroll independently when it overflows", () => {
-  expect(shell).toMatch(
-    /<nav aria-label="Main" className="[^"]*overflow-y-auto/,
+  expect(sidebarNav).toMatch(
+    /<nav\b[^>]*aria-label="Main"[^>]*overflow-y-auto/,
   );
 });
 

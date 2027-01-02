@@ -6,6 +6,7 @@ import { db } from "@/server/db";
 import { user } from "@/server/db/schema/auth";
 import { getSessionActor } from "@/server/auth/actor";
 import { listAccessibleProperties } from "@/server/services/properties";
+import { getNavLayout } from "@/server/services/navLayout";
 import { AppShell } from "@/components/app-shell";
 
 export const instant = false;
@@ -24,10 +25,12 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   if (!me) redirect("/login");
 
   const properties = await listAccessibleProperties(actor);
+  const navLayout = await getNavLayout(actor);
 
   return (
     <AppShell
       actor={{ name: me.name, email: me.email, isAdmin: actor.isAdmin }}
+      navLayout={navLayout}
       properties={properties.map((property) => ({
         id: property.id,
         slug: property.slug,
