@@ -23,9 +23,8 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 Hearth is a self-hosted household operations app (inventory, maintenance,
 projects, metrics, datasets) for a single household. It is not a public SaaS.
 The design spec lives at `docs/superpowers/specs/2026-12-30-hearth-design.md`
-and the implementation plan at
-`docs/superpowers/plans/2026-12-30-hearth-implementation.md`; read the
-relevant section before changing architecture, data model, or UI patterns.
+and the navigation rework at `docs/nav-rework.md`; read the relevant section
+before changing architecture, data model, or UI patterns.
 
 ## Commands
 
