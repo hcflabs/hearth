@@ -6,6 +6,9 @@ import { ArrowRight, Home } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
+import { PageHeader } from "@/components/empty-state";
+import { AdminNav } from "@/components/admin/admin-nav";
+import { AdminOnlyPanel } from "@/components/admin/admin-only-panel";
 import { getSessionActor } from "@/server/auth/actor";
 import { listPropertySummaries } from "@/server/services/properties";
 import { PropertyForm } from "@/components/properties/property-form";
@@ -16,10 +19,10 @@ import {
 } from "@/lib/properties";
 
 export const metadata = {
-  title: `Properties · ${process.env.NEXT_PUBLIC_APP_NAME || "Hearth"}`,
+  title: `Places · Admin · ${process.env.NEXT_PUBLIC_APP_NAME || "Hearth"}`,
 };
 
-function PropertiesSkeleton() {
+function PlacesSkeleton() {
   return (
     <div className="mx-auto w-full max-w-[1200px] px-6 py-10 sm:px-8">
       <div className="space-y-3">
@@ -44,32 +47,26 @@ function PropertiesSkeleton() {
   );
 }
 
-async function PropertiesContent() {
+async function PlacesContent() {
   await connection();
   const actor = await getSessionActor();
   if (!actor) redirect("/login");
+  if (!actor.isAdmin) return <AdminOnlyPanel />;
 
   const summaries = await listPropertySummaries(actor);
-
   return (
     <div className="mx-auto w-full max-w-[1200px] px-6 py-10 sm:px-8">
       <div className="flex flex-col gap-6 sm:flex-row sm:items-start sm:justify-between">
-        <div className="max-w-2xl">
-          <p className="text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground">
-            Your places
-          </p>
-          <h1 className="mt-2 font-heading text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
-            Places you keep
-          </h1>
-          <p className="mt-3 text-pretty text-sm leading-6 text-muted-foreground">
-            Every home, rental, and storage space you look after, and the people
-            who share it with you.
-          </p>
-        </div>
+        <PageHeader
+          eyebrow="Household admin"
+          title="Places"
+          description="Every home, rental, and storage space you look after, and the people who share it with you."
+        />
         <div className="sm:mt-2">
-          {actor.isAdmin ? <PropertyForm mode="create" /> : null}
+          <PropertyForm mode="create" />
         </div>
       </div>
+      <AdminNav />
 
       {summaries.length === 0 ? (
         <section className="mt-10 rounded-[1rem] bg-card p-8 text-center ring-1 ring-foreground/10">
@@ -78,16 +75,14 @@ async function PropertiesContent() {
           </div>
           <h2 className="mt-4 font-heading text-xl font-semibold">No places yet</h2>
           <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-muted-foreground">
-            {actor.isAdmin
-              ? "Add your first property to start keeping track of a home, rental, or storage space."
-              : "When someone shares a property with you, it will appear here."}
+            Add your first property to start keeping track of a home, rental, or
+            storage space.
           </p>
         </section>
       ) : (
         <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {summaries.map(({ property, role, memberCount, itemCount }) => {
             const address = formatPropertyAddress(property);
-            const canOpenSettings = role === "owner" || role === "admin";
             return (
               <article
                 key={property.id}
@@ -124,18 +119,16 @@ async function PropertiesContent() {
                     {property.currency} · {role === "admin" ? "Admin" : propertyRoleLabel(role)}
                   </span>
                   <div className="flex items-center gap-2">
-                    {canOpenSettings ? (
-                      <Link
-                        href={`/properties/${property.id}/settings`}
-                        className={buttonVariants({
-                          variant: "outline",
-                          size: "sm",
-                          className: "h-8 gap-1.5 px-3",
-                        })}
-                      >
-                        Settings
-                      </Link>
-                    ) : null}
+                    <Link
+                      href={`/admin/places/${property.id}`}
+                      className={buttonVariants({
+                        variant: "outline",
+                        size: "sm",
+                        className: "h-8 gap-1.5 px-3",
+                      })}
+                    >
+                      Settings
+                    </Link>
                     <Link
                       href={`/p/${property.slug}`}
                       className={buttonVariants({
@@ -158,10 +151,10 @@ async function PropertiesContent() {
   );
 }
 
-export default function PropertiesPage() {
+export default function AdminPlacesPage() {
   return (
-    <Suspense fallback={<PropertiesSkeleton />}>
-      <PropertiesContent />
+    <Suspense fallback={<PlacesSkeleton />}>
+      <PlacesContent />
     </Suspense>
   );
 }

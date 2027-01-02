@@ -8,11 +8,10 @@ import {
   visibleNavGroups,
 } from "@/components/nav";
 
-it("groups the sidebar into Household, Places, and Admin", () => {
+it("groups the sidebar into Household and Admin only", () => {
   const groups = visibleNavGroups(false);
   expect(groups.map((group) => ({ key: group.key, label: group.label }))).toEqual([
     { key: "household", label: "Household" },
-    { key: "places", label: "Places" },
   ]);
   expect(groups[0]?.items.map((item) => item.label)).toEqual([
     "Overview",
@@ -25,11 +24,18 @@ it("groups the sidebar into Household, Places, and Admin", () => {
     "Datasets",
     "Booklets",
   ]);
-  expect(groups[1]?.items.map((item) => item.label)).toEqual(["Places"]);
 
   const adminGroups = visibleNavGroups(true);
-  expect(adminGroups.map((group) => group.key)).toEqual(["household", "places", "admin"]);
-  expect(adminGroups[2]?.items.map((item) => item.label)).toEqual(["Admin"]);
+  expect(adminGroups.map((group) => group.key)).toEqual(["household", "admin"]);
+  expect(adminGroups[1]?.items.map((item) => item.label)).toEqual(["Admin"]);
+});
+
+it("has no standalone Places destination in the sidebar or palette", () => {
+  for (const isAdmin of [false, true]) {
+    const items = visibleNavGroups(isAdmin).flatMap((group) => group.items);
+    expect(items.some((item) => item.href.startsWith("/properties"))).toBe(false);
+    expect(visibleNav(isAdmin).some((item) => item.href.startsWith("/properties"))).toBe(false);
+  }
 });
 
 it("keeps Settings as a footer destination, not a sidebar group", () => {
@@ -54,7 +60,6 @@ it("lists flat navigation in the spec order with Settings before Admin", () => {
     "Metrics",
     "Datasets",
     "Booklets",
-    "Places",
     "Settings",
     "Admin",
   ]);
@@ -67,7 +72,7 @@ it("uses stable top-level destinations for every sidebar link", () => {
   expect(navHref("/rooms")).toBe("/rooms");
   expect(navHref("/pets")).toBe("/pets");
   expect(navHref("/sitting-instructions")).toBe("/sitting-instructions");
-  expect(navHref("/properties")).toBe("/properties");
+  expect(navHref("/booklets")).toBe("/booklets");
   expect(navHref("/settings")).toBe("/settings");
   expect(navHref("/admin")).toBe("/admin");
 });

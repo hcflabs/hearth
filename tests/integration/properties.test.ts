@@ -255,7 +255,7 @@ describe("property CRUD", () => {
     ).rejects.toThrow();
   });
 
-  it("lets owners update their property but blocks viewers and rejects duplicate slugs", async () => {
+  it("restricts updates to app admins and rejects duplicate slugs", async () => {
     const created = await createProperty(admin.actor, {
       name: `Birch Flat ${randomUUID().slice(0, 6)}`,
       kind: "rental",
@@ -264,7 +264,11 @@ describe("property CRUD", () => {
     await addMember(admin.actor, created.id, owner.id, "owner");
     await addMember(admin.actor, created.id, viewer.id, "viewer");
 
-    const updated = await updateProperty(owner.actor, created.id, {
+    await expect(
+      updateProperty(owner.actor, created.id, { name: "Owner edit" }),
+    ).rejects.toThrow(ForbiddenError);
+
+    const updated = await updateProperty(admin.actor, created.id, {
       name: "Birch Flat Renamed",
       city: "Salem",
     });
@@ -276,7 +280,7 @@ describe("property CRUD", () => {
     ).rejects.toThrow(ForbiddenError);
 
     await expect(
-      updateProperty(owner.actor, created.id, { slug: propertyA.slug }),
+      updateProperty(admin.actor, created.id, { slug: propertyA.slug }),
     ).rejects.toThrow();
 
     const audits = await db
@@ -299,8 +303,11 @@ describe("property CRUD", () => {
     await expect(
       archiveProperty(viewer.actor, created.id),
     ).rejects.toThrow(ForbiddenError);
+    await expect(
+      archiveProperty(owner.actor, created.id),
+    ).rejects.toThrow(ForbiddenError);
 
-    const archived = await archiveProperty(owner.actor, created.id);
+    const archived = await archiveProperty(admin.actor, created.id);
     expect(archived.archivedAt).toBeInstanceOf(Date);
 
     const ownerProps = await listAccessibleProperties(owner.actor);
@@ -315,16 +322,23 @@ describe("property CRUD", () => {
 });
 
 describe("membership management", () => {
-  it("restricts member listing and changes to owners/admins", async () => {
+  it("restricts member listing and changes to app admins", async () => {
     await expect(listMembers(viewer.actor, propertyA.id)).rejects.toThrow(ForbiddenError);
+    await expect(listMembers(owner.actor, propertyA.id)).rejects.toThrow(ForbiddenError);
     await expect(
       addMember(editor.actor, propertyA.id, outsider.id, "viewer"),
     ).rejects.toThrow(ForbiddenError);
     await expect(
+      addMember(owner.actor, propertyA.id, outsider.id, "viewer"),
+    ).rejects.toThrow(ForbiddenError);
+    await expect(
       removeMember(editor.actor, propertyA.id, viewer.id),
     ).rejects.toThrow(ForbiddenError);
+    await expect(
+      removeMember(owner.actor, propertyA.id, viewer.id),
+    ).rejects.toThrow(ForbiddenError);
 
-    const listed = await listMembers(owner.actor, propertyA.id);
+    const listed = await listMembers(admin.actor, propertyA.id);
     expect(listed.length).toBeGreaterThanOrEqual(3);
     expect(listed.find((m) => m.userId === viewer.id)?.role).toBe("viewer");
   });
@@ -337,17 +351,17 @@ describe("membership management", () => {
     createdPropertyIds.push(created.id);
     await addMember(admin.actor, created.id, owner.id, "owner");
 
-    const added = await addMember(owner.actor, created.id, viewer.id, "viewer");
+    const added = await addMember(admin.actor, created.id, viewer.id, "viewer");
     expect(added.role).toBe("viewer");
 
-    const upgraded = await addMember(owner.actor, created.id, viewer.id, "editor");
+    const upgraded = await addMember(admin.actor, created.id, viewer.id, "editor");
     expect(upgraded.role).toBe("editor");
 
-    const listed = await listMembers(owner.actor, created.id);
+    const listed = await listMembers(admin.actor, created.id);
     expect(listed.find((m) => m.userId === viewer.id)?.role).toBe("editor");
 
-    await removeMember(owner.actor, created.id, viewer.id);
-    const after = await listMembers(owner.actor, created.id);
+    await removeMember(admin.actor, created.id, viewer.id);
+    const after = await listMembers(admin.actor, created.id);
     expect(after.some((m) => m.userId === viewer.id)).toBe(false);
 
     const audits = await db
@@ -372,13 +386,13 @@ describe("membership management", () => {
     // Leave a single owner so the last-owner guard is exercised.
     await removeMember(admin.actor, created.id, admin.id);
 
-    await expect(removeMember(owner.actor, created.id, owner.id)).rejects.toThrow();
+    await expect(removeMember(admin.actor, created.id, owner.id)).rejects.toThrow();
     await expect(
-      addMember(owner.actor, created.id, owner.id, "editor"),
+      addMember(admin.actor, created.id, owner.id, "editor"),
     ).rejects.toThrow();
 
-    await addMember(owner.actor, created.id, editor.id, "owner");
-    await removeMember(owner.actor, created.id, owner.id);
+    await addMember(admin.actor, created.id, editor.id, "owner");
+    await removeMember(admin.actor, created.id, owner.id);
 
     const listed = await listMembers(admin.actor, created.id);
     expect(listed.some((m) => m.userId === owner.id)).toBe(false);
@@ -389,12 +403,12 @@ describe("membership management", () => {
 
   it("rejects adding users that do not exist", async () => {
     await expect(
-      addMember(owner.actor, propertyA.id, `missing-${randomUUID()}`, "viewer"),
+      addMember(admin.actor, propertyA.id, `missing-${randomUUID()}`, "viewer"),
     ).rejects.toThrow(NotFoundError);
   });
 
   it("gives newly added members access only to that property", async () => {
-    await addMember(owner.actor, propertyB.id, outsider.id, "viewer");
+    await addMember(admin.actor, propertyB.id, outsider.id, "viewer");
     const props = await listAccessibleProperties(outsider.actor);
     expect(props.map((p) => p.id)).toEqual([propertyB.id]);
 

@@ -17,13 +17,10 @@ import {
   TabsTrigger,
 } from "@/components/ui/tabs";
 import { Skeleton } from "@/components/ui/skeleton";
+import { AdminNav } from "@/components/admin/admin-nav";
+import { AdminOnlyPanel } from "@/components/admin/admin-only-panel";
 import { getSessionActor } from "@/server/auth/actor";
-import {
-  canManageProperty,
-  getProperty,
-  listMembers,
-  type Property,
-} from "@/server/services/properties";
+import { getProperty, listMembers, type Property } from "@/server/services/properties";
 import { getEffectiveRole } from "@/server/services/authorization";
 import { PropertyForm } from "@/components/properties/property-form";
 import { MemberTable } from "@/components/properties/member-table";
@@ -100,6 +97,7 @@ async function SettingsContent({ params }: PageProps) {
   await connection();
   const actor = await getSessionActor();
   if (!actor) redirect("/login");
+  if (!actor.isAdmin) return <AdminOnlyPanel />;
   const { propertyId } = await params;
 
   let property: Property;
@@ -109,17 +107,7 @@ async function SettingsContent({ params }: PageProps) {
     return (
       <Unavailable
         title="This place isn't available"
-        description="It may have been archived, or you may not have access to it. Head back to your properties to see what you can open."
-      />
-    );
-  }
-
-  const canManage = await canManageProperty(actor, propertyId);
-  if (!canManage) {
-    return (
-      <Unavailable
-        title="Only owners can change settings"
-        description="You can still use this property day to day. Ask an owner if you need something changed."
+        description="It may have been archived. Head back to Places to see what you can open."
       />
     );
   }
@@ -141,7 +129,7 @@ async function SettingsContent({ params }: PageProps) {
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="max-w-xl">
           <p className="text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground">
-            Property settings
+            Household admin
           </p>
           <h1 className="mt-2 font-heading text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
             {property.name}
@@ -158,6 +146,8 @@ async function SettingsContent({ params }: PageProps) {
           </Badge>
         </div>
       </div>
+
+      <AdminNav />
 
       <Tabs defaultValue="general" className="mt-8 gap-6">
         <TabsList variant="line" className="justify-start gap-6 border-b border-border p-0">
@@ -212,7 +202,7 @@ async function SettingsContent({ params }: PageProps) {
   );
 }
 
-export default function PropertySettingsPage({ params }: PageProps) {
+export default function AdminPlaceSettingsPage({ params }: PageProps) {
   return (
     <Suspense fallback={<SettingsSkeleton />}>
       <SettingsContent params={params} />

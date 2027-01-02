@@ -45,6 +45,22 @@ const nextConfig: NextConfig = {
         // pdfkit reads its standard-font metrics from disk at runtime, so it
         // must stay an external Node dependency instead of being bundled.
         serverExternalPackages: ["pdfkit"],
+        // Places configuration moved under Admin; keep old bookmarks working.
+        // Static exports do not support redirects(), so this is server-only.
+        async redirects() {
+          return [
+            {
+              source: "/properties",
+              destination: "/admin/places",
+              permanent: true,
+            },
+            {
+              source: "/properties/:propertyId/settings",
+              destination: "/admin/places/:propertyId",
+              permanent: true,
+            },
+          ];
+        },
       }),
   turbopack: {
     rules: {

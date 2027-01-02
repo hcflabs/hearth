@@ -157,6 +157,11 @@ user's property). Every list query filters by accessible property IDs unless
 the caller is app admin. Attachments are served only after the same check on
 the owning entity's property.
 
+Places configuration (editing/archiving a place, its members, and its
+invitations) additionally requires `requireAppAdmin(actor)` — app admins only,
+checked before any lookup. Non-admin owners keep full day-to-day access to the
+place's data but no longer manage its settings, members, or invitations.
+
 ## Data model (Postgres)
 
 Conventions: UUID primary keys for domain tables (Better Auth uses text IDs);
@@ -437,7 +442,8 @@ of a maintenance plan into a project/task, and binary attachment import.
   `INITIAL_ADMIN_EMAIL`.
 - **In-app admin:** app admins manage users at `/admin/users` — create user
   with name/email/password, edit role, ban/disable, trigger password reset,
-  revoke sessions. Property owners invite by email + property role; if SMTP
+  revoke sessions. App admins invite by email + property role from
+  **Admin → Places**; if SMTP
   is not configured the UI shows the single-use invite link to copy.
 - **Invitations:** `/invite/[token]` validates the hashed single-use token. If
   no account exists for the invited email, accepting creates the account
@@ -613,9 +619,9 @@ Rules:
     sidebar destinations are stable global routes.
   - Grouped navigation with uppercase labels: **HOUSEHOLD** — Overview,
     Inventory, Projects, Rooms, Pets, Sitting instructions, Metrics, Datasets,
-    Booklets; **PLACES** —
-    Places (`/properties`); **ADMIN** — Admin (`/admin`) for app admins only;
-    and **Settings** pinned at the bottom with the user menu.
+    Booklets; **ADMIN** — Admin (`/admin`) for app admins only;
+    and **Settings** pinned at the bottom with the user menu. Places
+    configuration lives under **Admin → Places**, not in the sidebar.
   - Every top-level list shows all objects across the accessible places, with
     the owning place visible (Place column/badge) and the linked room where
     present. Inventory and Projects add an optional page-level Place/Room
@@ -631,7 +637,8 @@ Rules:
     a sheet, keeps breadcrumbs compact, and converts tables to stacked rows
     or horizontal scroll; the primary action stays visible.
 - **Permissions shape navigation:** viewers see the same pages but edit/create
-  controls are hidden or disabled; only owners/admins see member management;
+  controls are hidden or disabled; only app admins see place management
+  (settings, members, invitations) under Admin → Places;
   Admin is hidden from non-admins. Server-side checks enforce the same rules.
 - **Command palette (`⌘K`):** jump to any page using the same sidebar labels,
   open a place overview, run "New item/project/metric", and search items by
@@ -661,8 +668,8 @@ Rules:
 | `/sitting-instructions` | Household house-sitting and pet-sitting instructions editor, with scope (all pets / selected pets) and an actionable empty state; reachable in one click from the sidebar and the Pets page header. Includes an **Export PDF** action that renders the active documents, covered pets, and emergency contacts as a print-safe handoff sheet, and is disabled with an explanation when nothing exists to export. Per-pet notes remain supplementary on the pet detail page. |
 | `/booklets` | Share booklets. |
 | `/global` | Legacy URL; redirects to `/`. |
-| `/properties` | Accessible properties ("Places you keep"); create for app admins. |
-| `/properties/[propertyId]/settings` | Tabs **General / Members / Invitations** (owner or app admin). |
+| `/admin/places` | Places configuration (app admins only): every place, create, and per-place settings. Old `/properties` permanently redirects here. |
+| `/admin/places/[propertyId]` | Tabs **General / Members / Invitations** (app admin only). Old `/properties/[propertyId]/settings` permanently redirects here. |
 | `/admin/users` | App-admin user management. |
 | `/admin/invitations` | All invitations and status. |
 | `/admin/audit` | Global and property audit log. |
@@ -990,7 +997,7 @@ Key variables:
   (user without membership gets 404/403; list queries don't leak).
 - **E2E (Playwright):** bootstrap admin, sign in, create a property, invite a
   second user, navigate every primary route, verify the grouped sidebar
-  (HOUSEHOLD / PLACES / ADMIN), unified lists show place ownership, and
+  (HOUSEHOLD / ADMIN), unified lists show place ownership, and
   Place/Room filters narrow without changing sidebar destinations, role-based
   controls hide/show correctly, CRUD item/project/metric/dataset, create a
   maintenance plan and log a completion, upload a photo and a receipt, set a

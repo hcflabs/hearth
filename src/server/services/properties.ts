@@ -19,6 +19,7 @@ import {
   getEffectiveRole,
   isPropertyRole,
   parsePropertyRole,
+  requireAppAdmin,
   requirePropertyAccess,
   type PropertyRole,
 } from "./authorization";
@@ -195,7 +196,7 @@ export interface PropertySummary {
 }
 
 /**
- * Accessible property cards for the /properties page: property, the caller's
+ * Accessible property cards for the /admin/places page: property, the caller's
  * effective role (to decide whether settings show), member count, and active
  * item count. Counts are aggregated only for accessible property IDs.
  */
@@ -361,6 +362,7 @@ export async function updateProperty(
   propertyId: string,
   input: UpdatePropertyInput,
 ): Promise<Property> {
+  requireAppAdmin(actor);
   await requirePropertyAccess(actor, propertyId, "owner", "write");
   const existing = await assertPropertyExists(propertyId);
 
@@ -455,6 +457,7 @@ async function countOwners(propertyId: string): Promise<number> {
 }
 
 export async function archiveProperty(actor: Actor, propertyId: string): Promise<Property> {
+  requireAppAdmin(actor);
   await requirePropertyAccess(actor, propertyId, "owner", "write");
   await assertPropertyExists(propertyId);
 
@@ -478,6 +481,7 @@ export async function archiveProperty(actor: Actor, propertyId: string): Promise
 }
 
 export async function listMembers(actor: Actor, propertyId: string): Promise<MemberView[]> {
+  requireAppAdmin(actor);
   await requirePropertyAccess(actor, propertyId, "owner", "read");
   await assertPropertyExists(propertyId);
 
@@ -511,6 +515,7 @@ export async function addMember(
   userId: string,
   roleInput: PropertyRole | string,
 ): Promise<MemberView> {
+  requireAppAdmin(actor);
   const actorRole = await requirePropertyAccess(actor, propertyId, "owner", "write");
   await assertPropertyExists(propertyId);
   const role = parsePropertyRole(roleInput);
@@ -635,6 +640,7 @@ export async function removeMember(
   propertyId: string,
   userId: string,
 ): Promise<void> {
+  requireAppAdmin(actor);
   const actorRole = await requirePropertyAccess(actor, propertyId, "owner", "write");
   await assertPropertyExists(propertyId);
 
@@ -666,10 +672,11 @@ export async function removeMember(
   });
 }
 
-/** Convenience for UI: whether the actor may manage members/settings. */
+/** Convenience for UI: whether the actor may manage members/settings (app admins only). */
 export async function canManageProperty(actor: Actor, propertyId: string): Promise<boolean> {
+  if (!actor.isAdmin) return false;
   const role = await getEffectiveRole(actor, propertyId);
   if (!role) return false;
   if (actor.token && !hasAnyWriteScope(actor.token.scopes)) return false;
-  return role === "admin" || role === "owner";
+  return role === "admin";
 }

@@ -22,6 +22,7 @@ import { getProjectAccess } from "@/server/services/projects";
 
 const ITEM_DETAIL_PATH = /^\/p\/([^/]+)\/inventory\/items\/([^/]+)\/?$/;
 const PROJECT_DETAIL_PATH = /^\/p\/([^/]+)\/projects\/([^/]+)\/?$/;
+const ADMIN_PLACES_PATH = /^\/admin\/places(?:\/.*)?$/;
 const BYPASS_HEADER = "x-hearth-detail-status-bypass";
 
 function decodeSegment(value: string): string {
@@ -48,10 +49,10 @@ function isDocumentRequest(request: NextRequest): boolean {
 
 /**
  * Renders the regular page through one internal request and returns its
- * in-app not-found document with a `404` status. Rewriting to `/_not-found`
- * would also answer 404, but drops the app shell around the not-found UI.
+ * in-app document with the given status. Rewriting to a static error route
+ * would drop the app shell around the in-app UI.
  */
-async function notFoundResponse(request: NextRequest): Promise<Response> {
+async function statusResponse(request: NextRequest, status: 404 | 403): Promise<Response> {
   const headers = new Headers({
     accept: "text/html,application/xhtml+xml",
     [BYPASS_HEADER]: "1",
@@ -75,16 +76,33 @@ async function notFoundResponse(request: NextRequest): Promise<Response> {
       for (const setCookie of upstream.headers.getSetCookie()) {
         responseHeaders.append("set-cookie", setCookie);
       }
-      return new Response(upstream.body, { status: 404, headers: responseHeaders });
+      return new Response(upstream.body, { status, headers: responseHeaders });
     }
   } catch {
-    // Fall through to the static not-found route below.
+    // Fall through to the fallback below.
+  }
+
+  if (status === 403) {
+    return new Response(
+      "<!doctype html><html><body><h1>Only admins can manage places</h1><p><a href=\"/\">Back to Overview</a></p></body></html>",
+      {
+        status: 403,
+        headers: {
+          "content-type": "text/html; charset=utf-8",
+          "cache-control": "private, no-cache, no-store, max-age=0, must-revalidate",
+        },
+      },
+    );
   }
 
   const url = request.nextUrl.clone();
   url.pathname = "/_not-found";
   url.search = "";
   return NextResponse.rewrite(url);
+}
+
+function notFoundResponse(request: NextRequest): Promise<Response> {
+  return statusResponse(request, 404);
 }
 
 function isNotFound(error: unknown): boolean {
@@ -97,6 +115,16 @@ export async function proxy(request: NextRequest): Promise<Response> {
   if (!isDocumentRequest(request)) return NextResponse.next();
 
   const { pathname } = request.nextUrl;
+
+  // Places configuration is app-admin only. Answer document requests from
+  // signed-in non-admins with a real 403 carrying the in-shell panel; the
+  // page-level check renders the same panel for client-side navigations.
+  if (ADMIN_PLACES_PATH.test(pathname)) {
+    const placesActor = await getActor(request);
+    if (placesActor && !placesActor.isAdmin) return statusResponse(request, 403);
+    return NextResponse.next();
+  }
+
   const itemMatch = ITEM_DETAIL_PATH.exec(pathname);
   const projectMatch = itemMatch ? null : PROJECT_DETAIL_PATH.exec(pathname);
   const match = itemMatch ?? projectMatch;
@@ -138,5 +166,7 @@ export const config = {
   matcher: [
     "/p/:propertySlug/inventory/items/:itemId",
     "/p/:propertySlug/projects/:projectId",
+    "/admin/places",
+    "/admin/places/:path*",
   ],
 };

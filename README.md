@@ -16,7 +16,7 @@
 
 [Live demo](https://hcflabs.github.io/hearth/) · [Self-hosting](docs/self-hosting.md) · [Documentation](#documentation) · [MCP server](docs/mcp-server.md) · [Helm chart](charts/hearth/README.md)
 
-<img src="docs/screenshots/home-overview.jpg" alt="Hearth portfolio overview with grouped Everything, Places, and Admin sidebar navigation, summary cards, attention alerts, and recent activity" width="900" />
+<img src="docs/screenshots/home-overview.jpg" alt="Hearth portfolio overview with grouped Household and Admin sidebar navigation, summary cards, attention alerts, and recent activity" width="900" />
 
 <sub>Portfolio overview — every place in one calm view, with grouped navigation and no property switcher.</sub>
 
@@ -118,7 +118,7 @@ full environment reference, OAuth callback URLs, and backups/restore.
 | [Pets reference](docs/superpowers/specs/2026-12-31-pet-tracker-data-model-and-api.md) · [Rooms data model](docs/room-design-catalog-data-model.md) | Pet records, sensitivity registry, authorization and REST contract; room design catalog schema and API behaviour |
 | [Share booklet schema](docs/share-booklet-schema.md) · [JSON Schema](docs/schemas/share-booklet.v1.schema.json) | Versioned moving share booklet contract, shareable vs private field rules, validation, fixtures, and import mapping |
 | [Design spec](docs/superpowers/specs/2026-12-30-hearth-design.md) | Product goals, architecture, data model, interface direction, unified list and filter behaviour, and routes |
-| [Navigation rework](docs/nav-rework.md) | Planned sidebar model (Household group, pin/reorder/hide, Places under Admin); supersedes the design spec's sidebar sections |
+| [Navigation rework](docs/nav-rework.md) | Sidebar model (Household group and Places under Admin shipped; pin/reorder/hide planned); supersedes the design spec's sidebar sections |
 | [Security policy](SECURITY.md) | Supported versions and how to report a vulnerability privately |
 
 ## Development
