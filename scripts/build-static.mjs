@@ -7,9 +7,9 @@
  * marker, and a 404.html copy of index.html so deep links resolve on Pages.
  *
  * Usage:
- *   npm run build:static
- *   BASE_PATH=/my-repo npm run build:static
- *   npm run build:static -- --base-path=/my-repo
+ *   pnpm run build:static
+ *   BASE_PATH=/my-repo pnpm run build:static
+ *   pnpm run build:static --base-path=/my-repo
  */
 import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -50,7 +50,7 @@ delete env.APP_URL;
 
 const nextBin = path.join(root, "node_modules", "next", "dist", "bin", "next");
 if (!existsSync(nextBin)) {
-  console.error("[build:static] Next.js binary not found. Run `npm ci` first.");
+  console.error("[build:static] Next.js binary not found. Run `pnpm install --frozen-lockfile` first.");
   process.exit(1);
 }
 
@@ -121,5 +121,5 @@ console.log("");
 console.log(`[build:static] Static demo built: ${outDir}`);
 console.log(`[build:static] Base path: ${basePath || "/"}`);
 console.log(
-  `[build:static] Local preview: serve out/ at ${basePath || ""}/ (e.g. mkdir -p site${basePath} && cp -r out/. site${basePath}/ && npx serve site).`,
+  `[build:static] Local preview: serve out/ at ${basePath || ""}/ (e.g. mkdir -p site${basePath} && cp -r out/. site${basePath}/ && pnpm dlx serve site).`,
 );

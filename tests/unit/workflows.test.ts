@@ -63,7 +63,7 @@ describe("workflow trigger invariants", () => {
 });
 
 describe("chart snapshot workflow guardrails", () => {
-  it("documents the update-golden workflow and exposes npm scripts for it", () => {
+  it("documents the update-golden workflow and exposes package scripts for it", () => {
     const pkg = JSON.parse(readFileSync(resolve(ROOT, "package.json"), "utf8"));
     expect(pkg.scripts["chart:test"]).toBe("node scripts/chart-test.mjs");
     expect(pkg.scripts["chart:update-golden"]).toBe("node scripts/chart-test.mjs --update-golden");

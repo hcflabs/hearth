@@ -26,7 +26,7 @@ if ! command -v node >/dev/null 2>&1; then
 fi
 
 if [ ! -x "$repo_root/node_modules/.bin/tsx" ]; then
-  echo "FAIL  node_modules/.bin/tsx is missing; run 'npm ci' first." >&2
+  echo "FAIL  node_modules/.bin/tsx is missing; run 'pnpm install' first." >&2
   echo "MCP smoke summary: 0 passed, 1 failed"
   exit 1
 fi

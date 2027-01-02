@@ -143,7 +143,7 @@ export function runChartTests(options = {}) {
     const detail = `${unitTest.stderr}\n${unitTest.stdout}`.trim();
     const looksLikeSnapshotFailure = /snapshot|golden|match snapshot/i.test(detail);
     const hint = looksLikeSnapshotFailure
-      ? "\nGolden snapshots are stale relative to charts/hearth values/templates. Regenerate them with `node scripts/chart-test.mjs --update-golden` (equivalently `make chart-test-update` or `npm run chart:update-golden`), review the diff under charts/hearth/tests/__snapshot__/, and commit the updated .snap files."
+      ? "\nGolden snapshots are stale relative to charts/hearth values/templates. Regenerate them with `node scripts/chart-test.mjs --update-golden` (equivalently `make chart-test-update` or `pnpm run chart:update-golden`), review the diff under charts/hearth/tests/__snapshot__/, and commit the updated .snap files."
       : "";
     throw new Error(
       `${unitTest.commandLabel} failed (exit ${unitTest.status})${detail ? `:\n${detail}` : ""}${hint}`,

@@ -28,8 +28,13 @@
 FROM node:22.24-alpine AS deps
 WORKDIR /app
 RUN apk add --no-cache libc6-compat
-COPY package.json package-lock.json ./
-RUN npm ci --no-audit --no-fund
+RUN npm install -g pnpm@12.31.0 --no-audit --no-fund
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
+    pnpm install --frozen-lockfile --store-dir=/pnpm/store
+# pnpm links top-level dependencies into node_modules/.pnpm; dereference the
+# one package the runtime stage copies directly so the copy is self-contained.
+RUN mkdir -p /app/drizzle-orm-pkg && cp -RL /app/node_modules/drizzle-orm/. /app/drizzle-orm-pkg/
 
 # ---- builder: compile the Next.js app ----------------------------------------
 FROM node:22.24-alpine AS builder
@@ -45,7 +50,8 @@ ENV DATABASE_URL=postgresql://hearth:build@localhost:5432/hearth \
     UPLOAD_DIR=/data/uploads
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
-RUN npm run build
+RUN npm install -g pnpm@12.31.0 --no-audit --no-fund \
+    && pnpm run build
 
 # ---- runner: minimal production image ----------------------------------------
 FROM node:22.24-alpine AS runner
@@ -64,7 +70,7 @@ COPY --from=builder --chown=hearth:hearth /app/.next/standalone ./
 COPY --from=builder --chown=hearth:hearth /app/.next/static ./.next/static
 # Next bundles drizzle-orm into the server chunks; the standalone migration
 # runner imports it directly, so copy the package from the build deps stage.
-COPY --from=deps --chown=hearth:hearth /app/node_modules/drizzle-orm ./node_modules/drizzle-orm
+COPY --from=deps --chown=hearth:hearth /app/drizzle-orm-pkg ./node_modules/drizzle-orm
 COPY --from=builder --chown=hearth:hearth /app/public ./public
 COPY --from=builder --chown=hearth:hearth /app/drizzle ./drizzle
 COPY --chown=hearth:hearth src/server/db/migrate.ts ./src/server/db/migrate.ts
