@@ -1,3 +1,4 @@
+import { isUuid } from "@/server/validation/uuid";
 import { and, desc, eq, isNotNull, isNull, lte, ne, sql } from "drizzle-orm";
 import { db } from "@/server/db";
 import { auditEvents, type AuditEntityType } from "@/server/db/schema/audit";
@@ -108,8 +109,6 @@ export interface PortfolioOverview {
   totalsByCurrency: Record<string, PortfolioTotals>;
 }
 
-const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const SEVERITY_RANK: Record<AlertSeverity, number> = { overdue: 0, warning: 1 };
 
@@ -284,7 +283,7 @@ async function collectAlerts(propertyId: string): Promise<Alert[]> {
 }
 
 export async function getAlerts(actor: Actor, propertyId: string): Promise<Alert[]> {
-  if (!propertyId || !UUID_PATTERN.test(propertyId)) {
+  if (!propertyId || !isUuid(propertyId)) {
     throw new NotFoundError("We couldn't find that property.");
   }
   await requirePropertyAccess(actor, propertyId, "viewer", "read");
@@ -388,7 +387,7 @@ async function recentAuditFor(propertyId: string): Promise<OverviewAuditEvent[]>
  * its ten most recent audit events. Every query is property-scoped.
  */
 export async function getOverview(actor: Actor, propertyId: string): Promise<Overview> {
-  if (!propertyId || !UUID_PATTERN.test(propertyId)) {
+  if (!propertyId || !isUuid(propertyId)) {
     throw new NotFoundError("We couldn't find that property.");
   }
   await requirePropertyAccess(actor, propertyId, "viewer", "read");
@@ -448,7 +447,7 @@ export async function getPropertyValue(
   actor: Actor,
   propertyId: string,
 ): Promise<PropertyValueSummary> {
-  if (!propertyId || !UUID_PATTERN.test(propertyId)) {
+  if (!propertyId || !isUuid(propertyId)) {
     throw new NotFoundError("We couldn't find that property.");
   }
   await requirePropertyAccess(actor, propertyId, "viewer", "read");

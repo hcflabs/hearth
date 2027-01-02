@@ -1,3 +1,4 @@
+import { isUuid } from "@/server/validation/uuid";
 import { and, asc, eq, ilike, inArray, isNull, or, type SQL } from "drizzle-orm";
 import { db } from "@/server/db";
 import { properties } from "@/server/db/schema/properties";
@@ -164,8 +165,6 @@ export interface SelectableRoomsQuery {
   search?: string | null;
 }
 
-const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const HEX_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
 
 const ROOM_TYPES: readonly RoomType[] = [
@@ -191,9 +190,6 @@ const ROOM_CHANGE_STATUSES: readonly RoomChangeStatus[] = [
 ];
 const ROOM_MEDIA_CATEGORIES: readonly RoomMediaCategory[] = ["inspiration", "other"];
 
-function isUuid(value: string): boolean {
-  return UUID_PATTERN.test(value);
-}
 
 function assertUuidParam(value: string, message: string): void {
   if (!isUuid(value)) throw new NotFoundError(message);

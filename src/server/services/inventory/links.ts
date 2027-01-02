@@ -1,3 +1,4 @@
+import { isUuid } from "@/server/validation/uuid";
 import { and, desc, eq, or } from "drizzle-orm";
 import { db } from "@/server/db";
 import { itemLinks, items, type ItemRelation } from "@/server/db/schema/inventory";
@@ -28,8 +29,6 @@ export interface ItemLinkView {
   otherItemAssetTag: string | null;
 }
 
-const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const ITEM_RELATIONS: readonly ItemRelation[] = [
   "accessory_of",
@@ -38,9 +37,6 @@ export const ITEM_RELATIONS: readonly ItemRelation[] = [
   "related",
 ];
 
-function isUuid(value: string): boolean {
-  return UUID_PATTERN.test(value);
-}
 
 function parseRelation(value: unknown): ItemRelation {
   if (typeof value === "string" && (ITEM_RELATIONS as readonly string[]).includes(value)) {

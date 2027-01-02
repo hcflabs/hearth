@@ -1,3 +1,4 @@
+import { isUuid } from "@/server/validation/uuid";
 import type { Actor } from "@/server/auth/types";
 import type { AttachmentEntityType } from "@/server/db/schema/attachments";
 import type { AuditEntityType } from "@/server/db/schema/audit";
@@ -38,8 +39,6 @@ import type { ValidatedInput } from "./validate";
 
 type ToolHandler = (actor: Actor, args: ValidatedInput) => Promise<unknown>;
 
-const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 interface PropertyArgs {
   property_id: string;
@@ -492,7 +491,7 @@ export async function readResourcePayload(
   const match = /^hearth:\/\/properties\/([^/]+)\/taxonomy$/.exec(uri);
   if (match) {
     const propertyId = match[1] ?? "";
-    if (!UUID_PATTERN.test(propertyId)) {
+    if (!isUuid(propertyId)) {
       throw new ValidationError(
         "The property id in the resource URI is not a valid UUID.",
         { propertyId: ["Use a UUID property id in the resource URI."] },

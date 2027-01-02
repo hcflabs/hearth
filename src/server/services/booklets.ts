@@ -1,3 +1,4 @@
+import { isUuid } from "@/server/validation/uuid";
 import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { db } from "@/server/db";
@@ -116,14 +117,9 @@ export interface UpdateBookletDraftData {
   } | null;
 }
 
-const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type BookletRow = typeof shareBooklets.$inferSelect;
 
-function isUuid(value: string): boolean {
-  return UUID_PATTERN.test(value);
-}
 
 function uniqueStrings(values: readonly string[] | undefined): string[] {
   return Array.from(new Set(values ?? []));

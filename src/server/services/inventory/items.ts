@@ -1,3 +1,4 @@
+import { isUuid } from "@/server/validation/uuid";
 import {
   and,
   asc,
@@ -151,8 +152,6 @@ export interface BulkUpdateInput {
 }
 
 const MAX_LIMIT = 200;
-const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const NULLABLE_TEXT_FIELDS = [
   "description",
@@ -271,9 +270,6 @@ function normalizeTags(value: unknown): string[] {
   return cleaned;
 }
 
-function isUuid(value: string): boolean {
-  return UUID_PATTERN.test(value);
-}
 
 async function getRawItem(itemId: string): Promise<Item> {
   if (!itemId || !isUuid(itemId)) {
@@ -605,7 +601,7 @@ export async function listItemsForProperties(
     conditions.push(lte(items.currentValueCents, query.maxValueCents));
   }
   if (query.roomId) {
-    if (!UUID_PATTERN.test(query.roomId)) {
+    if (!isUuid(query.roomId)) {
       conditions.push(sql`false`);
     } else {
       conditions.push(sql`EXISTS (

@@ -1,3 +1,4 @@
+import { isUuid } from "@/server/validation/uuid";
 import { and, asc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import { db } from "@/server/db";
 import { attachments } from "@/server/db/schema/attachments";
@@ -31,12 +32,7 @@ export interface InsuranceReportFilters {
 
 export type { InsuranceReportData, InsuranceReportRow } from "@/lib/reports";
 
-const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function isUuid(value: string): boolean {
-  return UUID_PATTERN.test(value);
-}
 
 function parseStatusFilter(status: unknown): ItemStatus | null {
   if (status === undefined || status === null || status === "") return null;

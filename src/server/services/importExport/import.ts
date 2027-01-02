@@ -1,3 +1,4 @@
+import { isUuid } from "@/server/validation/uuid";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { db } from "@/server/db";
@@ -85,8 +86,6 @@ interface PrepareContext {
   fieldDefinitions?: { key: string; label: string; type: string }[];
 }
 
-const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const ITEM_CONDITIONS: readonly ItemCondition[] = ["new", "good", "fair", "poor", "unknown"];
 const ITEM_STATUSES: readonly ItemStatus[] = ["owned", "loaned", "sold", "disposed", "lost"];
@@ -122,9 +121,6 @@ const AGGREGATIONS: readonly MetricAggregation[] = ["sum", "avg", "last", "max",
 const MAX_MONEY = 1_000_000_000_000;
 const MAX_TEXT = 5000;
 
-function isUuid(value: string): boolean {
-  return UUID_PATTERN.test(value);
-}
 
 function makeError(row: number, error: unknown, fallbackField?: string): ImportError {
   if (error instanceof ValidationError) {

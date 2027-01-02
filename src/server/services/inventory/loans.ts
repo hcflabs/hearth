@@ -1,3 +1,4 @@
+import { isUuid } from "@/server/validation/uuid";
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { db } from "@/server/db";
 import { itemLoans, items } from "@/server/db/schema/inventory";
@@ -28,12 +29,7 @@ export interface PropertyLoanView extends LoanView {
   itemName: string;
 }
 
-const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function isUuid(value: string): boolean {
-  return UUID_PATTERN.test(value);
-}
 
 function todayDateOnly(now: Date = new Date()): string {
   return now.toISOString().slice(0, 10);

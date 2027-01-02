@@ -1,3 +1,6 @@
+import { isUuid } from "@/server/validation/uuid";
+
+export { isUuid };
 import { eq } from "drizzle-orm";
 import { db } from "@/server/db";
 import { pets } from "@/server/db/schema/pets";
@@ -8,11 +11,7 @@ import { writeAudit } from "../audit";
 
 export type PetRow = typeof pets.$inferSelect;
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export function isUuid(value: string): boolean {
-  return UUID_RE.test(value);
-}
 
 export function assertUuidParam(value: string, message: string): void {
   if (!isUuid(value)) throw new NotFoundError(message);

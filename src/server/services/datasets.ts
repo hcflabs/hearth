@@ -1,3 +1,4 @@
+import { isUuid } from "@/server/validation/uuid";
 import { and, asc, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import { db } from "@/server/db";
 import { datasetRows, datasets, type DatasetColumn } from "@/server/db/schema/datasets";
@@ -75,12 +76,7 @@ export interface ListRowsPage {
 
 type ColumnDef = DatasetColumn;
 
-const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function isUuid(value: string): boolean {
-  return UUID_PATTERN.test(value);
-}
 
 function isUniqueViolation(error: unknown): boolean {
   return (

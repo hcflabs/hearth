@@ -1,3 +1,4 @@
+import { isUuid } from "@/server/validation/uuid";
 import type { Actor } from "@/server/auth/types";
 import { hasAnyReadScope } from "@/server/auth/scopes";
 import { ForbiddenError, ValidationError } from "@/server/http/errors";
@@ -13,8 +14,6 @@ export const GLOBAL_DEFAULT_LIMIT = 200;
 /** Hard cap so a single global request cannot return an unbounded result set. */
 export const GLOBAL_MAX_LIMIT = 500;
 
-const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface GlobalAggregationQuery {
   /** Optional property filter. Only properties the actor can access are returned. */
@@ -58,7 +57,7 @@ function parsePropertyId(value: GlobalAggregationQuery["propertyId"]): string | 
   if (value === undefined || value === null) return null;
   const trimmed = String(value).trim();
   if (!trimmed) return null;
-  if (!UUID_PATTERN.test(trimmed)) {
+  if (!isUuid(trimmed)) {
     throw new ValidationError("That property id isn't valid.", {
       propertyId: ["Use the UUID of a property you have access to."],
     });

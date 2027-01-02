@@ -1,3 +1,4 @@
+import { isUuid } from "@/server/validation/uuid";
 import { and, asc, desc, eq, gte, inArray, isNull, lte, sql, type SQL } from "drizzle-orm";
 import { db } from "@/server/db";
 import {
@@ -95,15 +96,10 @@ const METRIC_KINDS: readonly MetricKind[] = ["measurement", "currency", "count",
 const AGGREGATIONS: readonly Aggregation[] = ["sum", "avg", "last", "max", "min"];
 const BUCKETS: readonly SeriesBucket[] = ["day", "week", "month"];
 
-const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const MAX_VALUE = 1_000_000_000_000;
 const MAX_SERIES_BUCKETS = 5000;
 
-function isUuid(value: string): boolean {
-  return UUID_PATTERN.test(value);
-}
 
 function parseMetricKind(value: unknown): MetricKind {
   if (typeof value === "string" && (METRIC_KINDS as readonly string[]).includes(value)) {

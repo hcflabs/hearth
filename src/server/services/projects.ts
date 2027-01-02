@@ -1,3 +1,4 @@
+import { isUuid } from "@/server/validation/uuid";
 import { and, asc, desc, eq, getTableColumns, ilike, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import { db } from "@/server/db";
 import { attachments } from "@/server/db/schema/attachments";
@@ -94,12 +95,7 @@ const PROJECT_STATUSES: readonly ProjectStatus[] = [
 const PROJECT_PRIORITIES: readonly ProjectPriority[] = ["low", "medium", "high", "urgent"];
 const TASK_STATUSES: readonly TaskStatus[] = ["todo", "in_progress", "blocked", "done"];
 
-const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function isUuid(value: string): boolean {
-  return UUID_PATTERN.test(value);
-}
 
 function parseProjectStatus(value: unknown): ProjectStatus {
   if (typeof value === "string" && (PROJECT_STATUSES as readonly string[]).includes(value)) {

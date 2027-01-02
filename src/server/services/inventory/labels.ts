@@ -1,3 +1,4 @@
+import { isUuid } from "@/server/validation/uuid";
 import { eq } from "drizzle-orm";
 import { toDataURL } from "qrcode";
 import { db } from "@/server/db";
@@ -16,13 +17,8 @@ export interface ItemLabel {
   qrDataUrl: string;
 }
 
-const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_TAG_ATTEMPTS = 5;
 
-function isUuid(value: string): boolean {
-  return UUID_PATTERN.test(value);
-}
 
 function isUniqueViolation(error: unknown): boolean {
   const candidates = [

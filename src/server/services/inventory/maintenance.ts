@@ -1,3 +1,4 @@
+import { isUuid } from "@/server/validation/uuid";
 import { and, asc, desc, eq, isNull, sql, type SQL } from "drizzle-orm";
 import { db } from "@/server/db";
 import {
@@ -84,8 +85,6 @@ export interface LogMaintenanceInput {
 const TIME_INTERVAL_UNITS: readonly IntervalUnit[] = ["days", "weeks", "months", "years"];
 const MILEAGE_INTERVAL_UNITS: readonly IntervalUnit[] = ["miles", "kilometers"];
 const TRIGGER_TYPES: readonly TriggerType[] = ["time", "mileage", "manual"];
-const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 interface DateParts {
@@ -310,9 +309,6 @@ function normalizePartsNeeded(value: unknown): string[] | null {
   return cleaned.length > 0 ? cleaned : null;
 }
 
-function isUuid(value: string): boolean {
-  return UUID_PATTERN.test(value);
-}
 
 async function getRawPlan(planId: string): Promise<MaintenancePlan> {
   if (!planId || !isUuid(planId)) {
