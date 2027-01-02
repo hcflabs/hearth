@@ -17,7 +17,6 @@ import { assertScopes } from "@/server/auth/scopes";
 import { config } from "@/server/config";
 import {
   ConflictError,
-  ForbiddenError,
   NotFoundError,
   ValidationError,
 } from "@/server/http/errors";
@@ -946,11 +945,10 @@ export async function deleteRoomProjectLink(
   roomId: string,
   linkId: string,
 ): Promise<void> {
-  const room = await loadRecordForActor(actor, "room", roomId, "write", {
+  const link = await loadRecordForActor(actor, "room_project", linkId, "write", {
     requiredScopes: ["write:room_project"],
   });
-  const link = await loadRecordForActor(actor, "room_project", linkId, "write");
-  if (link.roomId !== roomId || link.propertyId !== room.propertyId) {
+  if (link.roomId !== roomId) {
     throw new NotFoundError("We couldn't find that link on this room.");
   }
 
@@ -959,7 +957,7 @@ export async function deleteRoomProjectLink(
     .where(and(eq(roomProjects.id, linkId), eq(roomProjects.roomId, roomId)));
 
   await writeAudit(actor, {
-    propertyId: room.propertyId,
+    propertyId: link.propertyId,
     action: "room_project_link.delete",
     entityType: "room_project_link",
     entityId: linkId,
@@ -1007,11 +1005,8 @@ export async function getRoomMedia(
   roomId: string,
   mediaId: string,
 ): Promise<RoomMediaView> {
-  const room = await loadRecordForActor(actor, "room", roomId, "read", {
-    requiredScopes: ["read:room_media"],
-  });
   const media = await loadRecordForActor(actor, "room_media", mediaId, "read");
-  if (media.roomId !== room.id || media.propertyId !== room.propertyId) {
+  if (media.roomId !== roomId) {
     throw new NotFoundError("We couldn't find that photo.");
   }
   return serializeRoomMedia(media);
@@ -1125,11 +1120,8 @@ export async function updateRoomMedia(
   mediaId: string,
   input: UpdateRoomMediaInput,
 ): Promise<RoomMediaView> {
-  const room = await loadRecordForActor(actor, "room", roomId, "write", {
-    requiredScopes: ["write:room_media"],
-  });
   const media = await loadRecordForActor(actor, "room_media", mediaId, "write");
-  if (media.roomId !== room.id || media.propertyId !== room.propertyId) {
+  if (media.roomId !== roomId) {
     throw new NotFoundError("We couldn't find that photo.");
   }
 
@@ -1151,7 +1143,7 @@ export async function updateRoomMedia(
   if (!updated) throw new NotFoundError("We couldn't find that photo.");
 
   await writeAudit(actor, {
-    propertyId: room.propertyId,
+    propertyId: media.propertyId,
     action: "room_media_asset.update",
     entityType: "room_media_asset",
     entityId: media.id,
@@ -1166,11 +1158,8 @@ export async function deleteRoomMedia(
   roomId: string,
   mediaId: string,
 ): Promise<void> {
-  const room = await loadRecordForActor(actor, "room", roomId, "write", {
-    requiredScopes: ["write:room_media"],
-  });
   const media = await loadRecordForActor(actor, "room_media", mediaId, "write");
-  if (media.roomId !== room.id || media.propertyId !== room.propertyId) {
+  if (media.roomId !== roomId) {
     throw new NotFoundError("We couldn't find that photo.");
   }
 
@@ -1186,11 +1175,11 @@ export async function deleteRoomMedia(
   }
 
   await writeAudit(actor, {
-    propertyId: room.propertyId,
+    propertyId: media.propertyId,
     action: "room_media_asset.delete",
     entityType: "room_media_asset",
     entityId: media.id,
-    diff: { roomId: room.id, category: media.category, filename: media.filename },
+    diff: { roomId: media.roomId, category: media.category, filename: media.filename },
   });
 }
 
@@ -1200,11 +1189,8 @@ async function openRoomMediaFile(
   mediaId: string,
   thumbnail: boolean,
 ): Promise<RoomMediaDownload> {
-  const room = await loadRecordForActor(actor, "room", roomId, "read", {
-    requiredScopes: ["read:room_media"],
-  });
   const media = await loadRecordForActor(actor, "room_media", mediaId, "read");
-  if (media.roomId !== room.id || media.propertyId !== room.propertyId) {
+  if (media.roomId !== roomId) {
     throw new NotFoundError("We couldn't find that photo.");
   }
   const storageKey = thumbnail ? media.thumbnailStorageKey : media.storageKey;

@@ -8,11 +8,9 @@ import {
   maintenancePlans,
 } from "@/server/db/schema/inventory";
 import { projects, tasks } from "@/server/db/schema/projects";
-import { properties } from "@/server/db/schema/properties";
 import type { Actor } from "@/server/auth/types";
 import { assertScopes } from "@/server/auth/scopes";
 import { config } from "@/server/config";
-import { NotFoundError } from "@/server/http/errors";
 import type { EffectivePropertyRole } from "./authorization";
 import { loadRecordForActor } from "./recordAccess";
 import { addDaysDateOnly, todayDateOnly } from "./inventory/maintenance";

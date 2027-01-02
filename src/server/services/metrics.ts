@@ -596,13 +596,13 @@ export async function updateReading(
   readingId: string,
   input: UpdateReadingInput,
 ): Promise<ReadingView> {
+  const existing = await loadRecordForActor(actor, "metric_reading", readingId, "write");
+  if (existing.metricId !== metricId) {
+    throw new NotFoundError("We couldn't find that reading.");
+  }
   const metric = await loadRecordForActor(actor, "metric", metricId, "write", {
     requiredScopes: ["write:metric_reading"],
   });
-  const existing = await loadRecordForActor(actor, "metric_reading", readingId, "write");
-  if (existing.metricId !== metric.id || existing.propertyId !== metric.propertyId) {
-    throw new NotFoundError("We couldn't find that reading.");
-  }
 
   const updates: Partial<typeof metricReadings.$inferInsert> = {};
   const diff: Record<string, { from: unknown; to: unknown }> = {};
@@ -657,13 +657,13 @@ export async function deleteReading(
   metricId: string,
   readingId: string,
 ): Promise<ReadingView> {
+  const existing = await loadRecordForActor(actor, "metric_reading", readingId, "write");
+  if (existing.metricId !== metricId) {
+    throw new NotFoundError("We couldn't find that reading.");
+  }
   const metric = await loadRecordForActor(actor, "metric", metricId, "write", {
     requiredScopes: ["write:metric_reading"],
   });
-  const existing = await loadRecordForActor(actor, "metric_reading", readingId, "write");
-  if (existing.metricId !== metric.id || existing.propertyId !== metric.propertyId) {
-    throw new NotFoundError("We couldn't find that reading.");
-  }
   const deletedRows = await db
     .delete(metricReadings)
     .where(eq(metricReadings.id, readingId))

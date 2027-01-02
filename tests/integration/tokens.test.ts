@@ -6,7 +6,7 @@ import { auditEvents } from "@/server/db/schema/audit";
 import { account, session, user } from "@/server/db/schema/auth";
 import { apiTokens, properties, propertyMembers } from "@/server/db/schema/properties";
 import type { Actor } from "@/server/auth/types";
-import { ForbiddenError, NotFoundError, ValidationError } from "@/server/http/errors";
+import { NotFoundError, ValidationError } from "@/server/http/errors";
 import { requirePropertyAccess } from "@/server/services/authorization";
 import {
   createTokenKey,

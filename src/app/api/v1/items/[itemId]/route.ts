@@ -15,7 +15,7 @@ export const GET = apiHandler(async (request: Request, context: RouteContext) =>
   requireActor(actor);
   const { itemId } = await context.params;
   const item = await getItem(actor, itemId);
-  const roomLinks = await listItemRooms(actor, itemId);
+  const roomLinks = await listItemRooms(actor, itemId, { requiredScopes: ["read:item"] });
   return jsonOk({ item, roomLinks });
 });
 

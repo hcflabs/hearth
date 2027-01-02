@@ -4,8 +4,8 @@ import { db } from "@/server/db";
 import { itemRoomLinks } from "@/server/db/schema/inventory";
 import { rooms, type RoomType } from "@/server/db/schema/rooms";
 import type { Actor } from "@/server/auth/types";
-import { ConflictError, InsufficientScopeError, NotFoundError, ValidationError } from "@/server/http/errors";
-import { hasApiTokenScope, scopeDeniedMessage } from "@/server/auth/scopes";
+import { ConflictError, NotFoundError, ValidationError } from "@/server/http/errors";
+import type { ApiTokenScope } from "@/server/auth/scopes";
 import { writeAudit } from "../audit";
 import { loadRecordForActor } from "../recordAccess";
 
@@ -123,20 +123,11 @@ function toView(row: {
 export async function listItemRooms(
   actor: Actor,
   itemId: string,
+  options: { requiredScopes?: readonly ApiTokenScope[] } = {},
 ): Promise<ItemRoomLinkView[]> {
-  let requiredScopes: readonly ["read:item_room_link"] | readonly ["read:item"] = ["read:item"];
-  if (actor.token) {
-    if (hasApiTokenScope(actor.token.scopes, "read:item_room_link")) {
-      requiredScopes = ["read:item_room_link"];
-    } else if (!hasApiTokenScope(actor.token.scopes, "read:item")) {
-      throw new InsufficientScopeError(
-        scopeDeniedMessage(["read:item_room_link"]),
-        ["read:item_room_link"],
-        ["read:item_room_link"],
-      );
-    }
-  }
-  await loadRecordForActor(actor, "item", itemId, "read", { requiredScopes });
+  await loadRecordForActor(actor, "item", itemId, "read", {
+    requiredScopes: options.requiredScopes ?? ["read:item_room_link"],
+  });
 
   const rows = await db
     .select({
@@ -226,11 +217,10 @@ export async function unlinkItemRoom(
   itemId: string,
   linkId: string,
 ): Promise<void> {
-  const item = await loadRecordForActor(actor, "item", itemId, "write", {
+  const link = await loadRecordForActor(actor, "item_room_link", linkId, "write", {
     requiredScopes: ["write:item_room_link"],
   });
-  const link = await loadRecordForActor(actor, "item_room_link", linkId, "write");
-  if (link.itemId !== itemId || link.propertyId !== item.propertyId) {
+  if (link.itemId !== itemId) {
     throw new NotFoundError("We couldn't find that linked room on this item.");
   }
   await db.delete(itemRoomLinks).where(eq(itemRoomLinks.id, link.id));

@@ -8,9 +8,8 @@ import {
   locations,
   type ItemStatus,
 } from "@/server/db/schema/inventory";
-import { properties } from "@/server/db/schema/properties";
 import type { Actor } from "@/server/auth/types";
-import { NotFoundError, ValidationError } from "@/server/http/errors";
+import { ValidationError } from "@/server/http/errors";
 import {
   EMPTY_CURRENCY_TOTALS,
   type CurrencyTotals,

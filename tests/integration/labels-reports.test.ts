@@ -8,7 +8,7 @@ import { attachments } from "@/server/db/schema/attachments";
 import { items } from "@/server/db/schema/inventory";
 import { properties, propertyMembers } from "@/server/db/schema/properties";
 import type { Actor } from "@/server/auth/types";
-import { ForbiddenError, NotFoundError } from "@/server/http/errors";
+import { NotFoundError } from "@/server/http/errors";
 import { addMember, createProperty, type Property } from "@/server/services/properties";
 import { createTokenKey } from "@/server/services/tokens";
 import { createItem } from "@/server/services/inventory/items";

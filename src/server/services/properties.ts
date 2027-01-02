@@ -190,6 +190,7 @@ export interface PropertySummary {
  * item count. Counts are aggregated only for accessible property IDs.
  */
 export async function listPropertySummaries(actor: Actor): Promise<PropertySummary[]> {
+  assertScopes(actor, ["read:property", "read:property_member", "read:item"]);
   const accessible = await listAccessibleProperties(actor);
   if (accessible.length === 0) return [];
   const ids = accessible.map((property) => property.id);

@@ -52,7 +52,7 @@ export type AttachmentPublic = Omit<Attachment, "storageKey" | "thumbnailStorage
 export async function getItemDetail(actor: Actor, itemId: string): Promise<ItemDetail> {
   const item = await getItem(actor, itemId);
   const [links, loans, maintenancePlans, recentMaintenanceLogs] = await Promise.all([
-    listLinks(actor, itemId),
+    listLinks(actor, itemId, { requiredScopes: ["read:item"] }),
     listLoans(actor, itemId),
     listPlans(actor, item.propertyId, "all", itemId),
     listRecentLogs(actor, item.propertyId, { itemId, limit: 20 }),

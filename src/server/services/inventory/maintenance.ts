@@ -810,7 +810,7 @@ export async function logMaintenance(
 }
 
 export async function listLogs(actor: Actor, planId: string): Promise<MaintenanceLog[]> {
-  const plan = await loadRecordForActor(actor, "maintenance_plan", planId, "read", {
+  await loadRecordForActor(actor, "maintenance_plan", planId, "read", {
     requiredScopes: ["read:maintenance_log"],
   });
   return db

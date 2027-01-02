@@ -3,8 +3,8 @@ import { and, desc, eq, or } from "drizzle-orm";
 import { db } from "@/server/db";
 import { itemLinks, items, type ItemRelation } from "@/server/db/schema/inventory";
 import type { Actor } from "@/server/auth/types";
-import { ConflictError, InsufficientScopeError, NotFoundError, ValidationError } from "@/server/http/errors";
-import { hasApiTokenScope, scopeDeniedMessage } from "@/server/auth/scopes";
+import { ConflictError, NotFoundError, ValidationError } from "@/server/http/errors";
+import type { ApiTokenScope } from "@/server/auth/scopes";
 import { writeAudit } from "../audit";
 import { loadRecordForActor } from "../recordAccess";
 import { updateItem } from "./items";
@@ -191,20 +191,14 @@ export async function unlinkItem(actor: Actor, linkId: string): Promise<void> {
   });
 }
 
-export async function listLinks(actor: Actor, itemId: string): Promise<ItemLinkView[]> {
-  let requiredScopes: readonly ["read:item_link"] | readonly ["read:item"] = ["read:item"];
-  if (actor.token) {
-    if (hasApiTokenScope(actor.token.scopes, "read:item_link")) {
-      requiredScopes = ["read:item_link"];
-    } else if (!hasApiTokenScope(actor.token.scopes, "read:item")) {
-      throw new InsufficientScopeError(
-        scopeDeniedMessage(["read:item_link"]),
-        ["read:item_link"],
-        ["read:item_link"],
-      );
-    }
-  }
-  const item = await loadRecordForActor(actor, "item", itemId, "read", { requiredScopes });
+export async function listLinks(
+  actor: Actor,
+  itemId: string,
+  options: { requiredScopes?: readonly ApiTokenScope[] } = {},
+): Promise<ItemLinkView[]> {
+  const item = await loadRecordForActor(actor, "item", itemId, "read", {
+    requiredScopes: options.requiredScopes ?? ["read:item_link"],
+  });
   if (item.archivedAt) throw new NotFoundError("We couldn't find that item.");
 
   const rows = await db
