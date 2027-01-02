@@ -90,7 +90,7 @@ fails loudly.
 - `pull_request` to `main` -> **validate** job only (read-only):
   `helm lint --strict` (default + `values-prod.yaml`), `helm template`
   (default, ingress+HPA, prod) piped into
-  `kubeconform -strict -kubernetes-version 1.30.0`, a dry-run print of the
+  `kubeconform -strict -kubernetes-version 1.38.0`, a dry-run print of the
   next chart version computed from `origin/main..HEAD`, and a packaged-chart
   smoke test (`helm package` -> `helm repo index` -> loopback HTTP repository
   -> `helm repo add` / `helm search repo` / `helm pull` / `helm template`).
@@ -128,7 +128,7 @@ protection.
   default, ingress, HPA, ingress+HPA and production overlay; required
   labels/annotations; guard tests), then `helm lint --strict` (default +
   production values), `helm template` + `kubeconform -strict -kubernetes-version
-  1.30.0` for default/ingress+HPA/production scenarios, and negative render
+  1.38.0` for default/ingress+HPA/production scenarios, and negative render
   checks proving missing required values, schema violations and invalid image
   references fail. Running the unittest suite first makes stale golden
   snapshots fail fast with an actionable `--update-golden` instruction.
@@ -360,6 +360,23 @@ automation token, tag-triggered workflows such as Hearth Image (`v*` and
 `kubeconform` is downloaded from its pinned GitHub release (`v0.8.0`) and
 verified against a hard-coded SHA-256 checksum instead of pulling an
 unpinned action or `latest` binary.
+
+## Pinned CI tool and runtime versions
+
+- GitHub Actions are pinned to full commit SHAs (`actions/checkout` v7.0.1,
+  `actions/setup-node` v7.2.0, `actions/cache` v6.1.0, `azure/setup-helm`
+  v5.1.0, Docker and Trivy actions as pinned in the workflows).
+- Chart tooling: Helm v4.3.3, kubeconform v0.8.0, chart-testing v3.15.0,
+  kind v0.33.0, helm-unittest v1.3.0, yamllint 1.38.0, yamale 6.1.0.
+- Kubernetes manifest validation targets `1.38.0`.
+- Trivy CLI and `aquasecurity/trivy-action` are pinned to v0.77.0 / v0.36.0.
+- Node.js is pinned to `22.24.0` in CI and `node:22.24-alpine` in the
+  Dockerfile stages. Node 22 remains supported until 2027-04-30; the Node 26
+  LTS major upgrade is deliberately held for a separate migration because it
+  requires the `@types/node` major bump and native dependency rebuilds.
+- PostgreSQL stays on `postgres:16-alpine` (supported until 2028-11-09).
+  PostgreSQL 19 is a major upgrade deliberately held for a separate change.
+- The Dockerfile frontend syntax is pinned to `docker/dockerfile:1.29.0`.
 
 ## Fork PR safety
 

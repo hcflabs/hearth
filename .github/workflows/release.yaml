@@ -97,7 +97,7 @@ jobs:
       - name: Install Helm
         uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
-          version: v3.22.2
+          version: v4.3.3
 
       - name: Install kubeconform
         run: |
@@ -122,13 +122,13 @@ jobs:
         run: |
           set -euo pipefail
           helm template hearth charts/hearth --namespace hearth \
-            | kubeconform -strict -kubernetes-version 1.30.0 -summary
+            | kubeconform -strict -kubernetes-version 1.38.0 -summary
           helm template hearth charts/hearth --namespace hearth \
             --set ingress.enabled=true --set hpa.enabled=true \
-            | kubeconform -strict -kubernetes-version 1.30.0 -summary
+            | kubeconform -strict -kubernetes-version 1.38.0 -summary
           helm template hearth charts/hearth --namespace hearth \
             -f charts/hearth/values-prod.yaml \
-            | kubeconform -strict -kubernetes-version 1.30.0 -summary
+            | kubeconform -strict -kubernetes-version 1.38.0 -summary
 
       - name: Preview next chart version (dry run)
         run: |
@@ -175,7 +175,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && inputs.dry_run != 'true'
         uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
-          version: v3.22.2
+          version: v4.3.3
 
       - name: Compute next chart version
         id: version
@@ -377,7 +377,7 @@ jobs:
       - name: Install Helm
         uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
-          version: v3.22.2
+          version: v4.3.3
 
       - name: Verify release tag and GitHub Release exist
         id: release_info

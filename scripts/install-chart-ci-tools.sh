@@ -4,8 +4,8 @@
 # hard-coded SHA-256 checksums. Existing binaries are reused on cache hits.
 set -euo pipefail
 
-HELM_VERSION="${HELM_VERSION:-v3.22.2}"
-HELM_SHA256="${HELM_SHA256:-ceb5ab7ba9f8e973a79c23fe68b5932dbf4f943cb2de0679aaf54e68794a9ffd}"
+HELM_VERSION="${HELM_VERSION:-v4.3.3}"
+HELM_SHA256="${HELM_SHA256:-6cdf79e68da335e67f615c89c9ff090ff4733dbfef5ee8fd5f93ffbdd7460656}"
 KUBECONFORM_VERSION="${KUBECONFORM_VERSION:-v0.8.0}"
 KUBECONFORM_SHA256="${KUBECONFORM_SHA256:-9bc2bffbf71f261128533edaf912153948b7ff238f9a531ae6d34466ec287883}"
 CT_VERSION="${CT_VERSION:-v3.15.0}"
@@ -85,7 +85,10 @@ fi
 
 if ! "${BIN_DIR}/helm" plugin list 2>/dev/null | awk -v name="unittest" '$1 == name {print $2}' | grep -qx "${HELM_UNITTEST_VERSION#v}"; then
   "${BIN_DIR}/helm" plugin uninstall unittest >/dev/null 2>&1 || true
-  "${BIN_DIR}/helm" plugin install "${HELM_UNITTEST_REPO}" --version "${HELM_UNITTEST_VERSION}"
+  # Helm 4 verifies plugin signatures by default; the upstream helm-unittest
+  # source has no signature metadata, so opt out explicitly (the plugin
+  # tarball checksum is still validated by Helm).
+  "${BIN_DIR}/helm" plugin install "${HELM_UNITTEST_REPO}" --version "${HELM_UNITTEST_VERSION}" --verify=false
 fi
 
 export PATH="${BIN_DIR}:${VENV_DIR}/bin:${PATH}"
