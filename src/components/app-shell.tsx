@@ -43,7 +43,7 @@ import {
 } from "@/components/ui/breadcrumb";
 import type { PlaceOption } from "@/lib/place-filter";
 import { CommandPalette } from "@/components/command-palette";
-import { GitHubLinks, GitHubRepoLink } from "@/components/github-links";
+import { GitHubRepoLink } from "@/components/github-links";
 import { NAV_ICONS } from "@/components/nav-icons";
 import {
   extractPropertySlug,
@@ -363,7 +363,6 @@ function SidebarPanel({
       </nav>
 
       <div className="space-y-1 border-t border-sidebar-border px-3 py-3">
-        <GitHubLinks className="mb-2 border-b border-sidebar-border pb-2" />
         <SidebarLink
           item={settingsItem}
           pathname={pathname}
