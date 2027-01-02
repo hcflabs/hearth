@@ -6,6 +6,7 @@ import { readSearchParams } from "@/server/search-params";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PageHeader } from "@/components/empty-state";
+import { AboutPanel } from "@/components/settings/about-panel";
 import { AppearancePanel } from "@/components/settings/appearance-panel";
 import { ProfileForm } from "@/components/settings/profile-form";
 import { SessionTable, type SessionRow } from "@/components/settings/session-table";
@@ -20,7 +21,7 @@ import { DEMO_SESSION_ID } from "@/demo/constants";
 
 const demoMode = config.DEMO_MODE;
 
-const TAB_VALUES = new Set(["profile", "sessions", "token-keys", "appearance"]);
+const TAB_VALUES = new Set(["profile", "sessions", "token-keys", "appearance", "about"]);
 
 export const metadata = {
   title: `Settings · ${process.env.NEXT_PUBLIC_APP_NAME || "Hearth"}`,
@@ -103,6 +104,7 @@ async function Content({ searchParams }: PageProps) {
           <TabsTrigger value="sessions">Sessions</TabsTrigger>
           <TabsTrigger value="token-keys">API token keys</TabsTrigger>
           <TabsTrigger value="appearance">Appearance</TabsTrigger>
+          <TabsTrigger value="about">About</TabsTrigger>
         </TabsList>
 
         <TabsContent value="profile" className="mt-2">
@@ -122,6 +124,10 @@ async function Content({ searchParams }: PageProps) {
 
         <TabsContent value="appearance" className="mt-2">
           <AppearancePanel />
+        </TabsContent>
+
+        <TabsContent value="about" className="mt-2">
+          <AboutPanel />
         </TabsContent>
       </Tabs>
     </div>
