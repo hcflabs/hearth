@@ -53,6 +53,13 @@ import {
   visibleNavGroups,
   type NavItem,
 } from "@/components/nav";
+import { SidebarNav } from "@/components/sidebar/sidebar-nav";
+import {
+  useNavLayout,
+  type NavLayoutController,
+} from "@/components/sidebar/use-nav-layout";
+import { Toaster } from "@/components/ui/sonner";
+import type { NavLayout } from "@/lib/nav-layout";
 
 type PropertyOption = PlaceOption;
 
@@ -65,6 +72,7 @@ interface ShellActor {
 interface AppShellProps {
   actor: ShellActor;
   properties: PropertyOption[];
+  navLayout: NavLayout;
   children: ReactNode;
 }
 
@@ -318,12 +326,15 @@ function SidebarPanel({
   actor,
   pathname,
   onNavigate,
+  controller,
 }: {
   actor: ShellActor;
   pathname: string;
   onNavigate: () => void;
+  controller: NavLayoutController;
 }) {
-  const groups = visibleNavGroups(actor.isAdmin);
+  const adminItems =
+    visibleNavGroups(actor.isAdmin).find((group) => group.key === "admin")?.items ?? [];
   const settingsItem = visibleFooterNav();
 
   return (
@@ -343,32 +354,12 @@ function SidebarPanel({
         </Link>
       </div>
 
-      <nav aria-label="Main" className="flex-1 space-y-5 overflow-y-auto px-3 pb-4">
-        {groups.map((group) => (
-          <div
-            key={group.key}
-            className={
-              group.key === "admin"
-                ? "border-t border-sidebar-border pt-4"
-                : undefined
-            }
-          >
-            <p className="px-3 pb-2 text-[0.65rem] font-medium uppercase tracking-[0.18em] text-muted-foreground">
-              {group.label}
-            </p>
-            <div className="space-y-1">
-              {group.items.map((item) => (
-                <SidebarLink
-                  key={item.href}
-                  item={item}
-                  pathname={pathname}
-                  onNavigate={onNavigate}
-                />
-              ))}
-            </div>
-          </div>
-        ))}
-      </nav>
+      <SidebarNav
+        pathname={pathname}
+        controller={controller}
+        onNavigate={onNavigate}
+        adminItems={adminItems}
+      />
 
       <div className="space-y-1 border-t border-sidebar-border px-3 py-3">
         <SidebarLink
@@ -382,9 +373,10 @@ function SidebarPanel({
   );
 }
 
-export function AppShell({ actor, properties, children }: AppShellProps) {
+export function AppShell({ actor, properties, navLayout, children }: AppShellProps) {
   const pathname = usePathname();
   const router = useRouter();
+  const controller = useNavLayout(navLayout);
   const currentSlug = extractPropertySlug(pathname);
   const activeSlug = currentSlug ?? properties[0]?.slug ?? null;
   const activePropertyName =
@@ -424,6 +416,7 @@ export function AppShell({ actor, properties, children }: AppShellProps) {
             actor={actor}
             pathname={pathname}
             onNavigate={() => setMobileNavOpen(false)}
+            controller={controller}
           />
         </aside>
       )}
@@ -463,6 +456,7 @@ export function AppShell({ actor, properties, children }: AppShellProps) {
                 actor={actor}
                 pathname={pathname}
                 onNavigate={() => setMobileNavOpen(false)}
+                controller={controller}
               />
             </SheetContent>
           </Sheet>
@@ -571,6 +565,8 @@ export function AppShell({ actor, properties, children }: AppShellProps) {
         properties={properties}
         isAdmin={actor.isAdmin}
       />
+
+      <Toaster />
     </div>
   );
 }

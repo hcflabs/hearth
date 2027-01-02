@@ -75,6 +75,8 @@ const ACTION_LABELS: Record<string, string> = {
   "user.create": "Person invited",
   "user.ban": "Person suspended",
   "user.unban": "Person restored",
+  "user.sidebar": "Sidebar rearranged",
+  "user.sidebar_reset": "Sidebar reset",
   "pet.create": "Pet added",
   "pet.update": "Pet updated",
   "pet.archive": "Pet archived",

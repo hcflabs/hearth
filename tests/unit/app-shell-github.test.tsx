@@ -2,6 +2,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
 import { AppShell } from "@/components/app-shell";
 import { AboutPanel } from "@/components/settings/about-panel";
+import { ThemeProvider } from "@/components/theme-provider";
+import { DEFAULT_NAV_LAYOUT } from "@/lib/nav-layout";
 
 vi.mock("next/navigation", () => ({
   usePathname: () => "/settings",
@@ -10,12 +12,15 @@ vi.mock("next/navigation", () => ({
 
 it("keeps GitHub links out of the sidebar while preserving their new homes", () => {
   const html = renderToStaticMarkup(
-    <AppShell
-      actor={{ name: "Test resident", email: "resident@example.test", isAdmin: false }}
-      properties={[]}
-    >
-      <AboutPanel />
-    </AppShell>,
+    <ThemeProvider>
+      <AppShell
+        actor={{ name: "Test resident", email: "resident@example.test", isAdmin: false }}
+        properties={[]}
+        navLayout={DEFAULT_NAV_LAYOUT}
+      >
+        <AboutPanel />
+      </AppShell>
+    </ThemeProvider>,
   );
   const sidebar = html.slice(html.indexOf("<aside"), html.indexOf("</aside>"));
   const header = html.slice(html.indexOf("<header"), html.indexOf("</header>"));

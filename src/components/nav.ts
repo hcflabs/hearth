@@ -15,6 +15,8 @@ export interface NavItem {
   label: string;
   href: string;
   icon: NavIcon;
+  /** Stable id for customizable Household items. Persisted in the sidebar layout. */
+  id?: string;
 }
 
 export type NavGroupKey = "household" | "admin";
@@ -26,15 +28,20 @@ export interface NavGroup {
 }
 
 const HOUSEHOLD_NAV: readonly NavItem[] = [
-  { label: "Overview", href: "/", icon: "overview" },
-  { label: "Inventory", href: "/inventory", icon: "inventory" },
-  { label: "Projects", href: "/projects", icon: "projects" },
-  { label: "Rooms", href: "/rooms", icon: "rooms" },
-  { label: "Pets", href: "/pets", icon: "pets" },
-  { label: "Sitting instructions", href: "/sitting-instructions", icon: "sitting" },
-  { label: "Metrics", href: "/metrics", icon: "metrics" },
-  { label: "Datasets", href: "/datasets", icon: "datasets" },
-  { label: "Booklets", href: "/booklets", icon: "booklets" },
+  { id: "overview", label: "Overview", href: "/", icon: "overview" },
+  { id: "inventory", label: "Inventory", href: "/inventory", icon: "inventory" },
+  { id: "projects", label: "Projects", href: "/projects", icon: "projects" },
+  { id: "rooms", label: "Rooms", href: "/rooms", icon: "rooms" },
+  { id: "pets", label: "Pets", href: "/pets", icon: "pets" },
+  {
+    id: "sitting-instructions",
+    label: "Sitting instructions",
+    href: "/sitting-instructions",
+    icon: "sitting",
+  },
+  { id: "metrics", label: "Metrics", href: "/metrics", icon: "metrics" },
+  { id: "datasets", label: "Datasets", href: "/datasets", icon: "datasets" },
+  { id: "booklets", label: "Booklets", href: "/booklets", icon: "booklets" },
 ];
 
 const SETTINGS_NAV: NavItem = {
@@ -77,6 +84,16 @@ export function visibleNav(isAdmin: boolean): NavItem[] {
 /** Footer destination pinned at the bottom of the sidebar. */
 export function visibleFooterNav(): NavItem {
   return SETTINGS_NAV;
+}
+
+/** The customizable Household items, in default order. */
+export function householdNavItems(): NavItem[] {
+  return [...HOUSEHOLD_NAV];
+}
+
+/** Looks up a customizable Household item by its stable id. */
+export function navItemById(id: string): NavItem | undefined {
+  return HOUSEHOLD_NAV.find((item) => item.id === id);
 }
 
 /** Returns the slug for `/p/<slug>/...` paths, or null outside a property. */

@@ -12,6 +12,31 @@ import { handleRoomsApi } from "@/demo/rooms";
 
 type Json = Record<string, unknown>;
 
+const DEMO_SIDEBAR_KEY = "hearth-demo-sidebar-layout";
+const DEMO_SIDEBAR_ORDER = [
+  "overview",
+  "inventory",
+  "projects",
+  "rooms",
+  "pets",
+  "sitting-instructions",
+  "metrics",
+  "datasets",
+  "booklets",
+];
+
+function readDemoSidebar(): Json {
+  try {
+    const raw = sessionStorage.getItem(DEMO_SIDEBAR_KEY);
+    if (!raw) return { version: 1, pinned: [], order: DEMO_SIDEBAR_ORDER, hidden: [] };
+    const parsed: unknown = JSON.parse(raw);
+    if (parsed && typeof parsed === "object") return parsed as Json;
+  } catch {
+    // Fall through to the default layout.
+  }
+  return { version: 1, pinned: [], order: DEMO_SIDEBAR_ORDER, hidden: [] };
+}
+
 function jsonResponse(body: unknown, status = 200, contentType = "application/json"): Response {
   return new Response(typeof body === "string" ? body : JSON.stringify(body), {
     status,
@@ -127,6 +152,20 @@ async function routeApi(method: string, path: string, search: string, body: Json
   // Account and profile.
   if (path === "/api/v1/account/profile") {
     return jsonResponse({ profile: { ...demoUser(), name: typeof body.name === "string" ? body.name : DEMO_ADMIN.name } });
+  }
+  // Sidebar layout. The static demo keeps it in sessionStorage so changes
+  // last until reload.
+  if (path === "/api/v1/account/sidebar") {
+    const stored = readDemoSidebar();
+    if (method === "DELETE") {
+      sessionStorage.removeItem(DEMO_SIDEBAR_KEY);
+      return jsonResponse({ layout: { version: 1, pinned: [], order: DEMO_SIDEBAR_ORDER, hidden: [] } });
+    }
+    if (method === "PUT") {
+      sessionStorage.setItem(DEMO_SIDEBAR_KEY, JSON.stringify(body));
+      return jsonResponse({ layout: body });
+    }
+    return jsonResponse({ layout: stored });
   }
   if (path.startsWith("/api/v1/account/sessions")) {
     return jsonResponse({ sessions: [demoSession()] });
