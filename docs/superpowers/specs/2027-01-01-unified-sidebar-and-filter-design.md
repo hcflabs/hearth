@@ -116,7 +116,7 @@ Rules:
 | Block | Label | Items (sentence case) |
 | --- | --- | --- |
 | Brand | — | Hearth wordmark → `/` |
-| Group | `EVERYTHING` | Overview, Inventory, Projects, Rooms, Pets, Sitting instructions, Metrics, Datasets, Booklets |
+| Group | `HOUSEHOLD` | Overview, Inventory, Projects, Rooms, Pets, Sitting instructions, Metrics, Datasets, Booklets |
 | Group | `PLACES` | Places (`/properties`) |
 | Group (app admins only) | `ADMIN` | Admin (`/admin`), separated by a warm border |
 | Footer | — | Settings pinned at the bottom, GitHub links, user menu (unchanged) |
@@ -129,8 +129,8 @@ Rules:
 
 ### 4.3 Why this grouping
 
-- `EVERYTHING` names the default: each item is a cross-place view of one kind
-  of object. Overview is the everything-at-a-glance dashboard.
+- `HOUSEHOLD` names the default: each item is a cross-place view of one kind
+  of object. Overview is the at-a-glance household dashboard.
 - `PLACES` isolates the one destination that is *about* places themselves
   (manage places, members, settings). It is a lens, not a scope.
 - `ADMIN` and the footer remain exactly as today.
@@ -159,7 +159,7 @@ Rules:
 
 | Option | Description | Trade-off |
 | --- | --- | --- |
-| **A — Everything / Places / Admin (recommended, chosen)** | Flat object list under `EVERYTHING`; `PLACES` as one destination; no dropdown; list-level narrowing. | Slight learning curve on first sight of the `EVERYTHING` label; directly matches the see-everything-then-zoom model. |
+| **A — Household / Places / Admin (recommended, chosen)** | Flat object list under `HOUSEHOLD`; `PLACES` as one destination; no dropdown; list-level narrowing. | Slight learning curve on first sight of the `HOUSEHOLD` label; directly matches the see-everything-then-zoom model. |
 | B — Flat list, no labels | Simply delete the dropdown and prefixing; keep one unlabeled list. | Smallest diff but the place/object relationship stays implicit; nothing teaches the zoom-in path. |
 | C — Place tree in the sidebar | Each place expands to its own Inventory/Projects links. | Reintroduces sectioning and duplicate navigation the brief asks to remove. |
 
@@ -171,7 +171,7 @@ On list pages (Inventory, Projects first; Metrics, Datasets, Rooms, Pets can ado
 the same bar later), directly beneath the page header and above the list:
 
 ```
-Everything you own                                   Import ▾  [New item]
+Things you own                                      Import ▾  [New item]
 Every place you look after, in one list. Narrow by place or room when you want.
 
 ┌────────────────────────────────────────────────────────────────────────┐
@@ -223,7 +223,7 @@ and the mobile sheet can reuse the same pattern.
   remains for API/MCP callers.
 - A place's overview "Inventory"/"Projects" shortcut resolves to the unified
   list with `?place=<slug>` — the zoom-in from a place card. Breadcrumbs stay
-  location-based: `Everything › Inventory`; the narrowing is carried by chips,
+  location-based: `Inventory`; the narrowing is carried by chips,
   not by the breadcrumb.
 
 ### 5.4 Ownership in lists
@@ -246,10 +246,10 @@ and the mobile sheet can reuse the same pattern.
 | State | When | Presentation |
 | --- | --- | --- |
 | Nothing exists | Zero objects, no filters | Existing `EmptyState`: e.g. "Nothing here yet — add your first item." Primary "New item". If the household has no places: "Add a place first" → Places. |
-| Filtered to nothing | Filters applied, zero matches | Filter icon; title "Nothing matches those filters"; copy names the narrowing ("No items in Hallway at Riverside Duplex."); actions **Clear room** (or clear the most specific chip) and **Show everything**. Never "Nothing here yet". |
-| Narrowed to an empty place/room | Place/room exists but has no objects | "Nothing in Kitchen yet"; copy invites widening or adding here; **Show everything** + **Add an item here** (pre-fills place/room on the create form). |
+| Filtered to nothing | Filters applied, zero matches | Filter icon; title "Nothing matches those filters"; copy names the narrowing ("No items in Hallway at Riverside Duplex."); actions **Clear room** (or clear the most specific chip) and **Show all**. Never "Nothing here yet". |
+| Narrowed to an empty place/room | Place/room exists but has no objects | "Nothing in Kitchen yet"; copy invites widening or adding here; **Show all** + **Add an item here** (pre-fills place/room on the create form). |
 | Loading | Server fetch | Existing page skeletons; the narrow bar renders a disabled skeleton state so layout does not jump. |
-| Error | Validation or fetch failure | Inline `role="alert"` block with Retry and **Show everything**; invalid filter values fall back to the unfiltered list with a notice. |
+| Error | Validation or fetch failure | Inline `role="alert"` block with Retry and **Show all**; invalid filter values fall back to the unfiltered list with a notice. |
 
 ### 5.6 Accessibility
 
@@ -268,7 +268,7 @@ and the mobile sheet can reuse the same pattern.
 | --- | --- | --- | --- |
 | `≥1024px` | Persistent 256px sidebar; collapsible as today | One row: Place, Room, More filters, count | Table with sticky-feeling header; horizontal scroll contained in the card |
 | `768–1023px` | Sidebar collapses to a sheet (menu button) | Place + Room stay side by side; More filters and count wrap to a second row; chips wrap | Table becomes horizontally scrollable; generous row height |
-| `<640px` | Sheet with the same grouped list | Page header shows primary action; **Filters** button (with active count badge) opens a bottom sheet containing Place list, Room list, and More filters; footer has **Show everything** and **Done**. Chips scroll horizontally beneath the header | Stacked cards; place badge on every card; chip remove buttons get a larger touch target |
+| `<640px` | Sheet with the same grouped list | Page header shows primary action; **Filters** button (with active count badge) opens a bottom sheet containing Place list, Room list, and More filters; footer has **Show all** and **Done**. Chips scroll horizontally beneath the header | Stacked cards; place badge on every card; chip remove buttons get a larger touch target |
 
 The mobile filter sheet is the same interaction model, not a different one: it
 lists places as radio-style rows ("Any place", each place) and rooms grouped
@@ -292,7 +292,7 @@ bar.
    the unified Inventory list with `?place=lowell-house` already applied. Detail
    pages (`/p/<slug>/inventory/items/<id>`) remain unchanged.
 6. **No matches.** Riverside Duplex › Hallway (empty) → "Nothing matches those
-   filters" with **Clear room** and **Show everything**; the filter bar stays
+   filters" with **Clear room** and **Show all**; the filter bar stays
    visible so the user can edit the chips directly.
 7. **Quick add.** Top-bar Add is enabled everywhere; if the list is narrowed to one
    place, the create form defaults to that place; otherwise the form asks for a
@@ -344,7 +344,7 @@ bar.
    filter values fall back to the unfiltered list with a notice.
 6. **States and create actions:** existing empty state when nothing exists;
    filtered-to-nothing copy names the narrowing and offers Clear room/place and
-   Show everything; New item/project resolves to the effective place when
+   Show all; New item/project resolves to the effective place when
    writable, otherwise the first writable place.
 7. **Tests:** `tests/unit/place-filter.test.ts`, `tests/unit/navigation.test.ts`,
    and `tests/integration/unified-lists.test.ts` cover group labels, Admin

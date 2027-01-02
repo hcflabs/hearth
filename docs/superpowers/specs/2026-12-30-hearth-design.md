@@ -611,7 +611,7 @@ Rules:
 - **Authenticated shell:** collapsible left sidebar plus a top bar.
   - Sidebar top: Hearth wordmark. There is no property dropdown or switcher;
     sidebar destinations are stable global routes.
-  - Grouped navigation with uppercase labels: **EVERYTHING** — Overview,
+  - Grouped navigation with uppercase labels: **HOUSEHOLD** — Overview,
     Inventory, Projects, Rooms, Pets, Sitting instructions, Metrics, Datasets,
     Booklets; **PLACES** —
     Places (`/properties`); **ADMIN** — Admin (`/admin`) for app admins only;
@@ -689,7 +689,7 @@ Rules:
   remains for API/MCP callers.
 - A place's overview "Inventory"/"Projects" shortcut resolves to the unified
   list with `?place=<slug>` — the zoom-in from a place card. Breadcrumbs stay
-  location-based: `Everything › Inventory`; narrowing is carried by chips,
+  location-based, starting at the section: `Inventory › …`; narrowing is carried by chips,
   not by the breadcrumb.
 - Placement: on list pages (Inventory and Projects first; Metrics, Datasets,
   Rooms, Pets may adopt it later), directly beneath the page header and above
@@ -766,7 +766,7 @@ sidebar or top bar.
   severity with links to the record; metric sparkline/chart cards; recent
   audit activity. Empty states nudge "Add your first item/property".
 - **Inventory list (`/inventory`):** unified flat list of every accessible item
-  across all places. Header "Everything you own" with an optional page-level
+  across all places. Header "Things you own" with an optional page-level
   Place/Room narrowing bar (Place popover, Room popover grouped by place,
   removable chips, live count, mobile bottom sheet). Existing module filters
   (location subtree, category, status, condition, tag, warranty/expiry window,
@@ -776,7 +776,7 @@ sidebar or top bar.
   Value, Warranty, Maintenance, Files. Gallery cards show primary photo, name,
   place, room/location, and badges. By-location view groups by place → building
   → room. Row menu for quick actions; selection reveals a bulk action bar;
-  filtered-to-nothing states offer Clear room/place and Show everything.
+  filtered-to-nothing states offer Clear room/place and Show all.
 - **Item detail:** header with primary photo, name, asset tag, status and
   condition badges, and actions (Edit, QR label, Loan, Add maintenance,
   Archive). Tabs: **Overview** (grouped definition lists: identity,
@@ -988,18 +988,17 @@ Key variables:
 - **Integration:** route handlers and service layer against a disposable
   Postgres database; every domain includes cross-property isolation tests
   (user without membership gets 404/403; list queries don't leak).
-- **E2E (Playwright):** not yet written — `tests/` has no `e2e` folder and
-  `npm run test:e2e` has no suite to run. Intended coverage: bootstrap admin,
-  sign in, create a property, invite a second user, navigate every primary
-  route, verify the grouped sidebar (EVERYTHING / PLACES / ADMIN), unified
-  lists show place ownership, and Place/Room filters narrow without changing
-  sidebar destinations, role-based controls hide/show correctly, CRUD
-  item/project/metric/dataset, maintenance plans and logs, attachments, QR
-  labels, insurance report, import dry-run and commit, export round-trip,
-  token-key auth, attachment auth, and admin user management.
-- **Quality gates:** `npm run lint`, `npm run typecheck`, `npm test` (unit and
-  integration); CI runs these on push/PR. `npm run test:e2e` is defined but
-  currently has no suite.
+- **E2E (Playwright):** bootstrap admin, sign in, create a property, invite a
+  second user, navigate every primary route, verify the grouped sidebar
+  (HOUSEHOLD / PLACES / ADMIN), unified lists show place ownership, and
+  Place/Room filters narrow without changing sidebar destinations, role-based
+  controls hide/show correctly, CRUD item/project/metric/dataset, create a
+  maintenance plan and log a completion, upload a photo and a receipt, set a
+  primary photo, generate a QR label, print the insurance report, import
+  dry-run and commit, export round-trip, token-key auth, attachment auth, admin
+  user management.
+- **Quality gates:** `npm run lint`, `npm run typecheck`, `npm test`,
+  `npm run test:e2e`; GitHub Actions workflow runs them on push/PR.
 - **Manual acceptance before "done":** all primary flows work in Docker
   Compose, env-var OAuth enables provider buttons, non-member isolation,
   export/import bundle round-trip, backups restore.

@@ -27,7 +27,7 @@ Inventory and Projects add optional `?place=<property-slug>` and
 `src/components/list/place-room-filter-bar.tsx`; legacy `/p/<slug>/inventory`
 and `/p/<slug>/projects` URLs redirect to the unified lists with `?place=`.
 The sidebar groups are defined in `src/components/nav.ts`
-(`visibleNavGroups`: EVERYTHING / PLACES / ADMIN). Sitting instructions are a
+(`visibleNavGroups`: HOUSEHOLD / PLACES / ADMIN). Sitting instructions are a
 top-level destination at `/sitting-instructions`, reachable from the sidebar
 and the Pets page header; per-pet notes appear on the pet detail page as
 supplementary notes. See the

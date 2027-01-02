@@ -544,7 +544,7 @@
   function activeChipsCount() { return (state.place ? 1 : 0) + (state.room ? 1 : 0); }
 
   /* ---------- Sidebar ---------- */
-  var NAV_EVERYTHING = [
+  var NAV_HOUSEHOLD = [
     { key: 'overview', label: 'Overview', icon: 'overview' },
     { key: 'inventory', label: 'Inventory', icon: 'inventory' },
     { key: 'projects', label: 'Projects', icon: 'projects' },
@@ -578,8 +578,8 @@
         '</a>' +
       '</div>' +
       '<nav class="side-scroll" aria-label="Main">' +
-        '<p class="group-label first">EVERYTHING</p>' +
-        group(NAV_EVERYTHING) +
+        '<p class="group-label first">HOUSEHOLD</p>' +
+        group(NAV_HOUSEHOLD) +
         '<p class="group-label">PLACES</p>' +
         group(NAV_PLACES) +
         '<div class="side-divider"></div>' +
@@ -603,7 +603,7 @@
         '<button class="icon-btn desktop-only" aria-label="Hide sidebar">' + ic('panel', 16) + '</button>' +
         '<button class="icon-btn phone-only" data-act="mobile-nav-open" aria-label="Open navigation">' + ic('menu', 16) + '</button>' +
         '<nav class="crumbs" aria-label="Breadcrumb">' +
-          '<span>Everything</span><span aria-hidden="true">›</span><span class="current">' + sectionLabel + '</span>' +
+          '<span class="current">' + sectionLabel + '</span>' +
         '</nav>' +
         '<div class="top-actions">' +
           '<button class="btn outline sm" aria-label="Search ⌘K">' + ic('search', 14) + '<span class="hide-sm">Search</span><kbd class="hide-sm">⌘K</kbd></button>' +
@@ -856,7 +856,7 @@
       return 'No projects match those filters.';
     }
     if (rn && pn) return 'No items in ' + rn + ' at ' + pn + '. Clear the room or widen to all places to keep looking.';
-    if (pn) return 'No items at ' + pn + '. Show everything to look across all places again.';
+    if (pn) return 'No items at ' + pn + '. Show all to look across all places again.';
     if (rn) return 'No items in ' + rn + '.';
     return 'No items match those filters.';
   }
@@ -869,7 +869,7 @@
       '<p>' + filteredEmptyCopy() + '</p>' +
       '<div class="empty-actions">' +
         (activeChipsCount() ? '<button class="btn outline" data-act="' + (state.room ? 'clear-room' : 'clear-place') + '">' + clearLabel + '</button>' : '') +
-        '<button class="btn primary" data-act="clear-all">Show everything</button>' +
+        '<button class="btn primary" data-act="clear-all">Show all</button>' +
       '</div>' +
     '</section>';
   }
@@ -903,7 +903,7 @@
           '<button class="pick" data-act="noop"><span>Status, category, condition…</span><span class="end">' + ic('arrow', 13) + '</span></button>' +
         '</div>' +
         '<div class="sheet-foot">' +
-          '<button class="btn outline" data-act="clear-all">Show everything</button>' +
+          '<button class="btn outline" data-act="clear-all">Show all</button>' +
           '<button class="btn primary" data-act="sheet-close">Done</button>' +
         '</div>' +
       '</div>';
@@ -929,8 +929,8 @@
       : '<button class="btn outline sm" aria-label="Import and export">' + ic('arrow', 14) + '<span>Import / Export</span></button>' +
         '<button class="btn primary sm" data-act="noop">' + ic('plus', 14) + ' New item</button>';
     var head = isProjects
-      ? pageHeadHTML('EVERYTHING', 'All projects', 'What you’re working on across every place, from small fixes to bigger plans. Narrow by place or room when you want.', actions)
-      : pageHeadHTML('EVERYTHING', 'Everything you own', 'Keep track of what you have, where it lives, and how it’s doing. Narrow by place or room when you want.', actions);
+      ? pageHeadHTML('HOUSEHOLD', 'All projects', 'What you’re working on across every place, from small fixes to bigger plans. Narrow by place or room when you want.', actions)
+      : pageHeadHTML('HOUSEHOLD', 'Things you own', 'Keep track of what you have, where it lives, and how it’s doing. Narrow by place or room when you want.', actions);
 
     var body;
     if (state.forceEmpty) {
@@ -977,12 +977,12 @@
       '<h3>Rules shown</h3>' +
       '<ul>' +
         '<li><strong>No dropdown in the sidebar.</strong> Every sidebar item is a stable global destination; the old PropertyFilter popover is gone.</li>' +
-        '<li><strong>Sidebar groups:</strong> EVERYTHING (Overview, Inventory, Projects, Rooms, Pets, Metrics, Datasets, Booklets) · PLACES (Places) · ADMIN (admins only) · Settings pinned below.</li>' +
+        '<li><strong>Sidebar groups:</strong> HOUSEHOLD (Overview, Inventory, Projects, Rooms, Pets, Metrics, Datasets, Booklets) · PLACES (Places) · ADMIN (admins only) · Settings pinned below.</li>' +
         '<li><strong>Ownership is always visible:</strong> Place column in tables, place badge on cards — never colour-coded by place.</li>' +
         '<li><strong>Filters are optional and page-level:</strong> Place + Room popovers sit beside existing module filters; chips remove them without leaving the page.</li>' +
         '<li><strong>Room implies Place:</strong> picking a room under Any place sets both chips; clearing Place clears Room.</li>' +
         '<li><strong>URL state:</strong> <code>?place=slug&amp;room=roomId</code>; sidebar navigation lands on the bare list (everything).</li>' +
-        '<li><strong>Empty up front:</strong> a place-only value that has nothing shows “Nothing matches those filters” with Clear and Show everything — never “Nothing here yet”.</li>' +
+        '<li><strong>Empty up front:</strong> a place-only value that has nothing shows “Nothing matches those filters” with Clear and Show all — never “Nothing here yet”.</li>' +
         '<li><strong>Phone:</strong> header keeps the primary action; Place/Room collapse into one Filters sheet; chips scroll horizontally; cards stack.</li>' +
         '<li><strong>Admin</strong> group appears for app admins only (shown here because this account is an admin).</li>' +
       '</ul>' +

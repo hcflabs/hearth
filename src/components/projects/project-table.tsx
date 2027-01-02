@@ -141,7 +141,7 @@ export function ProjectTable({
     });
   }
 
-  function clearEverything() {
+  function clearFilters() {
     setSearch("");
     navigate({
       q: undefined,
@@ -399,9 +399,9 @@ export function ProjectTable({
               type="button"
               variant="outline"
               className="h-9 px-4"
-              onClick={clearEverything}
+              onClick={clearFilters}
             >
-              Show everything
+              Show all
             </Button>
           </div>
         </section>

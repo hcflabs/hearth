@@ -245,7 +245,7 @@ export function ItemTable({
   );
 
   if (items.length === 0) {
-    const clearEverything = () =>
+    const clearFilters = () =>
       navigate({
         q: undefined,
         locationId: undefined,
@@ -301,9 +301,9 @@ export function ItemTable({
             type="button"
             variant="outline"
             className="h-9 px-3.5"
-            onClick={clearEverything}
+            onClick={clearFilters}
           >
-            Show everything
+            Show all
           </Button>
         </div>
       </div>

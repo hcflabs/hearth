@@ -220,7 +220,7 @@ async function Content({ searchParams }: PageProps) {
     <div className="mx-auto w-full max-w-[1200px] px-6 py-10 sm:px-8">
       <PageHeader
         eyebrow="Inventory"
-        title="Everything you own"
+        title="Things you own"
         description="Every place you look after, in one list. Narrow by place or room when you want."
         action={
           <div className="flex flex-wrap items-center gap-2">
