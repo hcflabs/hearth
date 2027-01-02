@@ -45,23 +45,54 @@ deleted catalog room never leaves a dangling inventory link.
   `room_projects_one_target_check` requiring exactly one of `project_id` or
   `url`.
 
-## Downstream API guidance
+## API behaviour
 
-- House-scoped list endpoints filter `rooms.property_id = :propertyId` and, by
-  default, `archived_at IS NULL`; use the composite indexes above.
-- A room detail payload composes the `rooms` row with active `room_changes`
-  (design entries), `room_media_assets` grouped by category into
-  `inspirationPhotos` and `otherPhotos`, and `room_projects` links (internal
-  project summaries or external `{ url, title }`).
-- `storage_key` / `thumbnail_storage_key` are internal-only; serve photo bytes
-  through authorized routes and never serialize the keys.
-- Validate `category`, link targets, URLs, and upload type/size at the API
-  boundary; the DB check/unique constraints backstop them.
-- Deleting media/links follows the mutation path chosen by the API service;
-  `archived_at` on `rooms`, `room_changes`, and `room_media_assets` supports
-  soft removal while `room_projects` links are hard-deleted join rows.
-- External links and media are intentionally omitted from share-booklet
-  exports; see `docs/share-booklet-schema.md` for that contract.
+Service: `src/server/services/rooms.ts` (room design catalog) and
+`src/server/services/inventory/rooms.ts` (item ↔ room links); validation in
+`src/server/validation/rooms.ts`.
+
+- **Authorization:** every read requires property access as `viewer`; every
+  write requires `editor`. `listRooms` and detail reads also require the
+  property to be active. Lists exclude archived rows unless
+  `includeArchived=true`, and use the composite indexes above.
+- **Room detail payload:** `GET /api/v1/rooms/:roomId` calls `getRoomDesign`,
+  which composes the `rooms` row with active `designEntries`, active
+  `room_media_assets` split into `inspirationPhotos` and `otherPhotos`, and
+  `projectLinks` (internal project summaries or external `{ url, title }`).
+- **Routes:**
+  - `GET` / `POST /api/v1/properties/:propertyId/rooms` — list and create rooms.
+  - `GET` / `PATCH` / `DELETE /api/v1/rooms/:roomId` — detail, update, and
+    archive (`DELETE` sets `archived_at`).
+  - `GET` / `POST /api/v1/rooms/:roomId/design-entries` — list (optional
+    `status`, `includeArchived`) and create entries.
+  - `GET` / `PATCH` / `DELETE /api/v1/design-entries/:entryId` — entry detail,
+    update, and archive.
+  - `GET` / `POST /api/v1/rooms/:roomId/media` — list media (optional
+    `category`, `includeArchived`) and upload a photo as `multipart/form-data`
+    (`file`, `category`, `caption`).
+  - `GET` / `PATCH` / `DELETE /api/v1/rooms/:roomId/media/:mediaId` — media
+    metadata, caption update, and deletion (archives the row and removes the
+    stored file and thumbnail).
+  - `GET /api/v1/rooms/:roomId/media/:mediaId/content` and `.../thumbnail` —
+    authenticated binary streams (`Cache-Control: private, no-store`).
+  - `GET` / `POST /api/v1/rooms/:roomId/projects` and
+    `DELETE /api/v1/rooms/:roomId/projects/:linkId` — list, create, and
+    hard-delete project links.
+  - `GET` / `POST /api/v1/items/:itemId/rooms` and
+    `DELETE /api/v1/items/:itemId/rooms/:linkId` — list, link, and unlink
+    inventory items (`{ rooms, total }` on list).
+  - `GET /api/v1/rooms/selectable` — accessible rooms for pickers and the
+    unified list Room filter.
+- **Serialization:** `serializeRoomMedia` strips `storage_key` and
+  `thumbnail_storage_key`; photo bytes are served only through the authorized
+  content/thumbnail routes and the keys are never serialized.
+- **Validation and removal:** `category`, link targets, URLs, and upload
+  type/size are validated at the API boundary with the DB constraints as
+  backstop. `rooms`, `room_changes`, and `room_media_assets` use `archived_at`
+  for soft removal; `room_projects` links and `item_room_links` are
+  hard-deleted join rows. Every mutation is audited.
+- **Share booklets:** external links and media are intentionally omitted from
+  share-booklet exports; see `docs/share-booklet-schema.md` for that contract.
 
 ## Migration and rollback
 

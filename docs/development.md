@@ -13,7 +13,7 @@ deployment, see [Self-hosting and operations](self-hosting.md).
 - `drizzle` — SQL migrations
 - `tests` — unit and integration suites
 - `charts/hearth` — Helm chart for Kubernetes deployments
-- `docs/superpowers` — design spec and implementation plan
+- `docs/superpowers` — design spec, data-model reference specs, and historical records
 
 Contributors and coding agents should read [`AGENTS.md`](../AGENTS.md) for the
 project's architecture and security conventions.
@@ -30,9 +30,9 @@ The sidebar groups are defined in `src/components/nav.ts`
 (`visibleNavGroups`: EVERYTHING / PLACES / ADMIN). Sitting instructions are a
 top-level destination at `/sitting-instructions`, reachable from the sidebar
 and the Pets page header; per-pet notes appear on the pet detail page as
-supplementary notes. See
-`docs/superpowers/specs/2027-01-01-unified-sidebar-and-filter-design.md` for
-the shipped behaviour and states.
+supplementary notes. See the
+[design spec](superpowers/specs/2026-12-30-hearth-design.md#ui-navigation-and-data-presentation)
+for the shipped behaviour and states.
 
 ## Tests and checks
 
@@ -95,5 +95,19 @@ documentation-only pushes. It can also be run manually with `workflow_dispatch`.
   release tags, and publication.
 - [`charts/hearth/README.md`](../charts/hearth/README.md) documents installing
   the Helm chart from `oci://ghcr.io/hcflabs/charts/hearth`.
-- The design rationale and implementation plan live under
-  [`docs/superpowers/`](superpowers/).
+- The design rationale lives under [`docs/superpowers/`](superpowers/), with
+  the design spec as the entry point.
+
+## Dependency holds
+
+Two dependency upgrades are intentionally deferred; do not force them:
+
+- **TypeScript 7** is blocked by `eslint-config-next` (`peerDependencies.typescript`
+  is `>=4.8.4 <6.1.0`) and its bundled `typescript-eslint`, which throws at
+  startup on TypeScript 7. The project stays on TypeScript 6 until those
+  packages support TypeScript 7.
+- **Moderate npm advisories** remain (no high/critical) from `archiver`
+  (`readdir-glob` → `minimatch`) and `drizzle-kit` (`@esbuild-kit/*` → `esbuild`).
+  `npm audit fix --force` would downgrade both to older major versions, so it
+  must not be used; wait for patched upstream releases or a tested `overrides`
+  entry.

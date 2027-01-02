@@ -432,14 +432,7 @@ Current write tools (each is a single-type requirement):
 | `archive_item` | `write:item` |
 | `create_project` | `write:project` |
 
-### 7.3.1 Alignment with `docs/mcp/tool-audit.md`
-
-The audit (`t_7ebb74e9`) surface changes are now applied to the table above;
-the names in this document's section 3 are normative where the audit's
-"Scope gate" column uses informal labels (`read:items`, `read:properties`,
-`read:loans`, `read:maintenance`, `read:finance`: read these as the singular
-scope types defined here, with finance values covered by `read:item` and
-`read:expense`, since v1 has no field-level scopes):
+### 7.3.1 Removed and merged tools
 
 - `list_properties` merged into `get_overview`; `get_overview` already
   requires the union including `read:property_member`, `read:item` and
@@ -466,10 +459,9 @@ Representative future declarations (not yet implemented):
 
 | Tool (illustrative) | Required scopes |
 | --- | --- |
-| `create_item` / `update_item` / `archive_item` | `write:item` |
 | `create_loan` / `return_loan` | `write:loan`, `write:item` (loan status updates item status) |
 | `log_maintenance` | `write:maintenance_log`, `write:maintenance_plan` |
-| `create_project` / `create_task` / `record_expense` | `write:project` / `write:task` / `write:expense` |
+| `create_task` / `record_expense` | `write:task` / `write:expense` |
 | `add_metric_reading` | `write:metric_reading` |
 | `update_dataset_row` | `write:dataset_row` |
 
