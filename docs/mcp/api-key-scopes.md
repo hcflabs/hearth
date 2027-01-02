@@ -493,7 +493,11 @@ semantics as MCP:
 - Attachments use scope type `attachment` even when attached to an item or
   other record. Pet routes use account-wide tokens plus the pet type scopes
   (`pet`, `pet_weight`, `pet_health`, `pet_vaccination`, `pet_insurance`,
-  `pet_emergency_vet`, `pet_handling`, `pet_file`).
+  `pet_emergency_vet`, `pet_handling`, `pet_file`); vaccination reminders
+  require `read:pet_vaccination`.
+- Template item creation requires `write:item` and, when the template carries
+  default maintenance rules, `write:maintenance_plan` for the plan rows it
+  creates.
 - Missing scope is decided before any datamodel lookup and returns `403` with
   `code: "insufficient_scope"`, `required_scopes`, and `missing_scopes`.
 - Unknown id, no membership, and a property-bound key for another property

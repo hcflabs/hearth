@@ -500,19 +500,14 @@ export async function createPlansFromTemplateRules(
 ): Promise<MaintenancePlan[]> {
   const created: MaintenancePlan[] = [];
   for (const rule of rules) {
-    const plan = await createPlan(
-      actor,
-      propertyId,
-      {
-        itemId,
-        name: rule.name,
-        instructions: rule.description,
-        triggerType: rule.triggerType,
-        intervalValue: rule.intervalValue ?? undefined,
-        intervalUnit: rule.intervalUnit ?? undefined,
-      },
-      { requiredScopes: ["write:item"] },
-    );
+    const plan = await createPlan(actor, propertyId, {
+      itemId,
+      name: rule.name,
+      instructions: rule.description,
+      triggerType: rule.triggerType,
+      intervalValue: rule.intervalValue ?? undefined,
+      intervalUnit: rule.intervalUnit ?? undefined,
+    });
     created.push(plan);
   }
   return created;

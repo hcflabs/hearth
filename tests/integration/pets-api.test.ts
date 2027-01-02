@@ -542,6 +542,39 @@ describe("pet route authentication and token scopes", () => {
     );
     expect(writeList.status).toBe(200);
   });
+
+  it("requires read:pet_vaccination for vaccination reminders", async () => {
+    const petOnly = (
+      await createTokenKey(regular.actor, {
+        name: "pets-reminders-pet-only",
+        scopes: ["read:pet"],
+      })
+    ).token;
+    const vaccinationReader = (
+      await createTokenKey(regular.actor, {
+        name: "pets-reminders-vaccination",
+        scopes: ["read:pet_vaccination"],
+      })
+    ).token;
+
+    const denied = await callJson(
+      remindersRoute as unknown as RouteHandler,
+      "GET",
+      "/api/v1/pets/reminders",
+      petOnly,
+    );
+    expect(denied.status).toBe(403);
+    expect(denied.json.error.code).toBe("insufficient_scope");
+    expect(denied.json.error.missing_scopes).toEqual(["read:pet_vaccination"]);
+
+    const allowed = await callJson(
+      remindersRoute as unknown as RouteHandler,
+      "GET",
+      "/api/v1/pets/reminders",
+      vaccinationReader,
+    );
+    expect(allowed.status).toBe(200);
+  });
 });
 
 describe("pets CRUD, validation, and sensitive field exposure", () => {

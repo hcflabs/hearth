@@ -404,7 +404,7 @@ export async function listVaccinationReminders(
   actor: Actor,
   withinDays: number,
 ): Promise<VaccinationReminderDto[]> {
-  requirePetAccess(actor, "read", "pet");
+  requirePetAccess(actor, "read", "pet_vaccination");
   const today = utcTodayDateOnly();
   const limit = addDaysDateOnly(today, withinDays);
 
