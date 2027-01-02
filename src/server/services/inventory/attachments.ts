@@ -1,4 +1,5 @@
 import { and, asc, desc, eq } from "drizzle-orm";
+import { isUuid } from "@/server/validation/uuid";
 import { db } from "@/server/db";
 import { attachments } from "@/server/db/schema/attachments";
 import type { AttachmentEntityType, AttachmentKind } from "@/server/db/schema/attachments";
@@ -109,13 +110,14 @@ function parseKind(value: unknown): AttachmentKind {
 async function lookupEntityProperty(
   entityType: AttachmentEntityType,
   entityId: string,
+  propertyId: string,
 ): Promise<string | null> {
   switch (entityType) {
     case "item": {
       const rows = await db
         .select({ propertyId: items.propertyId })
         .from(items)
-        .where(eq(items.id, entityId))
+        .where(and(eq(items.id, entityId), eq(items.propertyId, propertyId)))
         .limit(1);
       return rows[0]?.propertyId ?? null;
     }
@@ -123,7 +125,9 @@ async function lookupEntityProperty(
       const rows = await db
         .select({ propertyId: maintenanceLogs.propertyId })
         .from(maintenanceLogs)
-        .where(eq(maintenanceLogs.id, entityId))
+        .where(
+          and(eq(maintenanceLogs.id, entityId), eq(maintenanceLogs.propertyId, propertyId)),
+        )
         .limit(1);
       return rows[0]?.propertyId ?? null;
     }
@@ -131,7 +135,7 @@ async function lookupEntityProperty(
       const rows = await db
         .select({ propertyId: itemLoans.propertyId })
         .from(itemLoans)
-        .where(eq(itemLoans.id, entityId))
+        .where(and(eq(itemLoans.id, entityId), eq(itemLoans.propertyId, propertyId)))
         .limit(1);
       return rows[0]?.propertyId ?? null;
     }
@@ -139,7 +143,7 @@ async function lookupEntityProperty(
       const rows = await db
         .select({ propertyId: projects.propertyId })
         .from(projects)
-        .where(eq(projects.id, entityId))
+        .where(and(eq(projects.id, entityId), eq(projects.propertyId, propertyId)))
         .limit(1);
       return rows[0]?.propertyId ?? null;
     }
@@ -147,7 +151,7 @@ async function lookupEntityProperty(
       const rows = await db
         .select({ propertyId: tasks.propertyId })
         .from(tasks)
-        .where(eq(tasks.id, entityId))
+        .where(and(eq(tasks.id, entityId), eq(tasks.propertyId, propertyId)))
         .limit(1);
       return rows[0]?.propertyId ?? null;
     }
@@ -155,7 +159,12 @@ async function lookupEntityProperty(
       const rows = await db
         .select({ propertyId: projectExpenses.propertyId })
         .from(projectExpenses)
-        .where(eq(projectExpenses.id, entityId))
+        .where(
+          and(
+            eq(projectExpenses.id, entityId),
+            eq(projectExpenses.propertyId, propertyId),
+          ),
+        )
         .limit(1);
       return rows[0]?.propertyId ?? null;
     }
@@ -163,7 +172,7 @@ async function lookupEntityProperty(
       const rows = await db
         .select({ propertyId: metrics.propertyId })
         .from(metrics)
-        .where(eq(metrics.id, entityId))
+        .where(and(eq(metrics.id, entityId), eq(metrics.propertyId, propertyId)))
         .limit(1);
       return rows[0]?.propertyId ?? null;
     }
@@ -171,7 +180,7 @@ async function lookupEntityProperty(
       const rows = await db
         .select({ propertyId: datasetRows.propertyId })
         .from(datasetRows)
-        .where(eq(datasetRows.id, entityId))
+        .where(and(eq(datasetRows.id, entityId), eq(datasetRows.propertyId, propertyId)))
         .limit(1);
       return rows[0]?.propertyId ?? null;
     }
@@ -190,8 +199,11 @@ export async function assertEntityBelongsToProperty(
       entityId: ["A record id is required."],
     });
   }
-  const entityPropertyId = await lookupEntityProperty(entityType, entityId);
-  if (!entityPropertyId || entityPropertyId !== propertyId) {
+  if (!isUuid(entityId)) {
+    throw new NotFoundError("We couldn't find that record in this home.");
+  }
+  const entityPropertyId = await lookupEntityProperty(entityType, entityId, propertyId);
+  if (!entityPropertyId) {
     throw new NotFoundError("We couldn't find that record in this home.");
   }
 }

@@ -273,12 +273,17 @@ function normalizeTags(value: unknown): string[] {
 
 
 async function assertLocationInProperty(propertyId: string, locationId: string): Promise<void> {
+  if (!isUuid(locationId)) {
+    throw new ValidationError("Choose a location from this property.", {
+      locationId: ["That location isn't part of this property."],
+    });
+  }
   const rows = await db
-    .select({ propertyId: locations.propertyId })
+    .select({ id: locations.id })
     .from(locations)
-    .where(eq(locations.id, locationId))
+    .where(and(eq(locations.id, locationId), eq(locations.propertyId, propertyId)))
     .limit(1);
-  if (!rows[0] || rows[0].propertyId !== propertyId) {
+  if (!rows[0]) {
     throw new ValidationError("Choose a location from this property.", {
       locationId: ["That location isn't part of this property."],
     });
@@ -286,12 +291,17 @@ async function assertLocationInProperty(propertyId: string, locationId: string):
 }
 
 async function assertCategoryInProperty(propertyId: string, categoryId: string): Promise<void> {
+  if (!isUuid(categoryId)) {
+    throw new ValidationError("Choose a category from this property.", {
+      categoryId: ["That category isn't part of this property."],
+    });
+  }
   const rows = await db
-    .select({ propertyId: itemCategories.propertyId })
+    .select({ id: itemCategories.id })
     .from(itemCategories)
-    .where(eq(itemCategories.id, categoryId))
+    .where(and(eq(itemCategories.id, categoryId), eq(itemCategories.propertyId, propertyId)))
     .limit(1);
-  if (!rows[0] || rows[0].propertyId !== propertyId) {
+  if (!rows[0]) {
     throw new ValidationError("Choose a category from this property.", {
       categoryId: ["That category isn't part of this property."],
     });
@@ -303,22 +313,18 @@ async function assertParentItem(
   parentItemId: string,
   itemId: string | null,
 ): Promise<void> {
+  const invalidParent = () =>
+    new ValidationError("Choose a container item from this property.", {
+      parentItemId: ["That container item isn't part of this property."],
+    });
+  if (!isUuid(parentItemId)) throw invalidParent();
   const rows = await db
-    .select({ propertyId: items.propertyId, parentItemId: items.parentItemId })
+    .select({ parentItemId: items.parentItemId })
     .from(items)
-    .where(eq(items.id, parentItemId))
+    .where(and(eq(items.id, parentItemId), eq(items.propertyId, propertyId)))
     .limit(1);
   const parent = rows[0];
-  if (!parent) {
-    throw new ValidationError("That container item doesn't exist.", {
-      parentItemId: ["Choose an existing item."],
-    });
-  }
-  if (parent.propertyId !== propertyId) {
-    throw new ValidationError("A container item must belong to the same property.", {
-      parentItemId: ["Choose an item from this property."],
-    });
-  }
+  if (!parent) throw invalidParent();
   if (!itemId) return;
 
   const seen = new Set<string>();
@@ -334,7 +340,7 @@ async function assertParentItem(
     const next = await db
       .select({ parentItemId: items.parentItemId })
       .from(items)
-      .where(eq(items.id, cursor))
+      .where(and(eq(items.id, cursor), eq(items.propertyId, propertyId)))
       .limit(1);
     cursor = next[0]?.parentItemId ?? null;
   }

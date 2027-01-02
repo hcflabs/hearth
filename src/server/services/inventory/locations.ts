@@ -3,6 +3,7 @@ import { db } from "@/server/db";
 import { items, locations } from "@/server/db/schema/inventory";
 import type { Actor } from "@/server/auth/types";
 import { ConflictError, NotFoundError, ValidationError } from "@/server/http/errors";
+import { isUuid } from "@/server/validation/uuid";
 import { writeAudit } from "../audit";
 import { loadRecordForActor } from "../recordAccess";
 
@@ -65,22 +66,17 @@ function cleanOptional(value: string | null | undefined): string | null {
 }
 
 async function assertParentInProperty(propertyId: string, parentId: string): Promise<void> {
+  const invalidParent = () =>
+    new ValidationError("Choose a parent location from this property.", {
+      parentId: ["That parent location isn't part of this property."],
+    });
+  if (!isUuid(parentId)) throw invalidParent();
   const rows = await db
-    .select({ propertyId: locations.propertyId })
+    .select({ id: locations.id })
     .from(locations)
-    .where(eq(locations.id, parentId))
+    .where(and(eq(locations.id, parentId), eq(locations.propertyId, propertyId)))
     .limit(1);
-  const parent = rows[0];
-  if (!parent) {
-    throw new ValidationError("That parent location doesn't exist.", {
-      parentId: ["Choose an existing location."],
-    });
-  }
-  if (parent.propertyId !== propertyId) {
-    throw new ValidationError("A parent location must belong to the same property.", {
-      parentId: ["Choose a location from this property."],
-    });
-  }
+  if (!rows[0]) throw invalidParent();
 }
 
 /**
@@ -88,6 +84,7 @@ async function assertParentInProperty(propertyId: string, parentId: string): Pro
  * beneath itself (directly or through a chain of descendants).
  */
 async function assertNoCycle(
+  propertyId: string,
   locationId: string | null,
   parentId: string | null | undefined,
 ): Promise<void> {
@@ -109,7 +106,7 @@ async function assertNoCycle(
     const rows = await db
       .select({ parentId: locations.parentId })
       .from(locations)
-      .where(eq(locations.id, cursor))
+      .where(and(eq(locations.id, cursor), eq(locations.propertyId, propertyId)))
       .limit(1);
     cursor = rows[0]?.parentId ?? null;
   }
@@ -157,7 +154,7 @@ export async function createLocation(
 
   if (parentId) {
     await assertParentInProperty(propertyId, parentId);
-    await assertNoCycle(null, parentId);
+    await assertNoCycle(propertyId, null, parentId);
   }
 
   const inserted = await db
@@ -221,7 +218,7 @@ export async function updateLocation(
     if (parentId !== existing.parentId) {
       if (parentId) {
         await assertParentInProperty(existing.propertyId, parentId);
-        await assertNoCycle(locationId, parentId);
+        await assertNoCycle(existing.propertyId, locationId, parentId);
       }
       updates.parentId = parentId;
       diff.parentId = { from: existing.parentId, to: parentId };

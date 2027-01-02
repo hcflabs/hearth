@@ -304,7 +304,7 @@ async function getRoomForEntry(entry: DesignEntryRow): Promise<RoomRow> {
   const rows = await db
     .select()
     .from(rooms)
-    .where(eq(rooms.id, entry.roomId))
+    .where(and(eq(rooms.id, entry.roomId), eq(rooms.propertyId, entry.propertyId)))
     .limit(1);
   const room = rows[0];
   if (!room || room.archivedAt) {

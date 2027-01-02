@@ -67,10 +67,11 @@ interface ItemIdentity {
   archivedAt: Date | null;
 }
 
-async function getItemRecord(itemId: string): Promise<ItemIdentity> {
-  if (!itemId || !isUuid(itemId)) {
-    throw new NotFoundError("We couldn't find that item.");
-  }
+async function getItemRecord(
+  itemId: string,
+  propertyId: string,
+): Promise<ItemIdentity | null> {
+  if (!itemId || !isUuid(itemId)) return null;
   const rows = await db
     .select({
       id: items.id,
@@ -80,12 +81,10 @@ async function getItemRecord(itemId: string): Promise<ItemIdentity> {
       archivedAt: items.archivedAt,
     })
     .from(items)
-    .where(eq(items.id, itemId))
+    .where(and(eq(items.id, itemId), eq(items.propertyId, propertyId)))
     .limit(1);
   const item = rows[0];
-  if (!item || item.archivedAt) {
-    throw new NotFoundError("We couldn't find that item.");
-  }
+  if (!item || item.archivedAt) return null;
   return item;
 }
 
@@ -122,10 +121,10 @@ export async function linkItems(
     });
   }
 
-  const related = await getItemRecord(relatedItemId);
-  if (related.propertyId !== item.propertyId) {
-    throw new ValidationError("Linked items must belong to the same property.", {
-      relatedItemId: ["Choose an item from this property."],
+  const related = await getItemRecord(relatedItemId, item.propertyId);
+  if (!related) {
+    throw new ValidationError("Choose a related item from this property.", {
+      relatedItemId: ["That item isn't part of this property."],
     });
   }
 

@@ -82,10 +82,16 @@ async function getActiveRoomInProperty(
       archivedAt: rooms.archivedAt,
     })
     .from(rooms)
-    .where(and(eq(rooms.id, roomId), isNull(rooms.archivedAt)))
+    .where(
+      and(
+        eq(rooms.id, roomId),
+        eq(rooms.propertyId, propertyId),
+        isNull(rooms.archivedAt),
+      ),
+    )
     .limit(1);
   const room = rows[0];
-  if (!room || room.propertyId !== propertyId) throw invalidRoom();
+  if (!room) throw invalidRoom();
   return room;
 }
 

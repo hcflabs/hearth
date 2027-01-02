@@ -22,9 +22,22 @@ import { invitations } from "@/server/db/schema/properties";
 import { roomChanges, roomMediaAssets, roomProjects, rooms } from "@/server/db/schema/rooms";
 import type { Actor, TokenScope } from "@/server/auth/types";
 import type { ApiTokenScope, ScopeType } from "@/server/auth/scopes";
-import { ForbiddenError, InsufficientScopeError, NotFoundError } from "@/server/http/errors";
+import {
+  ForbiddenError,
+  InsufficientScopeError,
+  NotFoundError,
+  ValidationError,
+} from "@/server/http/errors";
 import { archiveProperty, addMember } from "@/server/services/properties";
 import { loadRecordForActor, type RecordType } from "@/server/services/recordAccess";
+import { createItem, type CreateItemInput } from "@/server/services/inventory/items";
+import { createLocation } from "@/server/services/inventory/locations";
+import { linkItems } from "@/server/services/inventory/links";
+import { linkItemRoom } from "@/server/services/inventory/rooms";
+import { createPlan } from "@/server/services/inventory/maintenance";
+import { listAttachments } from "@/server/services/inventory/attachments";
+import { ensureAssetTag } from "@/server/services/inventory/labels";
+import { getDesignEntry } from "@/server/services/rooms";
 import { createTestHousehold, type TestHousehold } from "../support/household";
 
 interface MatrixRecordType {
@@ -376,6 +389,15 @@ async function notFoundMessage(
   throw new Error("Expected NotFoundError");
 }
 
+async function captureError(promise: Promise<unknown>): Promise<Error & { issues?: unknown }> {
+  try {
+    await promise;
+  } catch (error) {
+    return error as Error & { issues?: unknown };
+  }
+  throw new Error("Expected rejection");
+}
+
 beforeAll(async () => {
   household = await createTestHousehold("matrix");
   activeIds = {};
@@ -542,5 +564,171 @@ describe("record access matrix", () => {
     await expect(
       loadRecordForActor(household.admin.actor, "property", archivedPropertyId, "read"),
     ).rejects.toBeInstanceOf(NotFoundError);
+  });
+});
+
+describe("nested reference validation", () => {
+  const propertyA = () => household.propertyA.id;
+  const propertyB = () => household.propertyB.id;
+
+  it("gives missing and foreign item references the same validation response", async () => {
+    const foreign = {
+      locationId: await seedRecord("location", propertyB()),
+      categoryId: await seedRecord("category", propertyB()),
+      parentItemId: await seedRecord("item", propertyB()),
+    } as const;
+    for (const field of ["locationId", "categoryId", "parentItemId"] as const) {
+      const base = {
+        name: `Reference ${field}`,
+        condition: "good",
+        status: "owned",
+        quantity: 1,
+      } satisfies CreateItemInput;
+      const missing = await captureError(
+        createItem(household.owner.actor, propertyA(), {
+          ...base,
+          [field]: randomUUID(),
+        }),
+      );
+      const foreignError = await captureError(
+        createItem(household.owner.actor, propertyA(), {
+          ...base,
+          [field]: foreign[field],
+        }),
+      );
+      expect(missing).toBeInstanceOf(ValidationError);
+      expect(foreignError).toBeInstanceOf(ValidationError);
+      expect(foreignError.message).toBe(missing.message);
+      expect(foreignError.issues).toEqual(missing.issues);
+    }
+  });
+
+  it("gives missing and foreign parent locations the same validation response", async () => {
+    const foreignParent = await seedRecord("location", propertyB());
+    const missing = await captureError(
+      createLocation(household.owner.actor, propertyA(), {
+        name: "Missing parent",
+        kind: "room",
+        parentId: randomUUID(),
+      }),
+    );
+    const foreignError = await captureError(
+      createLocation(household.owner.actor, propertyA(), {
+        name: "Foreign parent",
+        kind: "room",
+        parentId: foreignParent,
+      }),
+    );
+    expect(missing).toBeInstanceOf(ValidationError);
+    expect(foreignError).toBeInstanceOf(ValidationError);
+    expect(foreignError.message).toBe(missing.message);
+    expect(foreignError.issues).toEqual(missing.issues);
+  });
+
+  it("gives missing and foreign related items the same validation response", async () => {
+    const itemId = await seedRecord("item", propertyA());
+    const foreignRelated = await seedRecord("item", propertyB());
+    const missing = await captureError(
+      linkItems(household.owner.actor, itemId, {
+        relatedItemId: randomUUID(),
+        relation: "related",
+      }),
+    );
+    const foreignError = await captureError(
+      linkItems(household.owner.actor, itemId, {
+        relatedItemId: foreignRelated,
+        relation: "related",
+      }),
+    );
+    expect(missing).toBeInstanceOf(ValidationError);
+    expect(foreignError).toBeInstanceOf(ValidationError);
+    expect(foreignError.message).toBe(missing.message);
+    expect(foreignError.issues).toEqual(missing.issues);
+  });
+
+  it("gives missing and foreign rooms the same validation response", async () => {
+    const itemId = await seedRecord("item", propertyA());
+    const foreignRoom = await seedRecord("room", propertyB());
+    const missing = await captureError(
+      linkItemRoom(household.owner.actor, itemId, { roomId: randomUUID() }),
+    );
+    const foreignError = await captureError(
+      linkItemRoom(household.owner.actor, itemId, { roomId: foreignRoom }),
+    );
+    expect(missing).toBeInstanceOf(ValidationError);
+    expect(foreignError).toBeInstanceOf(ValidationError);
+    expect(foreignError.message).toBe(missing.message);
+    expect(foreignError.issues).toEqual(missing.issues);
+  });
+
+  it("gives missing and foreign plan items the same not-found response", async () => {
+    const foreignItem = await seedRecord("item", propertyB());
+    const missing = await captureError(
+      createPlan(household.owner.actor, propertyA(), {
+        itemId: randomUUID(),
+        name: "Missing item plan",
+        triggerType: "manual",
+      }),
+    );
+    const foreignError = await captureError(
+      createPlan(household.owner.actor, propertyA(), {
+        itemId: foreignItem,
+        name: "Foreign item plan",
+        triggerType: "manual",
+      }),
+    );
+    expect(missing).toBeInstanceOf(NotFoundError);
+    expect(foreignError).toBeInstanceOf(NotFoundError);
+    expect(foreignError.message).toBe(missing.message);
+  });
+
+  it("gives missing and foreign attachment entities the same not-found response", async () => {
+    const foreignItem = await seedRecord("item", propertyB());
+    const missing = await captureError(
+      listAttachments(household.owner.actor, {
+        propertyId: propertyA(),
+        entityType: "item",
+        entityId: randomUUID(),
+      }),
+    );
+    const foreignError = await captureError(
+      listAttachments(household.owner.actor, {
+        propertyId: propertyA(),
+        entityType: "item",
+        entityId: foreignItem,
+      }),
+    );
+    expect(missing).toBeInstanceOf(NotFoundError);
+    expect(foreignError).toBeInstanceOf(NotFoundError);
+    expect(foreignError.message).toBe(missing.message);
+  });
+
+  it("gives missing and foreign asset-tag items the same not-found response", async () => {
+    const foreignItem = await seedRecord("item", propertyB());
+    const missing = await captureError(ensureAssetTag(propertyA(), randomUUID()));
+    const foreignError = await captureError(ensureAssetTag(propertyA(), foreignItem));
+    expect(missing).toBeInstanceOf(NotFoundError);
+    expect(foreignError).toBeInstanceOf(NotFoundError);
+    expect(foreignError.message).toBe(missing.message);
+  });
+
+  it("gives foreign and archived design-entry rooms the same not-found response", async () => {
+    const entryId = await seedRecord("design_entry", propertyA());
+    const foreignRoom = await seedRecord("room", propertyB());
+    const archivedRoom = await seedRecord("room", propertyA());
+    await db.update(rooms).set({ archivedAt: new Date() }).where(eq(rooms.id, archivedRoom));
+
+    await db.update(roomChanges).set({ roomId: foreignRoom }).where(eq(roomChanges.id, entryId));
+    const foreignError = await captureError(
+      getDesignEntry(household.owner.actor, entryId),
+    );
+
+    await db.update(roomChanges).set({ roomId: archivedRoom }).where(eq(roomChanges.id, entryId));
+    const archivedError = await captureError(
+      getDesignEntry(household.owner.actor, entryId),
+    );
+    expect(foreignError).toBeInstanceOf(NotFoundError);
+    expect(archivedError).toBeInstanceOf(NotFoundError);
+    expect(archivedError.message).toBe(foreignError.message);
   });
 });

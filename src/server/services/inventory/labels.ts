@@ -1,5 +1,5 @@
 import { isUuid } from "@/server/validation/uuid";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { toDataURL } from "qrcode";
 import { db } from "@/server/db";
 import { items } from "@/server/db/schema/inventory";
@@ -62,16 +62,16 @@ async function nextSequenceInTransaction(
  */
 export async function ensureAssetTag(propertyId: string, itemId: string): Promise<string> {
   if (!propertyId || !isUuid(propertyId) || !itemId || !isUuid(itemId)) {
-    throw new NotFoundError("We couldn't find that item.");
+    throw new NotFoundError("We couldn't find that item at this property.");
   }
 
   const initialRows = await db
-    .select({ propertyId: items.propertyId, assetTag: items.assetTag, archivedAt: items.archivedAt })
+    .select({ assetTag: items.assetTag, archivedAt: items.archivedAt })
     .from(items)
-    .where(eq(items.id, itemId))
+    .where(and(eq(items.id, itemId), eq(items.propertyId, propertyId)))
     .limit(1);
   const initial = initialRows[0];
-  if (!initial || initial.archivedAt || initial.propertyId !== propertyId) {
+  if (!initial || initial.archivedAt) {
     throw new NotFoundError("We couldn't find that item at this property.");
   }
   if (initial.assetTag) return initial.assetTag;
@@ -89,7 +89,7 @@ export async function ensureAssetTag(propertyId: string, itemId: string): Promis
         const locked = await tx
           .select({ assetTag: items.assetTag, archivedAt: items.archivedAt })
           .from(items)
-          .where(eq(items.id, itemId))
+          .where(and(eq(items.id, itemId), eq(items.propertyId, propertyId)))
           .limit(1)
           .for("update");
         const current = locked[0];
@@ -103,7 +103,7 @@ export async function ensureAssetTag(propertyId: string, itemId: string): Promis
         await tx
           .update(items)
           .set({ assetTag, updatedAt: new Date() })
-          .where(eq(items.id, itemId));
+          .where(and(eq(items.id, itemId), eq(items.propertyId, propertyId)));
         return assetTag;
       });
     } catch (error) {
