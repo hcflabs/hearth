@@ -86,6 +86,17 @@ export function evaluateAccess({
 }
 
 /**
+ * Places configuration (editing/archiving places, members, invitations) is
+ * app-admin only. Throws before any property lookup so non-admins get a calm
+ * 403 without revealing whether a property exists.
+ */
+export function requireAppAdmin(actor: Actor): void {
+  if (!actor.isAdmin) {
+    throw new ForbiddenError("Only app admins can manage places.");
+  }
+}
+
+/**
  * Resolves the caller's effective role for a property: app admin > owner >
  * editor > viewer. A property-scoped API token that doesn't match the target
  * property has no access. Returns null when the user has no membership.

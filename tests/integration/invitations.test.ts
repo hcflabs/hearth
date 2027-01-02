@@ -130,7 +130,7 @@ afterAll(async () => {
 describe("invite creation and listing", () => {
   it("creates a single-use hashed token that expires in seven days and audits it", async () => {
     const email = inviteEmail("create");
-    const { invitation, token, url } = await createInvitation(owner.actor, propertyA.id, {
+    const { invitation, token, url } = await createInvitation(admin.actor, propertyA.id, {
       email: email.toUpperCase(),
       role: "editor",
     });
@@ -153,12 +153,12 @@ describe("invite creation and listing", () => {
   });
 
   it("lists invitations with status and never exposes token hashes", async () => {
-    const { invitation } = await createInvitation(owner.actor, propertyA.id, {
+    const { invitation } = await createInvitation(admin.actor, propertyA.id, {
       email: inviteEmail("list"),
       role: "viewer",
     });
 
-    const listed = await listInvitations(owner.actor, propertyA.id);
+    const listed = await listInvitations(admin.actor, propertyA.id);
     const row = listed.find((item) => item.id === invitation.id);
     expect(row).toBeTruthy();
     expect(row?.status).toBe("pending");
@@ -167,9 +167,9 @@ describe("invite creation and listing", () => {
 
   it("prevents duplicate pending invites for the same email and property", async () => {
     const email = inviteEmail("dup");
-    await createInvitation(owner.actor, propertyA.id, { email, role: "viewer" });
+    await createInvitation(admin.actor, propertyA.id, { email, role: "viewer" });
     await expect(
-      createInvitation(owner.actor, propertyA.id, { email, role: "editor" }),
+      createInvitation(admin.actor, propertyA.id, { email, role: "editor" }),
     ).rejects.toThrow(ConflictError);
   });
 });
@@ -177,7 +177,7 @@ describe("invite creation and listing", () => {
 describe("invite acceptance", () => {
   it("creates a user and membership from an invite exactly once", async () => {
     const email = inviteEmail("accept");
-    const { token, invitation } = await createInvitation(owner.actor, propertyA.id, {
+    const { token, invitation } = await createInvitation(admin.actor, propertyA.id, {
       email,
       role: "editor",
     });
@@ -226,7 +226,7 @@ describe("invite acceptance", () => {
 
   it("rejects expired, revoked, wrong-email, and unknown tokens", async () => {
     const expiredEmail = inviteEmail("expired");
-    const expired = await createInvitation(owner.actor, propertyA.id, {
+    const expired = await createInvitation(admin.actor, propertyA.id, {
       email: expiredEmail,
       role: "viewer",
     });
@@ -243,11 +243,11 @@ describe("invite acceptance", () => {
     ).rejects.toThrow(/expired/i);
 
     const revokedEmail = inviteEmail("revoked");
-    const revoked = await createInvitation(owner.actor, propertyA.id, {
+    const revoked = await createInvitation(admin.actor, propertyA.id, {
       email: revokedEmail,
       role: "viewer",
     });
-    await revokeInvitation(owner.actor, revoked.invitation.id);
+    await revokeInvitation(admin.actor, revoked.invitation.id);
     await expect(
       acceptInvitation(revoked.token, {
         name: "Revoked Person",
@@ -256,7 +256,7 @@ describe("invite acceptance", () => {
     ).rejects.toThrow(/withdrawn|revoked/i);
 
     const wrongEmail = inviteEmail("wrong-email");
-    const wrong = await createInvitation(owner.actor, propertyA.id, {
+    const wrong = await createInvitation(admin.actor, propertyA.id, {
       email: wrongEmail,
       role: "viewer",
     });
@@ -285,7 +285,7 @@ describe("invite acceptance", () => {
     });
     createdUserIds.push(existing.id);
 
-    const { token } = await createInvitation(owner.actor, propertyA.id, {
+    const { token } = await createInvitation(admin.actor, propertyA.id, {
       email,
       role: "viewer",
     });
@@ -311,7 +311,7 @@ describe("invite acceptance", () => {
 });
 
 describe("authorization and revocation", () => {
-  it("restricts creating, listing, and revoking invites to owners/admins of the property", async () => {
+  it("restricts creating, listing, and revoking invites to app admins", async () => {
     const email = inviteEmail("perm");
     await expect(
       createInvitation(editor.actor, propertyA.id, { email, role: "viewer" }),
@@ -322,7 +322,11 @@ describe("authorization and revocation", () => {
     await expect(listInvitations(viewer.actor, propertyA.id)).rejects.toThrow(ForbiddenError);
     await expect(listInvitations(outsider.actor, propertyA.id)).rejects.toThrow(ForbiddenError);
 
-    // Owner of A is not a member of B and cannot invite into B.
+    // Non-admin owners can no longer manage invitations, even for their own place.
+    await expect(
+      createInvitation(owner.actor, propertyA.id, { email, role: "viewer" }),
+    ).rejects.toThrow(ForbiddenError);
+    await expect(listInvitations(owner.actor, propertyA.id)).rejects.toThrow(ForbiddenError);
     await expect(
       createInvitation(owner.actor, propertyB.id, { email, role: "viewer" }),
     ).rejects.toThrow(ForbiddenError);
@@ -344,19 +348,19 @@ describe("authorization and revocation", () => {
 
   it("marks revoked and accepted invites and rejects revoking an accepted invite", async () => {
     const email = inviteEmail("state");
-    const { token, invitation } = await createInvitation(owner.actor, propertyA.id, {
+    const { token, invitation } = await createInvitation(admin.actor, propertyA.id, {
       email,
       role: "viewer",
     });
 
-    const revoked = await revokeInvitation(owner.actor, invitation.id);
+    const revoked = await revokeInvitation(admin.actor, invitation.id);
     expect(revoked.status).toBe("revoked");
 
-    const listed = await listInvitations(owner.actor, propertyA.id);
+    const listed = await listInvitations(admin.actor, propertyA.id);
     expect(listed.find((item) => item.id === invitation.id)?.status).toBe("revoked");
 
     const email2 = inviteEmail("state2");
-    const second = await createInvitation(owner.actor, propertyA.id, {
+    const second = await createInvitation(admin.actor, propertyA.id, {
       email: email2,
       role: "viewer",
     });
@@ -367,14 +371,14 @@ describe("authorization and revocation", () => {
       email: email2,
     });
     createdUserIds.push(accepted.userId);
-    await expect(revokeInvitation(owner.actor, second.invitation.id)).rejects.toThrow(
+    await expect(revokeInvitation(admin.actor, second.invitation.id)).rejects.toThrow(
       ConflictError,
     );
   });
 
   it("resolves pending invite metadata from a raw token", async () => {
     const email = inviteEmail("meta");
-    const { token, invitation } = await createInvitation(owner.actor, propertyA.id, {
+    const { token, invitation } = await createInvitation(admin.actor, propertyA.id, {
       email,
       role: "editor",
     });
@@ -390,24 +394,24 @@ describe("authorization and revocation", () => {
     const unknown = await getInvitationByToken("nope");
     expect(unknown).toBeNull();
 
-    const listed = await listInvitations(owner.actor, propertyA.id);
+    const listed = await listInvitations(admin.actor, propertyA.id);
     expect(listed.find((item) => item.id === invitation.id)?.status).toBe("pending");
   });
 });
 
 describe("invitation API routes", () => {
   it("handles create, list, accept, and revoke through route handlers", async () => {
-    const routeOwnerEmail = inviteEmail("route-owner");
-    const routeOwner = await createCredentialUser({
-      email: routeOwnerEmail,
-      name: "Route Owner",
-      password: "route-owner-password",
+    const routeAdminEmail = inviteEmail("route-admin");
+    const routeAdmin = await createCredentialUser({
+      email: routeAdminEmail,
+      name: "Route Admin",
+      password: "route-admin-password",
+      role: "admin",
     });
-    createdUserIds.push(routeOwner.id);
-    await addMember(admin.actor, propertyA.id, routeOwner.id, "owner");
+    createdUserIds.push(routeAdmin.id);
 
     const signIn = await auth.api.signInEmail({
-      body: { email: routeOwnerEmail, password: "route-owner-password" },
+      body: { email: routeAdminEmail, password: "route-admin-password" },
       returnHeaders: true,
     });
     const sessionCookie = signIn.headers.get("set-cookie")?.split(";")[0] ?? "";

@@ -55,7 +55,7 @@ async function OverviewContent() {
         action={
           actor.isAdmin ? (
             <Link
-              href="/properties"
+              href="/admin/places"
               className={buttonVariants({ size: "lg", className: "gap-1.5" })}
             >
               <Plus className="size-4" strokeWidth={1.5} aria-hidden />
@@ -75,7 +75,7 @@ async function OverviewContent() {
               : "When someone shares a property with you, it will appear here."
           }
           actionLabel={actor.isAdmin ? "Add a property" : undefined}
-          actionHref={actor.isAdmin ? "/properties" : undefined}
+          actionHref={actor.isAdmin ? "/admin/places" : undefined}
         />
       ) : (
         <div className="mt-8 space-y-8">

@@ -8,7 +8,6 @@ export type NavIcon =
   | "metrics"
   | "datasets"
   | "booklets"
-  | "properties"
   | "settings"
   | "admin";
 
@@ -18,7 +17,7 @@ export interface NavItem {
   icon: NavIcon;
 }
 
-export type NavGroupKey = "household" | "places" | "admin";
+export type NavGroupKey = "household" | "admin";
 
 export interface NavGroup {
   key: NavGroupKey;
@@ -38,10 +37,6 @@ const HOUSEHOLD_NAV: readonly NavItem[] = [
   { label: "Booklets", href: "/booklets", icon: "booklets" },
 ];
 
-const PLACES_NAV: readonly NavItem[] = [
-  { label: "Places", href: "/properties", icon: "properties" },
-];
-
 const SETTINGS_NAV: NavItem = {
   label: "Settings",
   href: "/settings",
@@ -55,13 +50,13 @@ const ADMIN_NAV: NavItem = {
 };
 
 /**
- * Sidebar groups: the household things you track, the places they live in,
- * and (for app admins) admin. Settings lives in the sidebar footer.
+ * Sidebar groups: the household things you track and (for app admins) admin.
+ * Places configuration lives under Admin → Places. Settings lives in the
+ * sidebar footer.
  */
 export function visibleNavGroups(isAdmin: boolean): NavGroup[] {
   const groups: NavGroup[] = [
     { key: "household", label: "Household", items: [...HOUSEHOLD_NAV] },
-    { key: "places", label: "Places", items: [...PLACES_NAV] },
   ];
   if (isAdmin) {
     groups.push({ key: "admin", label: "Admin", items: [ADMIN_NAV] });
@@ -74,7 +69,7 @@ export function visibleNavGroups(isAdmin: boolean): NavGroup[] {
  * with Settings before Admin.
  */
 export function visibleNav(isAdmin: boolean): NavItem[] {
-  const items = [...HOUSEHOLD_NAV, ...PLACES_NAV, SETTINGS_NAV];
+  const items = [...HOUSEHOLD_NAV, SETTINGS_NAV];
   if (isAdmin) items.push(ADMIN_NAV);
   return items;
 }

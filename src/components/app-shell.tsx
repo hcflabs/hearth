@@ -78,7 +78,7 @@ const MODULE_LABELS: Record<string, string> = {
   datasets: "Datasets",
   admin: "Admin",
   settings: "Settings",
-  properties: "Places",
+  places: "Places",
 };
 
 const UUID_PATTERN =
@@ -147,6 +147,11 @@ export function buildCrumbs(pathname: string, properties: PropertyOption[]): Cru
   for (const part of segments.slice(1)) {
     if (top === "pets") {
       crumbs.push({ label: part === "new" ? "Add a pet" : "Pet details" });
+    } else if (top === "admin" && part === "places") {
+      crumbs.push({
+        label: "Places",
+        href: segments.length > 2 ? "/admin/places" : undefined,
+      });
     } else if (UUID_PATTERN.test(part)) {
       const property = properties.find((item) => item.id === part);
       crumbs.push({ label: property?.name ?? "Details" });

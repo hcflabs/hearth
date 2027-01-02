@@ -189,7 +189,7 @@ export function PropertyForm({ mode, property }: PropertyFormProps) {
         return;
       }
       setArchiveOpen(false);
-      router.push("/properties");
+      router.push("/admin/places");
       router.refresh();
     } catch {
       setError("That didn't archive. Try again.");

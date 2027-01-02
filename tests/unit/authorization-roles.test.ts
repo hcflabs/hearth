@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   evaluateAccess,
   isPropertyRole,
+  requireAppAdmin,
   roleAtLeast,
   type EffectivePropertyRole,
 } from "@/server/services/authorization";
@@ -74,6 +75,28 @@ describe("role matrix", () => {
     expect(() =>
       evaluateAccess({ role: null, minRole: "viewer", mode: "write" }),
     ).toThrow(ForbiddenError);
+  });
+});
+
+describe("places management is app-admin only", () => {
+  it("rejects non-admins even when they own the property", () => {
+    expect(() => requireAppAdmin({ userId: "owner-1", isAdmin: false })).toThrow(
+      ForbiddenError,
+    );
+    expect(() => requireAppAdmin({ userId: "owner-1", isAdmin: false })).toThrow(
+      "Only app admins can manage places.",
+    );
+    expect(() =>
+      requireAppAdmin({
+        userId: "owner-1",
+        isAdmin: false,
+        token: { scopes: ["read", "write"], propertyId: null },
+      }),
+    ).toThrow(ForbiddenError);
+  });
+
+  it("allows app admins", () => {
+    expect(() => requireAppAdmin({ userId: "admin-1", isAdmin: true })).not.toThrow();
   });
 });
 

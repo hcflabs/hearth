@@ -19,7 +19,7 @@ import {
   ValidationError,
 } from "@/server/http/errors";
 import { writeAudit } from "./audit";
-import { parsePropertyRole, requirePropertyAccess, type PropertyRole } from "./authorization";
+import { parsePropertyRole, requireAppAdmin, requirePropertyAccess, type PropertyRole } from "./authorization";
 
 export type Invitation = typeof invitations.$inferSelect;
 
@@ -142,15 +142,15 @@ async function assertActiveProperty(propertyId: string): Promise<void> {
 }
 
 /**
- * Creates a single-use invitation for an email + property role. Only owners
- * (or app admins) may invite. The raw token is returned exactly once; only its
- * sha256 hash is stored.
+ * Creates a single-use invitation for an email + property role. App admins
+ * only. The raw token is returned exactly once; only its sha256 hash is stored.
  */
 export async function createInvitation(
   actor: Actor,
   propertyId: string,
   input: CreateInvitationInput,
 ): Promise<CreateInvitationResult> {
+  requireAppAdmin(actor);
   await requirePropertyAccess(actor, propertyId, "owner", "write");
   await assertActiveProperty(propertyId);
 
@@ -230,6 +230,7 @@ export async function listInvitations(
   actor: Actor,
   propertyId: string,
 ): Promise<InvitationView[]> {
+  requireAppAdmin(actor);
   await requirePropertyAccess(actor, propertyId, "owner", "read");
   await assertActiveProperty(propertyId);
 
@@ -249,6 +250,7 @@ export async function revokeInvitation(
   invitationId: string,
   expectedPropertyId?: string,
 ): Promise<InvitationView> {
+  requireAppAdmin(actor);
   const rows = await db.select().from(invitations).where(eq(invitations.id, invitationId)).limit(1);
   const invitation = rows[0];
   if (!invitation) throw new NotFoundError("We couldn't find that invitation.");

@@ -4,7 +4,6 @@ import {
   BookOpenCheck,
   Database,
   FolderKanban,
-  Home,
   LayoutDashboard,
   Package,
   Palette,
@@ -32,7 +31,6 @@ export const NAV_ICONS: Record<NavIcon, NavIconComponent> = {
   metrics: Ruler,
   datasets: Database,
   booklets: BookOpen,
-  properties: Home,
   settings: Settings,
   admin: ShieldCheck,
 };
