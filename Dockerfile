@@ -28,7 +28,10 @@
 FROM node:22.24-alpine AS deps
 WORKDIR /app
 RUN apk add --no-cache libc6-compat
-RUN npm install -g pnpm@12.31.0 --no-audit --no-fund
+# Corepack activates the exact pnpm version pinned in package.json's
+# packageManager field; no prompt when it downloads that version.
+ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
+RUN corepack enable
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
     pnpm install --frozen-lockfile --store-dir=/pnpm/store
@@ -40,7 +43,8 @@ RUN mkdir -p /app/drizzle-orm-pkg && cp -RL /app/node_modules/drizzle-orm/. /app
 FROM node:22.24-alpine AS builder
 WORKDIR /app
 RUN apk add --no-cache libc6-compat
-ENV NEXT_TELEMETRY_DISABLED=1
+ENV NEXT_TELEMETRY_DISABLED=1 \
+    COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 # Placeholder values so module-level config validation can run during build.
 # They are build-time only; real values arrive from the container environment.
 ENV DATABASE_URL=postgresql://hearth:build@localhost:5432/hearth \
@@ -50,7 +54,7 @@ ENV DATABASE_URL=postgresql://hearth:build@localhost:5432/hearth \
     UPLOAD_DIR=/data/uploads
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
-RUN npm install -g pnpm@12.31.0 --no-audit --no-fund \
+RUN corepack enable \
     && pnpm run build
 
 # ---- runner: minimal production image ----------------------------------------
