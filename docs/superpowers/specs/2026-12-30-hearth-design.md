@@ -1,8 +1,8 @@
 # Hearth — Design
 
 Date: 2026-12-30
-Status: Reviewed by builder-check; awaiting human sign-off
-Amended: 2027-01-01 by [`2027-01-01-unified-sidebar-and-filter-design.md`](./2027-01-01-unified-sidebar-and-filter-design.md) — the sidebar property switcher was removed. Top-level lists show all accessible objects with ownership, and Inventory/Projects offer optional Place and Room narrowing. Sections below are updated to match the shipped unified view.
+Status: Implemented
+Amended: 2027-01-01 — the sidebar property switcher was removed. Top-level lists show all accessible objects with ownership, and Inventory/Projects offer optional Place and Room narrowing. Sections below reflect the shipped unified view.
 
 ## Intent
 
@@ -165,6 +165,18 @@ units (`*_cents`) with a currency code on the property; soft delete via
 `archived_at`; indexes on `property_id` and common filters; unique
 constraints where noted.
 
+The Drizzle schema under `src/server/db/schema/` is the as-built source of
+truth. Module references: inventory items, templates and custom fields in
+[`docs/unified-item-schema.md`](../../unified-item-schema.md); pets and sitting
+instructions in
+[`2026-12-31-pet-tracker-data-model-and-api.md`](./2026-12-31-pet-tracker-data-model-and-api.md);
+rooms in
+[`docs/room-design-catalog-data-model.md`](../../room-design-catalog-data-model.md);
+share booklets in
+[`docs/share-booklet-schema.md`](../../share-booklet-schema.md); MCP in
+[`docs/mcp-server.md`](../../mcp-server.md) and
+[`docs/mcp-server-spec.md`](../../mcp-server-spec.md).
+
 ### Identity and access (Better Auth)
 
 - `user` — Better Auth user table plus admin-plugin fields (`role`, `banned`,
@@ -296,6 +308,9 @@ constraints where noted.
     budgets/expenses remain integer `*_cents`.
 
 ### General data (datasets)
+
+Datasets shipped as a first-class module alongside inventory, projects, and
+metrics.
 
 - `datasets(id, property_id, name, description, columns jsonb, created_by,
   updated_by, created_at, updated_at, archived_at)`
@@ -569,6 +584,24 @@ never pure `#000` or `#fff`.
 
 ## UI navigation and data presentation
 
+### Vocabulary
+
+| Term | Meaning | UI word |
+| --- | --- | --- |
+| Residence / property | A `properties` row (house, cabin, rental, storage). Authorization is scoped by it. | **Place** |
+| Room | A space inside a place: for inventory, the room-level location in that place's location tree; for projects, the linked catalog room. | **Room** |
+| Ownership | The place that holds an object (`property_id`). | Shown as the place name badge/column |
+
+Rules:
+
+- The Room filter offers only rooms that belong to an accessible place,
+  grouped under that place. A room can never be selected without its place.
+- Choosing a Room while Place is "Any place" also sets Place to that room's
+  place; two chips appear.
+- Clearing Place clears Room. Clearing Room keeps Place.
+- Objects with no room still appear in the unfiltered list and under a Place
+  filter; they are matched by "Any room" only.
+
 ### App shell
 
 - **Auth pages:** `/login`, `/signup` (only when enabled), `/invite/[token]` —
@@ -586,8 +619,10 @@ never pure `#000` or `#fff`.
   - Every top-level list shows all objects across the accessible places, with
     the owning place visible (Place column/badge) and the linked room where
     present. Inventory and Projects add an optional page-level Place/Room
-    narrowing bar with removable chips and a live count; see
-    [`2027-01-01-unified-sidebar-and-filter-design.md`](./2027-01-01-unified-sidebar-and-filter-design.md).
+    narrowing bar with removable chips and a live count (see "Narrowing by
+    Place and Room" below). A place tree or dropdown in the sidebar was
+    rejected: it reintroduces sectioning and duplicate navigation, and the
+    sidebar must stay stable navigation rather than a scope control.
   - Top bar: breadcrumb trail (`Oak Street / Inventory / HVAC Unit`), global
     search button (`⌘K`), quick-add menu (item, project, metric, dataset),
     alerts bell with count, and user avatar menu.
@@ -633,6 +668,95 @@ never pure `#000` or `#fff`.
 | `/admin/audit` | Global and property audit log. |
 | `/admin/system` | Read-only non-secret env/config status. |
 | `/settings` | Tabs **Profile / Sessions / Token keys**. |
+
+### Narrowing by Place and Room (URL and state)
+
+- Filters are query parameters on the list route: `?place=<property-slug>` and
+  `?room=<roomId>` (constants `PLACE_PARAM`/`ROOM_PARAM` in
+  `src/lib/place-filter.ts`). Blank values are omitted.
+- Default list URL has neither parameter. Bookmark and Back/Forward restore the
+  narrowed view exactly.
+- Choosing a room also carries its place slug (room implies place); clearing
+  the place clears the room, and clearing the room keeps the place. Both
+  filters combine with AND semantics.
+- Selecting a sidebar item navigates to the bare list route (default
+  everything). Filters do not stick across sections.
+- Legacy deep links `/p/<slug>/inventory` and `/p/<slug>/projects` redirect to
+  `/inventory?place=<slug>` and `/projects?place=<slug>`; detail routes stay
+  under `/p/<slug>/...`.
+- `/global` redirects to `/`; its cross-place project/metric content is now
+  served by the unified Projects and Metrics lists, and `/api/v1/global`
+  remains for API/MCP callers.
+- A place's overview "Inventory"/"Projects" shortcut resolves to the unified
+  list with `?place=<slug>` — the zoom-in from a place card. Breadcrumbs stay
+  location-based: `Everything › Inventory`; narrowing is carried by chips,
+  not by the breadcrumb.
+- Placement: on list pages (Inventory and Projects first; Metrics, Datasets,
+  Rooms, Pets may adopt it later), directly beneath the page header and above
+  the list. The **Place** trigger opens a popover titled "Narrow by place" with
+  "Any place" first, each place with its object count, and a search field when
+  there are more than six places. The **Room** trigger opens "Narrow by room"
+  grouped under place headings when "Any place" is active, or only the active
+  place's rooms otherwise. **More filters** keeps the module's existing filter
+  panel.
+- The right-aligned count line reads `14 items across 3 places` with no filter
+  and `2 of 14 items` when filtered. Applied chips render under the bar as
+  removable honey-tinted pills with `Remove Place: <name>` labels, followed by
+  `Clear all`; no chips row appears with no filters.
+- Ownership in lists: the Inventory table shows `Place` (plain text, no
+  colour-coding by place) and `Room` (room-level location or `—`); gallery
+  cards carry the place name in their meta line; by-location view groups by
+  place → building → room. Projects cards/table rows show a quiet Place badge
+  and linked Room tags. Empty ownership renders as `—`, never blank.
+- States: filtered-to-nothing shows "Nothing matches those filters", names the
+  narrowing, and offers **Clear room**/**Show everything** (never "Nothing here
+  yet"); a narrowed-but-empty place or room explains it and offers **Show
+  everything** plus an add action; invalid filter values fall back to the
+  unfiltered list with a notice; the narrow bar renders a disabled skeleton
+  while loading.
+- Accessibility: count changes are announced through an `aria-live="polite"`
+  region; popover triggers use `aria-haspopup="dialog"`/`aria-expanded` with
+  Esc-to-close; chips are buttons and Backspace/Delete removes a focused chip;
+  place names are always written out, never conveyed by colour alone.
+
+### Responsive behaviour
+
+| Width | Sidebar | Narrow bar | List |
+| --- | --- | --- | --- |
+| `≥1024px` | Persistent 256px sidebar; collapsible | One row: Place, Room, More filters, count | Table with sticky-feeling header; horizontal scroll contained in the card |
+| `768–1023px` | Sidebar collapses to a sheet (menu button) | Place + Room side by side; More filters and count wrap; chips wrap | Table becomes horizontally scrollable; generous row height |
+| `<640px` | Sheet with the same grouped list | Page header shows primary action; a **Filters** button (with active count badge) opens a bottom sheet with Place list, Room list, and More filters; footer has **Show everything** and **Done**; chips scroll horizontally beneath the header | Stacked cards; place badge on every card; larger chip remove touch targets |
+
+The mobile filter sheet uses the same model: places as radio-style rows and
+rooms grouped under the selected place. No dropdown chrome is added to the
+sidebar or top bar.
+
+### Interaction notes
+
+1. **See everything.** Open Inventory from the sidebar → all items across every
+   accessible place, flat list, Place column visible, count "14 items across 3
+   places". No dropdown in the sidebar.
+2. **Zoom to a place.** Place → Lowell House → URL `?place=lowell-house`; rows
+   narrow to Lowell House; chip `Lowell House ×`; count "7 of 14 items". The
+   sidebar keeps Inventory active and every other item unchanged.
+3. **Zoom to a room.** Room → Kitchen (under Lowell House) → both chips appear;
+   choosing a room from "Any place" sets its place implicitly. Clearing Place
+   also clears Room.
+4. **Widen.** Remove one chip (×) or `Clear all` → default everything view.
+   Browser Back returns to the previous narrowed state from history.
+5. **From a place page.** A place's Inventory link lands on the unified
+   Inventory list with `?place=<slug>` applied. Detail pages stay unchanged.
+6. **No matches.** The filter bar stays visible so the user can edit chips
+   directly; Clear room and Show everything are offered.
+7. **Quick add.** Top-bar Add is enabled everywhere; if the list is narrowed to
+   one place, the create form defaults to that place; otherwise the form asks
+   for a place. Never dead-end on a missing current property.
+8. **Command palette.** Pages group shows the same sidebar labels; the Places
+   group jumps to a place overview (`/p/<slug>`) as a destination, not a scope
+   change. "All properties" is removed. Item search stays global.
+9. **Keyboard.** Tab reaches Place, Room, More filters, chips, and Clear all;
+   arrows move inside popovers; Esc closes; Enter/Space selects; removing a
+   chip keeps focus on the chip row.
 
 ### Page presentation
 
@@ -723,7 +847,7 @@ never pure `#000` or `#fff`.
   44–48px rows, row selection, column visibility, empty state, loading skeleton
   rows, error state with retry, and a row action menu. Warm row hover, no zebra
   striping, no client-side loading of unbounded lists.
-- **Forms:** dialogs/sheets for create/edit, `react-hook-form` + zod with
+- **Forms:** dialogs/sheets for create/edit, zod validation with
   inline field errors, unsaved-changes guard, and destructive confirmation
   dialogs. Warm inputs with terracotta focus rings; calm, specific copy per the
   Design values. Toasts confirm outcomes; archive offers an undo action where
@@ -747,7 +871,7 @@ never pure `#000` or `#fff`.
   live-region announcements for async results.
 - **Component conventions:** shadcn/ui Button, Input, Select, Dialog, Sheet,
   DropdownMenu, Table/DataTable (TanStack Table), Tabs, Card, Badge, Progress,
-  Calendar/DatePicker, Form (react-hook-form + zod), Chart (Recharts), Sonner,
+  Calendar/DatePicker, Form, Chart (Recharts), Sonner,
   themed only through the tokens above with Fraunces + DM Sans. No custom design
   system.
 
@@ -864,60 +988,21 @@ Key variables:
 - **Integration:** route handlers and service layer against a disposable
   Postgres database; every domain includes cross-property isolation tests
   (user without membership gets 404/403; list queries don't leak).
-- **E2E (Playwright):** bootstrap admin, sign in, create a property, invite a
-  second user, navigate every primary route, verify the grouped sidebar
-  (EVERYTHING / PLACES / ADMIN), unified lists show place ownership, and
-  Place/Room filters narrow without changing sidebar destinations, role-based
-  controls hide/show correctly, CRUD item/project/metric/dataset, create a
-  maintenance plan and log a completion, upload a photo and a receipt, set a
-  primary photo, generate a QR label, print the insurance report, import
-  dry-run and commit, export round-trip, token-key auth, attachment auth, admin
-  user management.
-- **Quality gates:** `npm run lint`, `npm run typecheck`, `npm test`,
-  `npm run test:e2e`; GitHub Actions workflow runs them on push/PR.
+- **E2E (Playwright):** not yet written — `tests/` has no `e2e` folder and
+  `npm run test:e2e` has no suite to run. Intended coverage: bootstrap admin,
+  sign in, create a property, invite a second user, navigate every primary
+  route, verify the grouped sidebar (EVERYTHING / PLACES / ADMIN), unified
+  lists show place ownership, and Place/Room filters narrow without changing
+  sidebar destinations, role-based controls hide/show correctly, CRUD
+  item/project/metric/dataset, maintenance plans and logs, attachments, QR
+  labels, insurance report, import dry-run and commit, export round-trip,
+  token-key auth, attachment auth, and admin user management.
+- **Quality gates:** `npm run lint`, `npm run typecheck`, `npm test` (unit and
+  integration); CI runs these on push/PR. `npm run test:e2e` is defined but
+  currently has no suite.
 - **Manual acceptance before "done":** all primary flows work in Docker
   Compose, env-var OAuth enables provider buttons, non-member isolation,
   export/import bundle round-trip, backups restore.
-
-## Milestones (map to Kanban cards)
-
-1. **Scaffold and foundation** — Next.js + TypeScript + Tailwind + shadcn,
-   lint/typecheck/test setup, env config module + `.env.example`, Docker
-   Compose, Drizzle setup and baseline migration, health endpoint, audit
-   skeleton, CI.
-2. **Auth, users, properties** — Better Auth config + auth pages, bootstrap
-   admin, app admin user management, invitations, properties CRUD, property
-   memberships and authorization helper, app shell (grouped sidebar, top bar,
-   breadcrumbs, command palette, unified top-level lists with optional
-   Place/Room narrowing), API token-key creation/revocation in settings
-   (hashed, scoped, shown once); tests.
-3. **Inventory core** — locations tree, categories, items with full metadata
-   (cost/purchase date/SKU/model/manufacturer/notes/status/identifiers),
-   photos and file attachments with gallery, thumbnails, authenticated
-   download and EXIF stripping, search/filter/table/gallery/by-location
-   views, bulk actions, custom field definitions, soft delete, audit; tests.
-4. **Inventory maintenance, labels and reporting** — maintenance plans,
-   completion logs and alerts, warranty/expiry/low-stock/loan alerts, item
-   loans, item links/containers, QR asset labels and label lookup, printable
-   insurance/valuation report, bundle attachment zip export; tests.
-5. **Projects** — projects CRUD and views, tasks, expenses, budget vs actual,
-   assignees, property scoping; tests.
-6. **Metrics and overview** — metric definitions, readings, charts, overview
-   dashboard with alerts and summaries; tests.
-7. **General datasets** — typed dataset definitions and row grid, validation,
-   CSV/JSON import/export for datasets; tests.
-8. **Import/export and API hardening** — full bundle export, per-module CSV
-   import/export with dry-run/preview/report, API v1 token auth, API docs,
-   OpenAPI (if time), rate limits, attachment export behavior; end-to-end
-   round-trip tests.
-9. **Hardening and delivery** — Playwright E2E suite, security checks
-   (cross-property, uploads, secrets), Docker production build, README,
-   backup script, final acceptance pass.
-
-Dependencies: 1 → 2 → {3, 5, 6, 7}; 3 → 4; {3, 4, 5, 6, 7} → 8 → 9. Inventory
-core, projects, metrics, and datasets can proceed in parallel after 2;
-inventory maintenance/reporting depends on inventory core; import/export
-depends on all modules.
 
 ## Risks and mitigations
 
@@ -939,23 +1024,3 @@ depends on all modules.
   property/expiry scoping, revocable, never included in exports or logs.
 - **Backups** — document and script the Postgres dump + uploads archive; a
   deployment without both is incomplete.
-
-## Left to the builder
-
-- Exact package versions and form layouts (theme tokens, typography, and voice
-  are fixed above).
-- Whether list data fetching uses TanStack Query, server components, or both,
-  as long as the service layer is the single authorization point.
-- Precise CSV alias table and import UI ergonomics.
-- Whether OpenAPI generation or a handwritten `/docs/api` ships in v1;
-  endpoint coverage and the contract above are required.
-- Exact `INITIAL_ADMIN` bootstrap UX when no email is configured.
-
-## Decisions still open for the human
-
-- Which OAuth providers must be enabled for the first deployment (Google,
-  GitHub, Microsoft, other OIDC)? Design supports env-enabled providers.
-- Should `ALLOW_SIGNUP` be open or invite-only by default? Design defaults to
-  invite-only.
-- Should generic datasets ship in v1 or be deferred after inventory/projects/
-  metrics? Design includes them as milestone 6.

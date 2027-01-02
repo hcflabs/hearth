@@ -11,7 +11,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-5b7c5a.svg)](LICENSE)
 
 [![Next.js 16](https://img.shields.io/badge/Next.js-16-111111?logo=nextdotjs)](https://nextjs.org/)
-[![TypeScript 5](https://img.shields.io/badge/TypeScript-5-3178c6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![TypeScript 6](https://img.shields.io/badge/TypeScript-6-3178c6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Node.js 22](https://img.shields.io/badge/Node.js-22-3c873a?logo=nodedotjs&logoColor=white)](https://nodejs.org/)
 
 [Live demo](https://hcflabs.github.io/hearth/) · [Self-hosting](docs/self-hosting.md) · [Documentation](#documentation) · [MCP server](docs/mcp-server.md) · [Helm chart](charts/hearth/README.md)
@@ -53,7 +53,7 @@
 
 The Place and Room filter bar sits above Inventory and Projects: everything is
 listed by default, and you can narrow to a place or room with removable chips.
-See the [unified sidebar and filter design](docs/superpowers/specs/2027-01-01-unified-sidebar-and-filter-design.md)
+See the [design spec](docs/superpowers/specs/2026-12-30-hearth-design.md#ui-navigation-and-data-presentation)
 for states, responsive behaviour, and accessibility notes.
 
 ## Quick start
@@ -114,8 +114,11 @@ full environment reference, OAuth callback URLs, and backups/restore.
 | [API guide](https://hcflabs.github.io/hearth/docs/api/) | HTTP API conventions and endpoints (also served at `/docs/api` on a running instance) |
 | [Release automation](docs/release-automation.md) · [Helm chart](charts/hearth/README.md) | Chart versioning, release approval and publication, and Kubernetes installation |
 | [Development guide](docs/development.md) · [AGENTS.md](AGENTS.md) | Repository layout, tests and checks, static demo build, and project conventions |
+| [Inventory data model](docs/unified-item-schema.md) | Canonical inventory item, templates, custom fields, reserved keys, validation, and migrations |
+| [Pets reference](docs/superpowers/specs/2026-12-31-pet-tracker-data-model-and-api.md) · [Rooms data model](docs/room-design-catalog-data-model.md) | Pet records, sensitivity registry, authorization and REST contract; room design catalog schema and API behaviour |
 | [Share booklet schema](docs/share-booklet-schema.md) · [JSON Schema](docs/schemas/share-booklet.v1.schema.json) | Versioned moving share booklet contract, shareable vs private field rules, validation, fixtures, and import mapping |
-| [Design spec](docs/superpowers/specs/2026-12-30-hearth-design.md) · [Unified sidebar and filter spec](docs/superpowers/specs/2027-01-01-unified-sidebar-and-filter-design.md) · [Implementation plan](docs/superpowers/plans/2026-12-30-hearth-implementation.md) | Product goals, data model, interface direction, unified list/filter behaviour, and delivery plan |
+| [Design spec](docs/superpowers/specs/2026-12-30-hearth-design.md) | Product goals, architecture, data model, interface direction, unified list and filter behaviour, and routes |
+| [Navigation rework](docs/nav-rework.md) | Planned sidebar model (Household group, pin/reorder/hide, Places under Admin); supersedes the design spec's sidebar sections |
 | [Security policy](SECURITY.md) | Supported versions and how to report a vulnerability privately |
 
 ## Development

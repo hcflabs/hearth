@@ -49,6 +49,29 @@ scope.
 For descriptions, JSON Schemas, return shapes, and error codes, use
 [`docs/mcp-server-spec.md`](mcp-server-spec.md) (sections 5–8).
 
+### Changed tools
+
+If you configured a client against an earlier MCP surface, these changes
+matter:
+
+- **`list_properties` was removed** — use `get_overview` in portfolio mode
+  (omit `property_id`). The portfolio property list now includes role, member
+  count, address fields, item count, and total inventory value.
+- **`list_maintenance_logs` was removed** — use `list_maintenance` with
+  `view: "logs"` (`view: "plans"` remains the default and keeps `filter`).
+- **Resource `hearth://system/status` (`system_status`) was removed** — there
+  is no MCP replacement; `/admin/system` remains the UI view of the same
+  non-secret configuration summary.
+- **Dead enum values were removed** — omit `status` on `list_loans` instead of
+  passing `"all"`; omit `filter` on `list_maintenance` instead of passing
+  `"all"`; `get_insurance_report.group_by` no longer accepts `"currency"`
+  (`totalsByCurrency` already reports per-currency totals).
+- **Read tools were tightened** — `list_audit_events.entity_type` validates
+  against the known entity types and `actor_id` must be a UUID;
+  `get_metric_data` applies `bucket` only to `view: "series"` and `limit` only
+  to `view: "readings"`; `get_overview` includes `recentAudit` only in
+  single-property mode.
+
 ## Prerequisites
 
 - Node.js 22 or newer and npm 10 or newer.

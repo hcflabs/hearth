@@ -1,6 +1,8 @@
 # Hearth MCP server specification (v1)
 
-Status: specification only. No MCP server is implemented by this document.
+Status: implemented reference — describes the shipped MCP server and its tool
+contract. For setup and key management, see [`docs/mcp-server.md`](mcp-server.md);
+for the scope catalog, see [`docs/mcp/api-key-scopes.md`](mcp/api-key-scopes.md).
 
 ## 1. Purpose and scope
 
@@ -25,8 +27,10 @@ This specification covers:
 - authentication, property scoping, sensitivity, and redaction;
 - the target MCP protocol revision and transport.
 
-The implementation work is specified by the acceptance criteria at the end of
-this document and is tracked separately (kanban card `t_36aca66a` and follow-ups).
+The implementation lives in `src/server/mcp/` and `src/server/services/mcp.ts`;
+the tool surface is verified end-to-end by `tests/integration/mcp-stdio.test.ts`
+(which parses the tool definitions in section 5) and the unit suites
+`tests/unit/mcp-surface.test.ts` and `tests/unit/mcp-handlers.test.ts`.
 
 ## 2. Source inventory
 
@@ -961,7 +965,7 @@ Additional rules:
   dataset queries.
 - Caching and persistent server-side query results.
 
-## 10. Acceptance criteria for implementation
+## 10. Verification
 
 - A server using the official MCP SDK starts over stdio with `HEARTH_API_TOKEN`
   and completes the `initialize`/`initialized` handshake.
@@ -977,5 +981,5 @@ Additional rules:
 - No secrets, hashes, storage keys, or binary content appear in tool/resource
   output; property scoping and token property binding are enforced.
 - Tests cover happy path, invalid input, empty data, and an end-to-end stdio
-  handshake, and a smoke script exercises at least two tools (tracked by
-  `t_3cd07993`).
+  handshake, and a smoke script exercises at least two tools
+  (`scripts/mcp_smoke.sh`).

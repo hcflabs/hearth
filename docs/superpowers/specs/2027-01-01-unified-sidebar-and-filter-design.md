@@ -1,5 +1,10 @@
 # Unified sidebar and filter UX — design spec
 
+> **Historical; superseded by the design spec.** The shipped behaviour now lives
+> in `docs/superpowers/specs/2026-12-30-hearth-design.md` § "UI navigation and
+> data presentation". This file is retained only for the alternatives analysis
+> and review screenshots; do not treat it as a source of truth.
+
 Status: Implemented — shipped via PR #112 (squash-merged to main as `d5a4d18`)
 Date: 2027-01-01
 Card: `t_986c6bc0` (design), `t_c0fb9d07` (implementation), parent `t_8babbefa`
