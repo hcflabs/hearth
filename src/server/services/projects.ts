@@ -1,3 +1,4 @@
+import { isUuid } from "@/server/validation/uuid";
 import { and, asc, desc, eq, getTableColumns, ilike, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import { db } from "@/server/db";
 import { attachments } from "@/server/db/schema/attachments";
@@ -14,8 +15,10 @@ import { properties, propertyMembers } from "@/server/db/schema/properties";
 import { roomChanges, roomProjects, rooms } from "@/server/db/schema/rooms";
 import type { Actor } from "@/server/auth/types";
 import { NotFoundError, ValidationError } from "@/server/http/errors";
-import { writeAudit } from "./audit";
-import { requirePropertyAccess } from "./authorization";
+import { resolveUserNames, writeAudit } from "./audit";
+import { loadRecordForActor } from "./recordAccess";
+import { getEffectiveRole, roleAtLeast } from "./authorization";
+import { assertScopes } from "@/server/auth/scopes";
 import { resolveReadableProperties } from "./properties";
 
 export type Project = typeof projects.$inferSelect;
@@ -94,12 +97,7 @@ const PROJECT_STATUSES: readonly ProjectStatus[] = [
 const PROJECT_PRIORITIES: readonly ProjectPriority[] = ["low", "medium", "high", "urgent"];
 const TASK_STATUSES: readonly TaskStatus[] = ["todo", "in_progress", "blocked", "done"];
 
-const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function isUuid(value: string): boolean {
-  return UUID_PATTERN.test(value);
-}
 
 function parseProjectStatus(value: unknown): ProjectStatus {
   if (typeof value === "string" && (PROJECT_STATUSES as readonly string[]).includes(value)) {
@@ -219,30 +217,6 @@ function parseSortOrder(value: unknown): number {
     });
   }
   return numeric;
-}
-
-async function getRawProject(projectId: string): Promise<Project> {
-  if (!projectId || !isUuid(projectId)) {
-    throw new NotFoundError("We couldn't find that project.");
-  }
-  const rows = await db.select().from(projects).where(eq(projects.id, projectId)).limit(1);
-  const project = rows[0];
-  if (!project || project.archivedAt) {
-    throw new NotFoundError("We couldn't find that project.");
-  }
-  return project;
-}
-
-async function getRawTask(taskId: string): Promise<Task> {
-  if (!taskId || !isUuid(taskId)) {
-    throw new NotFoundError("We couldn't find that task.");
-  }
-  const rows = await db.select().from(tasks).where(eq(tasks.id, taskId)).limit(1);
-  const task = rows[0];
-  if (!task || task.archivedAt) {
-    throw new NotFoundError("We couldn't find that task.");
-  }
-  return task;
 }
 
 async function assertAssigneeHasAccess(propertyId: string, assigneeId: string): Promise<void> {
@@ -493,7 +467,9 @@ export async function listProjects(
   propertyId: string,
   query: ListProjectsQuery = {},
 ): Promise<ProjectView[]> {
-  await requirePropertyAccess(actor, propertyId, "viewer", "read");
+  await loadRecordForActor(actor, "property", propertyId, "read", {
+    requiredScopes: ["read:project"],
+  });
   const result = await listProjectsForProperties([propertyId], query);
   return result.projects;
 }
@@ -507,6 +483,7 @@ export async function listProjectsForActor(
   actor: Actor,
   query: ListProjectsQuery = {},
 ): Promise<ProjectListResult> {
+  assertScopes(actor, ["read:project"]);
   const accessible = await resolveReadableProperties(actor);
   let propertyIds = accessible.map((property) => property.id);
   if (query.propertyId) {
@@ -522,9 +499,7 @@ export async function listProjectsForActor(
  * so they stay as cheap as possible.
  */
 export async function getProjectAccess(actor: Actor, projectId: string): Promise<Project> {
-  const project = await getRawProject(projectId);
-  await requirePropertyAccess(actor, project.propertyId, "viewer", "read");
-  return project;
+  return loadRecordForActor(actor, "project", projectId, "read");
 }
 
 export async function getProject(actor: Actor, projectId: string): Promise<ProjectView> {
@@ -579,7 +554,9 @@ export async function createProject(
   propertyId: string,
   input: CreateProjectInput,
 ): Promise<Project> {
-  await requirePropertyAccess(actor, propertyId, "editor", "write");
+  await loadRecordForActor(actor, "property", propertyId, "write", {
+    requiredScopes: ["write:project"],
+  });
 
   const name = normalizeRequiredText(input.name, "name", "Give this project a name.", 200);
   const status = input.status === undefined ? "planned" : parseProjectStatus(input.status);
@@ -634,8 +611,7 @@ export async function updateProject(
   projectId: string,
   input: UpdateProjectInput,
 ): Promise<Project> {
-  const existing = await getRawProject(projectId);
-  await requirePropertyAccess(actor, existing.propertyId, "editor", "write");
+  const existing = await loadRecordForActor(actor, "project", projectId, "write");
 
   const updates: Partial<typeof projects.$inferInsert> = {};
   const diff: Record<string, { from: unknown; to: unknown }> = {};
@@ -748,8 +724,7 @@ export async function updateProject(
 }
 
 export async function archiveProject(actor: Actor, projectId: string): Promise<Project> {
-  const existing = await getRawProject(projectId);
-  await requirePropertyAccess(actor, existing.propertyId, "editor", "write");
+  const existing = await loadRecordForActor(actor, "project", projectId, "write");
 
   const now = new Date();
   const updatedRows = await db
@@ -775,15 +750,15 @@ export async function getProjectSummary(
   actor: Actor,
   projectId: string,
 ): Promise<ProjectSummary> {
-  const project = await getRawProject(projectId);
-  await requirePropertyAccess(actor, project.propertyId, "viewer", "read");
+  const project = await loadRecordForActor(actor, "project", projectId, "read");
   const actualCents = await sumProjectExpenses(project.id);
   return buildSummary(project.budgetCents ?? 0, actualCents);
 }
 
 export async function listTasks(actor: Actor, projectId: string): Promise<Task[]> {
-  const project = await getRawProject(projectId);
-  await requirePropertyAccess(actor, project.propertyId, "viewer", "read");
+  await loadRecordForActor(actor, "project", projectId, "read", {
+    requiredScopes: ["read:task"],
+  });
 
   return db
     .select()
@@ -793,9 +768,64 @@ export async function listTasks(actor: Actor, projectId: string): Promise<Task[]
 }
 
 export async function getTask(actor: Actor, taskId: string): Promise<Task> {
-  const task = await getRawTask(taskId);
-  await requirePropertyAccess(actor, task.propertyId, "viewer", "read");
-  return task;
+  return loadRecordForActor(actor, "task", taskId, "read");
+}
+
+export interface ProjectAssigneeOption {
+  id: string;
+  name: string;
+}
+
+async function listActivePropertyAssigneeOptions(
+  propertyId: string,
+): Promise<ProjectAssigneeOption[]> {
+  const memberRows = await db
+    .select({ id: user.id, name: user.name, banned: user.banned })
+    .from(propertyMembers)
+    .innerJoin(user, eq(propertyMembers.userId, user.id))
+    .where(eq(propertyMembers.propertyId, propertyId))
+    .orderBy(asc(user.name));
+  const adminRows = await db
+    .select({ id: user.id, name: user.name, banned: user.banned })
+    .from(user)
+    .where(eq(user.role, "admin"))
+    .orderBy(asc(user.name));
+
+  const options = new Map<string, ProjectAssigneeOption>();
+  for (const row of [...memberRows, ...adminRows]) {
+    if (row.banned) continue;
+    if (!options.has(row.id)) options.set(row.id, { id: row.id, name: row.name });
+  }
+  return [...options.values()];
+}
+
+/**
+ * Assignee choices for the task form. Only callers who can edit the project
+ * receive options; viewers get an empty list. Emails are intentionally omitted
+ * because the task board only displays names.
+ */
+export async function listProjectAssignees(
+  actor: Actor,
+  projectId: string,
+): Promise<ProjectAssigneeOption[]> {
+  const project = await loadRecordForActor(actor, "project", projectId, "read", {
+    requiredScopes: ["read:project", "read:property_member", "read:user"],
+  });
+  const role = await getEffectiveRole(actor, project.propertyId);
+  if (!role || (role !== "admin" && !roleAtLeast(role, "editor"))) return [];
+  return listActivePropertyAssigneeOptions(project.propertyId);
+}
+
+/** Resolves display names for assigned task users without exposing emails. */
+export async function resolveTaskAssigneeNames(
+  actor: Actor,
+  projectId: string,
+  assigneeIds: readonly (string | null | undefined)[],
+): Promise<Map<string, string>> {
+  await loadRecordForActor(actor, "project", projectId, "read", {
+    requiredScopes: ["read:project", "read:task", "read:user"],
+  });
+  return resolveUserNames(assigneeIds, { excludeBanned: true });
 }
 
 export async function createTask(
@@ -803,8 +833,9 @@ export async function createTask(
   projectId: string,
   input: CreateTaskInput,
 ): Promise<Task> {
-  const project = await getRawProject(projectId);
-  await requirePropertyAccess(actor, project.propertyId, "editor", "write");
+  const project = await loadRecordForActor(actor, "project", projectId, "write", {
+    requiredScopes: ["write:task"],
+  });
 
   const title = normalizeRequiredText(input.title, "title", "Give this task a name.", 200);
   const status = input.status === undefined ? "todo" : parseTaskStatus(input.status);
@@ -854,8 +885,7 @@ export async function updateTask(
   taskId: string,
   input: UpdateTaskInput,
 ): Promise<Task> {
-  const existing = await getRawTask(taskId);
-  await requirePropertyAccess(actor, existing.propertyId, "editor", "write");
+  const existing = await loadRecordForActor(actor, "task", taskId, "write");
 
   const updates: Partial<typeof tasks.$inferInsert> = {};
   const diff: Record<string, { from: unknown; to: unknown }> = {};
@@ -952,8 +982,7 @@ export async function updateTask(
 }
 
 export async function archiveTask(actor: Actor, taskId: string): Promise<Task> {
-  const existing = await getRawTask(taskId);
-  await requirePropertyAccess(actor, existing.propertyId, "editor", "write");
+  const existing = await loadRecordForActor(actor, "task", taskId, "write");
 
   const now = new Date();
   const updatedRows = await db
@@ -980,8 +1009,9 @@ export async function createExpense(
   projectId: string,
   input: CreateExpenseInput,
 ): Promise<ProjectExpense> {
-  const project = await getRawProject(projectId);
-  await requirePropertyAccess(actor, project.propertyId, "editor", "write");
+  const project = await loadRecordForActor(actor, "project", projectId, "write", {
+    requiredScopes: ["write:expense"],
+  });
 
   const description = normalizeRequiredText(
     input.description,
@@ -1034,8 +1064,9 @@ export async function listExpenses(
   actor: Actor,
   projectId: string,
 ): Promise<ProjectExpense[]> {
-  const project = await getRawProject(projectId);
-  await requirePropertyAccess(actor, project.propertyId, "viewer", "read");
+  await loadRecordForActor(actor, "project", projectId, "read", {
+    requiredScopes: ["read:expense"],
+  });
 
   return db
     .select()

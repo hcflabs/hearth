@@ -1,3 +1,4 @@
+import { assertScopes } from "@/server/auth/scopes";
 import { and, desc, eq, ne } from "drizzle-orm";
 import { db } from "@/server/db";
 import { session, user } from "@/server/db/schema/auth";
@@ -23,6 +24,7 @@ export interface OwnSessionView {
 }
 
 export async function getOwnProfile(actor: Actor): Promise<OwnProfile | null> {
+  assertScopes(actor, ["read:user"]);
   const rows = await db
     .select({
       id: user.id,
@@ -39,6 +41,7 @@ export async function getOwnProfile(actor: Actor): Promise<OwnProfile | null> {
 
 /** Updates the signed-in person's display name and writes an audit event. */
 export async function updateOwnProfile(actor: Actor, nameInput: unknown): Promise<OwnProfile> {
+  assertScopes(actor, ["write:user"]);
   const name = typeof nameInput === "string" ? nameInput.trim() : "";
   if (!name) {
     throw new ValidationError("Tell us your name.", { name: ["A name is required."] });
@@ -76,6 +79,7 @@ export async function updateOwnProfile(actor: Actor, nameInput: unknown): Promis
 
 /** Lists the caller's own active sessions (no session tokens). */
 export async function listOwnSessions(actor: Actor): Promise<OwnSessionView[]> {
+  assertScopes(actor, ["read:user"]);
   return db
     .select({
       id: session.id,
@@ -95,6 +99,7 @@ export async function revokeOwnSession(
   actor: Actor,
   sessionId: string,
 ): Promise<boolean> {
+  assertScopes(actor, ["write:user"]);
   if (!sessionId) {
     throw new ValidationError("Tell us which session to sign out.");
   }
@@ -110,6 +115,7 @@ export async function revokeOtherOwnSessions(
   actor: Actor,
   currentSessionId: string | null,
 ): Promise<number> {
+  assertScopes(actor, ["write:user"]);
   const condition =
     currentSessionId && currentSessionId.length > 0
       ? and(eq(session.userId, actor.userId), ne(session.id, currentSessionId))

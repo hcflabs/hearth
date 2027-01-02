@@ -225,7 +225,9 @@ export function TokenKeys({ tokens, properties }: TokenKeysProps) {
     <div className="space-y-4">
       <p className="max-w-2xl text-sm leading-6 text-muted-foreground">
         Named keys let scripts and integrations act as you. Treat each key like a spare house key —
-        give it only the access it needs, and revoke it when it&apos;s no longer used.
+        give it only the access it needs, and revoke it when it&apos;s no longer used. Each key&apos;s
+        scopes are enforced on every API route and MCP tool before data is loaded, so reads and
+        writes outside its types are refused. Browser sessions aren&apos;t limited by key scopes.
       </p>
 
       {error ? (
@@ -466,7 +468,8 @@ export function TokenKeys({ tokens, properties }: TokenKeysProps) {
                     </div>
                   </div>
                   <p className="text-xs leading-5 text-muted-foreground">
-                    Read access covers everything. Pick only the types this key needs to change.
+                    Read access covers everything. Pick only the types this key needs to change —
+                    these per-type scopes apply to both API routes and MCP tools.
                   </p>
                 </div>
               ) : null}

@@ -21,7 +21,7 @@ import { metricReadings, metrics } from "@/server/db/schema/metrics";
 import { projectExpenses, projects, tasks } from "@/server/db/schema/projects";
 import { properties, propertyMembers } from "@/server/db/schema/properties";
 import type { Actor } from "@/server/auth/types";
-import { ForbiddenError, ValidationError } from "@/server/http/errors";
+import { ForbiddenError, NotFoundError, ValidationError } from "@/server/http/errors";
 import { addMember, createProperty, getProperty, type Property } from "@/server/services/properties";
 import {
   exportBundle,
@@ -522,10 +522,10 @@ describe("JSON bundle export/import", () => {
       importBundle(viewer.actor, propertyA.id, bundle),
     ).rejects.toBeInstanceOf(ForbiddenError);
     await expect(exportBundle(outsider.actor, propertyA.id, {})).rejects.toBeInstanceOf(
-      ForbiddenError,
+      NotFoundError,
     );
     await expect(importBundle(outsider.actor, propertyA.id, bundle)).rejects.toBeInstanceOf(
-      ForbiddenError,
+      NotFoundError,
     );
   });
 

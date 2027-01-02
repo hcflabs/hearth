@@ -9,7 +9,7 @@ import {
 import type { Actor } from "@/server/auth/types";
 import { NotFoundError, ValidationError } from "@/server/http/errors";
 import { writeAudit } from "./audit";
-import { requirePropertyAccess } from "./authorization";
+import { loadRecordForActor } from "./recordAccess";
 
 export type Metric = typeof metrics.$inferSelect;
 export type MetricReading = typeof metricReadings.$inferSelect;
@@ -95,15 +95,10 @@ const METRIC_KINDS: readonly MetricKind[] = ["measurement", "currency", "count",
 const AGGREGATIONS: readonly Aggregation[] = ["sum", "avg", "last", "max", "min"];
 const BUCKETS: readonly SeriesBucket[] = ["day", "week", "month"];
 
-const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const MAX_VALUE = 1_000_000_000_000;
 const MAX_SERIES_BUCKETS = 5000;
 
-function isUuid(value: string): boolean {
-  return UUID_PATTERN.test(value);
-}
 
 function parseMetricKind(value: unknown): MetricKind {
   if (typeof value === "string" && (METRIC_KINDS as readonly string[]).includes(value)) {
@@ -319,18 +314,6 @@ function toMetricView(
   };
 }
 
-async function getRawMetric(metricId: string): Promise<Metric> {
-  if (!metricId || !isUuid(metricId)) {
-    throw new NotFoundError("We couldn't find that metric.");
-  }
-  const rows = await db.select().from(metrics).where(eq(metrics.id, metricId)).limit(1);
-  const metric = rows[0];
-  if (!metric || metric.archivedAt) {
-    throw new NotFoundError("We couldn't find that metric.");
-  }
-  return metric;
-}
-
 async function latestReadingsFor(
   metricIds: string[],
 ): Promise<Map<string, { value: string; recordedOn: string }>> {
@@ -389,14 +372,15 @@ export async function listMetricsForProperties(
 }
 
 export async function listMetrics(actor: Actor, propertyId: string): Promise<MetricView[]> {
-  await requirePropertyAccess(actor, propertyId, "viewer", "read");
+  await loadRecordForActor(actor, "property", propertyId, "read", {
+    requiredScopes: ["read:metric"],
+  });
   const result = await listMetricsForProperties([propertyId]);
   return result.metrics;
 }
 
 export async function getMetric(actor: Actor, metricId: string): Promise<MetricView> {
-  const metric = await getRawMetric(metricId);
-  await requirePropertyAccess(actor, metric.propertyId, "viewer", "read");
+  const metric = await loadRecordForActor(actor, "metric", metricId, "read");
   const latestByMetric = await latestReadingsFor([metric.id]);
   return toMetricView(metric, latestByMetric.get(metric.id) ?? null);
 }
@@ -406,7 +390,9 @@ export async function createMetric(
   propertyId: string,
   input: CreateMetricInput,
 ): Promise<MetricView> {
-  await requirePropertyAccess(actor, propertyId, "editor", "write");
+  await loadRecordForActor(actor, "property", propertyId, "write", {
+    requiredScopes: ["write:metric"],
+  });
 
   const name = normalizeRequiredText(input.name, "name", "Give this metric a name.", 200);
   const kind = parseMetricKind(input.kind);
@@ -452,8 +438,7 @@ export async function updateMetric(
   metricId: string,
   input: UpdateMetricInput,
 ): Promise<MetricView> {
-  const existing = await getRawMetric(metricId);
-  await requirePropertyAccess(actor, existing.propertyId, "editor", "write");
+  const existing = await loadRecordForActor(actor, "metric", metricId, "write");
 
   const updates: Partial<typeof metrics.$inferInsert> = {};
   const diff: Record<string, { from: unknown; to: unknown }> = {};
@@ -545,8 +530,7 @@ export async function updateMetric(
 }
 
 export async function archiveMetric(actor: Actor, metricId: string): Promise<MetricView> {
-  const existing = await getRawMetric(metricId);
-  await requirePropertyAccess(actor, existing.propertyId, "editor", "write");
+  const existing = await loadRecordForActor(actor, "metric", metricId, "write");
 
   const now = new Date();
   const updatedRows = await db
@@ -573,8 +557,9 @@ export async function addReading(
   metricId: string,
   input: AddReadingInput,
 ): Promise<ReadingView> {
-  const metric = await getRawMetric(metricId);
-  await requirePropertyAccess(actor, metric.propertyId, "editor", "write");
+  const metric = await loadRecordForActor(actor, "metric", metricId, "write", {
+    requiredScopes: ["write:metric_reading"],
+  });
 
   const value = parseMetricValue(input.value, "value", metric.kind);
   const recordedOn = parseDateOnly(input.recordedOn, "recordedOn");
@@ -611,25 +596,13 @@ export async function updateReading(
   readingId: string,
   input: UpdateReadingInput,
 ): Promise<ReadingView> {
-  const metric = await getRawMetric(metricId);
-  await requirePropertyAccess(actor, metric.propertyId, "editor", "write");
-
-  if (!readingId || !isUuid(readingId)) {
+  const existing = await loadRecordForActor(actor, "metric_reading", readingId, "write");
+  if (existing.metricId !== metricId) {
     throw new NotFoundError("We couldn't find that reading.");
   }
-  const existingRows = await db
-    .select()
-    .from(metricReadings)
-    .where(
-      and(
-        eq(metricReadings.id, readingId),
-        eq(metricReadings.metricId, metric.id),
-        eq(metricReadings.propertyId, metric.propertyId),
-      ),
-    )
-    .limit(1);
-  const existing = existingRows[0];
-  if (!existing) throw new NotFoundError("We couldn't find that reading.");
+  const metric = await loadRecordForActor(actor, "metric", metricId, "write", {
+    requiredScopes: ["write:metric_reading"],
+  });
 
   const updates: Partial<typeof metricReadings.$inferInsert> = {};
   const diff: Record<string, { from: unknown; to: unknown }> = {};
@@ -684,21 +657,16 @@ export async function deleteReading(
   metricId: string,
   readingId: string,
 ): Promise<ReadingView> {
-  const metric = await getRawMetric(metricId);
-  await requirePropertyAccess(actor, metric.propertyId, "editor", "write");
-
-  if (!readingId || !isUuid(readingId)) {
+  const existing = await loadRecordForActor(actor, "metric_reading", readingId, "write");
+  if (existing.metricId !== metricId) {
     throw new NotFoundError("We couldn't find that reading.");
   }
+  const metric = await loadRecordForActor(actor, "metric", metricId, "write", {
+    requiredScopes: ["write:metric_reading"],
+  });
   const deletedRows = await db
     .delete(metricReadings)
-    .where(
-      and(
-        eq(metricReadings.id, readingId),
-        eq(metricReadings.metricId, metric.id),
-        eq(metricReadings.propertyId, metric.propertyId),
-      ),
-    )
+    .where(eq(metricReadings.id, readingId))
     .returning();
   const deleted = deletedRows[0];
   if (!deleted) throw new NotFoundError("We couldn't find that reading.");
@@ -719,8 +687,9 @@ export async function listReadings(
   metricId: string,
   query: ListReadingsQuery = {},
 ): Promise<ReadingView[]> {
-  const metric = await getRawMetric(metricId);
-  await requirePropertyAccess(actor, metric.propertyId, "viewer", "read");
+  const metric = await loadRecordForActor(actor, "metric", metricId, "read", {
+    requiredScopes: ["read:metric_reading"],
+  });
 
   const from = parseOptionalDateOnly(query.from, "from");
   const to = parseOptionalDateOnly(query.to, "to");
@@ -751,8 +720,9 @@ export async function getMetricSeries(
   metricId: string,
   query: SeriesQuery,
 ): Promise<SeriesPoint[]> {
-  const metric = await getRawMetric(metricId);
-  await requirePropertyAccess(actor, metric.propertyId, "viewer", "read");
+  const metric = await loadRecordForActor(actor, "metric", metricId, "read", {
+    requiredScopes: ["read:metric_reading"],
+  });
 
   const from = parseDateOnly(query.from, "from");
   const to = parseDateOnly(query.to, "to");

@@ -190,7 +190,7 @@ describe("token issuance defaults over HTTP", () => {
   it("applies read:all when scopes are omitted and rejects an explicit empty list", async () => {
     const caller = await createTokenKey(admin.actor, {
       name: "token-issuer",
-      scopes: ["read:all"],
+      scopes: ["read:all", "write:api_token"],
     });
     const headers = {
       authorization: `Bearer ${caller.token}`,

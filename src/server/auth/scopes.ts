@@ -1,4 +1,5 @@
-import { ValidationError } from "@/server/http/errors";
+import type { Actor } from "@/server/auth/types";
+import { InsufficientScopeError, ValidationError } from "@/server/http/errors";
 
 /**
  * Canonical Hearth API-key scope vocabulary (docs/mcp/api-key-scopes.md).
@@ -160,12 +161,40 @@ export function hasApiTokenScope(scopes: unknown, required: ApiTokenScope): bool
   return normalizeStoredScopes(scopes).some((held) => scopeGrants(held, required));
 }
 
-/** Coarse HTTP check: any recognized read or write scope counts as read. */
-export function hasAnyReadScope(scopes: unknown): boolean {
-  return normalizeStoredScopes(scopes).length > 0;
+function humanTypeLabel(type: string): string {
+  if (type === "all") return "all data";
+  const words = type.replace(/_/g, " ");
+  if (words.endsWith("y")) return `${words.slice(0, -1)}ies`;
+  if (words.endsWith("s")) return words;
+  return `${words}s`;
 }
 
-/** Coarse HTTP check: any recognized write scope counts as write. */
-export function hasAnyWriteScope(scopes: unknown): boolean {
-  return normalizeStoredScopes(scopes).some((scope) => scope.startsWith("write:"));
+export function scopeDeniedMessage(missingScopes: readonly string[]): string {
+  const first = missingScopes[0];
+  if (!first) return "This API key doesn't have permission for that.";
+  const separator = first.indexOf(":");
+  const action = separator >= 0 ? first.slice(0, separator) : "";
+  const type = separator >= 0 ? first.slice(separator + 1) : "data";
+  const verb = action === "write" ? "change" : "read";
+  return `This API key doesn't have permission to ${verb} ${humanTypeLabel(type)}. It needs ${missingScopes.join(", ")}.`;
+}
+
+/**
+ * Authoritative scope check shared by MCP and HTTP. Session actors are not
+ * scope limited. Throws InsufficientScopeError before any lookup; an empty or
+ * missing requirement list fails closed for token actors.
+ */
+export function assertScopes(
+  actor: Actor,
+  requiredScopes: readonly ApiTokenScope[] | undefined,
+  fallbackMessage = "This API key doesn't have permission for that.",
+): void {
+  if (!actor.token) return;
+  if (!requiredScopes || requiredScopes.length === 0) {
+    throw new InsufficientScopeError(fallbackMessage, [], []);
+  }
+  const held = normalizeStoredScopes(actor.token.scopes);
+  const missing = requiredScopes.filter((required) => !hasApiTokenScope(held, required));
+  if (missing.length === 0) return;
+  throw new InsufficientScopeError(scopeDeniedMessage(missing), requiredScopes, missing);
 }

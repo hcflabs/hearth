@@ -163,7 +163,7 @@ export async function listSittingInstructions(
   page: number;
   limit: number;
 }> {
-  requirePetAccess(actor, "read");
+  requirePetAccess(actor, "read", "pet_handling");
 
   const conditions: SQL[] = [];
   if (!input.includeArchived) conditions.push(isNull(sittingInstructions.archivedAt));
@@ -208,7 +208,7 @@ export async function getSittingInstruction(
   actor: Actor,
   instructionId: string,
 ): Promise<SittingInstructionDto> {
-  requirePetAccess(actor, "read");
+  requirePetAccess(actor, "read", "pet_handling");
   const row = await getInstructionRow(instructionId);
   const petIds = await loadPetIdsForInstructions([row.id]);
   return serializeSittingInstruction(row, petIds.get(row.id) ?? []);
@@ -218,7 +218,7 @@ export async function createSittingInstruction(
   actor: Actor,
   input: CreateSittingInstructionInput,
 ): Promise<SittingInstructionDto> {
-  const checked = requirePetAccess(actor, "write");
+  const checked = requirePetAccess(actor, "write", "pet_handling");
   const scope = input.scope ?? "all_pets";
   const petIds =
     scope === "selected_pets" ? await validatePetIds(input.petIds ?? []) : [];
@@ -265,7 +265,7 @@ export async function updateSittingInstruction(
   instructionId: string,
   input: UpdateSittingInstructionInput,
 ): Promise<SittingInstructionDto> {
-  const checked = requirePetAccess(actor, "write");
+  const checked = requirePetAccess(actor, "write", "pet_handling");
   const existing = await getInstructionRow(instructionId);
   ensureChildWritable(existing.archivedAt);
 
@@ -355,7 +355,7 @@ export async function deleteSittingInstruction(
   instructionId: string,
   purge = false,
 ): Promise<void> {
-  const checked = requirePetAccess(actor, "write");
+  const checked = requirePetAccess(actor, "write", "pet_handling");
   const existing = await getInstructionRow(instructionId);
 
   if (purge) {
@@ -392,7 +392,7 @@ export async function getPetSittingInstructions(
   petId: string,
   kind?: SittingInstructionKind | null,
 ): Promise<PetSittingInstructionsDto> {
-  requirePetAccess(actor, "read");
+  requirePetAccess(actor, "read", "pet_handling");
   await getPetRow(petId);
 
   const conditions: SQL[] = [
@@ -425,7 +425,7 @@ export async function getPetSittingInstructionOverride(
   actor: Actor,
   petId: string,
 ): Promise<PetSittingInstructionOverrideDto | null> {
-  requirePetAccess(actor, "read");
+  requirePetAccess(actor, "read", "pet_handling");
   await getPetRow(petId);
   const row = await getActiveOverrideRow(petId);
   return row ? serializePetSittingInstructionOverride(row) : null;
@@ -436,7 +436,7 @@ export async function putPetSittingInstructionOverride(
   petId: string,
   input: { content: string },
 ): Promise<PetSittingInstructionOverrideDto> {
-  const checked = requirePetAccess(actor, "write");
+  const checked = requirePetAccess(actor, "write", "pet_handling");
   const pet = await getPetRow(petId);
   ensurePetWritable(pet);
 
@@ -506,7 +506,7 @@ const EMPTY_SITTING_INSTRUCTIONS_MESSAGE =
 export async function exportSittingInstructionsPdf(
   actor: Actor,
 ): Promise<SittingInstructionsPdfExport> {
-  const checked = requirePetAccess(actor, "read");
+  const checked = requirePetAccess(actor, "read", "pet_handling");
   const rows = await db
     .select()
     .from(sittingInstructions)
@@ -618,7 +618,7 @@ export async function deletePetSittingInstructionOverride(
   petId: string,
   purge = false,
 ): Promise<void> {
-  const checked = requirePetAccess(actor, "write");
+  const checked = requirePetAccess(actor, "write", "pet_handling");
   const pet = await getPetRow(petId);
 
   if (purge) {

@@ -1,8 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { db } from "@/server/db";
 import { propertyMembers } from "@/server/db/schema/properties";
-import type { Actor, TokenScope } from "@/server/auth/types";
-import { hasAnyReadScope, hasAnyWriteScope } from "@/server/auth/scopes";
+import type { Actor } from "@/server/auth/types";
 import { ForbiddenError, ValidationError } from "@/server/http/errors";
 
 export type PropertyRole = "owner" | "editor" | "viewer";
@@ -37,32 +36,17 @@ export interface EvaluateAccessInput {
   role: EffectivePropertyRole | null;
   minRole?: PropertyRole;
   mode?: "read" | "write";
-  token?: { scopes: TokenScope[]; propertyId: string | null };
 }
 
 /**
- * Pure role-matrix evaluation used by requirePropertyAccess. Kept separate so
- * the role matrix and token scope rules are unit-testable without a database.
+ * Pure role-matrix evaluation. Kept separate so the role matrix is
+ * unit-testable without a database; token scopes are checked by recordAccess.
  */
 export function evaluateAccess({
   role,
   minRole = "viewer",
   mode = "read",
-  token,
 }: EvaluateAccessInput): EffectivePropertyRole {
-  if (token) {
-    const allowed = mode === "write"
-      ? hasAnyWriteScope(token.scopes)
-      : hasAnyReadScope(token.scopes);
-    if (!allowed) {
-      throw new ForbiddenError(
-        mode === "write"
-          ? "This API key can only read, not change things."
-          : "This API key can't read this property.",
-      );
-    }
-  }
-
   if (!role) {
     throw new ForbiddenError("You don't have access to this property.");
   }
@@ -119,18 +103,4 @@ export async function getEffectiveRole(
 
   const role = rows[0]?.role;
   return isPropertyRole(role) ? role : null;
-}
-
-/**
- * Throws ForbiddenError unless the actor may access the property at minRole
- * (and, for tokens, with the required read/write scope).
- */
-export async function requirePropertyAccess(
-  actor: Actor,
-  propertyId: string,
-  minRole: PropertyRole = "viewer",
-  mode: "read" | "write" = "read",
-): Promise<EffectivePropertyRole> {
-  const role = await getEffectiveRole(actor, propertyId);
-  return evaluateAccess({ role, minRole, mode, token: actor.token });
 }

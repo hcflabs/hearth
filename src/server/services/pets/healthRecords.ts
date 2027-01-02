@@ -102,7 +102,7 @@ export async function listHealthRecords(
   page: number;
   limit: number;
 }> {
-  requirePetAccess(actor, "read");
+  requirePetAccess(actor, "read", "pet_health");
   await getPetRow(petId);
 
   const conditions: SQL[] = [eq(petHealthRecords.petId, petId)];
@@ -146,7 +146,7 @@ export async function getHealthRecord(
   petId: string,
   recordId: string,
 ): Promise<{ healthRecord: HealthRecordDto; files: PetFileDto[] }> {
-  requirePetAccess(actor, "read");
+  requirePetAccess(actor, "read", "pet_health");
   await getPetRow(petId);
   const row = await getHealthRecordRow(petId, recordId);
 
@@ -174,7 +174,7 @@ export async function createHealthRecord(
   petId: string,
   input: CreateHealthRecordInput,
 ): Promise<HealthRecordDto> {
-  const checked = requirePetAccess(actor, "write");
+  const checked = requirePetAccess(actor, "write", "pet_health");
   const pet = await getPetRow(petId);
   ensurePetWritable(pet);
 
@@ -211,7 +211,7 @@ export async function updateHealthRecord(
   recordId: string,
   input: UpdateHealthRecordInput,
 ): Promise<HealthRecordDto> {
-  const checked = requirePetAccess(actor, "write");
+  const checked = requirePetAccess(actor, "write", "pet_health");
   const pet = await getPetRow(petId);
   ensurePetWritable(pet);
   const row = await getHealthRecordRow(petId, recordId);
@@ -262,7 +262,7 @@ export async function deleteHealthRecord(
   recordId: string,
   purge = false,
 ): Promise<void> {
-  const checked = requirePetAccess(actor, "write");
+  const checked = requirePetAccess(actor, "write", "pet_health");
   const pet = await getPetRow(petId);
   const row = await getHealthRecordRow(petId, recordId);
 

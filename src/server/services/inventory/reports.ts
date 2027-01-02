@@ -1,3 +1,4 @@
+import { isUuid } from "@/server/validation/uuid";
 import { and, asc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import { db } from "@/server/db";
 import { attachments } from "@/server/db/schema/attachments";
@@ -7,9 +8,8 @@ import {
   locations,
   type ItemStatus,
 } from "@/server/db/schema/inventory";
-import { properties } from "@/server/db/schema/properties";
 import type { Actor } from "@/server/auth/types";
-import { NotFoundError, ValidationError } from "@/server/http/errors";
+import { ValidationError } from "@/server/http/errors";
 import {
   EMPTY_CURRENCY_TOTALS,
   type CurrencyTotals,
@@ -18,7 +18,7 @@ import {
   type InsuranceReportGroup,
   type InsuranceReportRow,
 } from "@/lib/reports";
-import { requirePropertyAccess } from "../authorization";
+import { loadRecordForActor } from "../recordAccess";
 import { ITEM_STATUSES } from "./items";
 
 export interface InsuranceReportFilters {
@@ -31,12 +31,7 @@ export interface InsuranceReportFilters {
 
 export type { InsuranceReportData, InsuranceReportRow } from "@/lib/reports";
 
-const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function isUuid(value: string): boolean {
-  return UUID_PATTERN.test(value);
-}
 
 function parseStatusFilter(status: unknown): ItemStatus | null {
   if (status === undefined || status === null || status === "") return null;
@@ -121,20 +116,9 @@ export async function getInsuranceReport(
   propertyId: string,
   filters: InsuranceReportFilters = {},
 ): Promise<InsuranceReportData> {
-  if (!propertyId || !isUuid(propertyId)) {
-    throw new NotFoundError("We couldn't find that property.");
-  }
-  await requirePropertyAccess(actor, propertyId, "viewer", "read");
-
-  const propertyRows = await db
-    .select({ id: properties.id, currency: properties.currency, archivedAt: properties.archivedAt })
-    .from(properties)
-    .where(eq(properties.id, propertyId))
-    .limit(1);
-  const property = propertyRows[0];
-  if (!property || property.archivedAt) {
-    throw new NotFoundError("We couldn't find that property.");
-  }
+  const property = await loadRecordForActor(actor, "property", propertyId, "read", {
+    requiredScopes: ["read:item", "read:attachment"],
+  });
 
   const conditions: SQL[] = [eq(items.propertyId, propertyId), isNull(items.archivedAt)];
 

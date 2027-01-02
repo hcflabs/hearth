@@ -19,6 +19,8 @@ import {
   createTask,
   getProject,
   getProjectSummary,
+  listProjectAssignees,
+  resolveTaskAssigneeNames,
   updateProject,
   updateTask,
 } from "@/server/services/projects";
@@ -219,6 +221,43 @@ describe("task assignee access", () => {
   });
 });
 
+describe("project detail assignee options", () => {
+  it("returns assignee options without emails only to editors and keeps assignment working", async () => {
+    const project = await createProject(editor.actor, propertyA.id, {
+      name: "Deck repair",
+      status: "planned",
+      priority: "medium",
+    });
+
+    await expect(listProjectAssignees(viewer.actor, project.id)).resolves.toEqual([]);
+
+    const options = await listProjectAssignees(editor.actor, project.id);
+    expect(options.map((option) => option.id)).toEqual(
+      expect.arrayContaining([editor.id, owner.id, viewer.id]),
+    );
+    for (const option of options) {
+      expect(Object.keys(option).sort()).toEqual(["id", "name"]);
+    }
+    const serialized = JSON.stringify(options);
+    expect(serialized).not.toContain("@hearth.test");
+    expect(serialized).not.toContain("email");
+
+    const viewerNames = await resolveTaskAssigneeNames(viewer.actor, project.id, [editor.id]);
+    expect(viewerNames.get(editor.id)).toBe("Test editor");
+    expect([...viewerNames.keys()]).toEqual([editor.id]);
+    expect(JSON.stringify([...viewerNames])).not.toContain("@hearth.test");
+
+    const task = await createTask(editor.actor, project.id, {
+      title: "Assign the deck crew",
+      assigneeId: editor.id,
+    });
+    expect(task.assigneeId).toBe(editor.id);
+    await expect(listProjectAssignees(outsider.actor, project.id)).rejects.toBeInstanceOf(
+      NotFoundError,
+    );
+  });
+});
+
 describe("project authorization and isolation", () => {
   it("blocks viewers from mutations and isolates cross-property projects", async () => {
     await expect(
@@ -246,7 +285,7 @@ describe("project authorization and isolation", () => {
     await expect(getProject(editor.actor, projectB.id)).resolves.toMatchObject({
       propertyId: propertyB.id,
     });
-    await expect(getProject(outsider.actor, project.id)).rejects.toThrow(ForbiddenError);
+    await expect(getProject(outsider.actor, project.id)).rejects.toThrow(NotFoundError);
     await expect(getProject(viewer.actor, project.id)).resolves.toMatchObject({
       id: project.id,
       propertyId: propertyA.id,
@@ -264,7 +303,7 @@ describe("project authorization and isolation", () => {
     const otherTask = await createTask(editor.actor, otherProject.id, {
       title: "Other task",
     });
-    await expect(archiveTask(viewer.actor, otherTask.id)).rejects.toThrow(ForbiddenError);
+    await expect(archiveTask(viewer.actor, otherTask.id)).rejects.toThrow(NotFoundError);
 
     const archived = await archiveProject(editor.actor, project.id);
     expect(archived.archivedAt).not.toBeNull();

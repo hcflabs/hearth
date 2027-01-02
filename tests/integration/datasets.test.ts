@@ -229,11 +229,11 @@ describe("datasets, columns, and typed rows", () => {
       ForbiddenError,
     );
 
-    await expect(getDataset(outsider.actor, ds.id)).rejects.toBeInstanceOf(ForbiddenError);
-    await expect(listDatasets(outsider.actor, propertyA.id)).rejects.toBeInstanceOf(ForbiddenError);
-    await expect(listRows(outsider.actor, ds.id, {})).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(getDataset(outsider.actor, ds.id)).rejects.toBeInstanceOf(NotFoundError);
+    await expect(listDatasets(outsider.actor, propertyA.id)).rejects.toBeInstanceOf(NotFoundError);
+    await expect(listRows(outsider.actor, ds.id, {})).rejects.toBeInstanceOf(NotFoundError);
     await expect(createRow(outsider.actor, ds.id, { data: { title: "X" } })).rejects.toBeInstanceOf(
-      ForbiddenError,
+      NotFoundError,
     );
 
     // A property-scoped dataset id is not reachable through another property's list.

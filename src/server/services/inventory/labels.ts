@@ -1,4 +1,5 @@
-import { eq } from "drizzle-orm";
+import { isUuid } from "@/server/validation/uuid";
+import { and, eq } from "drizzle-orm";
 import { toDataURL } from "qrcode";
 import { db } from "@/server/db";
 import { items } from "@/server/db/schema/inventory";
@@ -7,7 +8,7 @@ import type { Actor } from "@/server/auth/types";
 import { config } from "@/server/config";
 import { NotFoundError } from "@/server/http/errors";
 import { writeAudit } from "../audit";
-import { requirePropertyAccess } from "../authorization";
+import { loadRecordForActor } from "../recordAccess";
 
 export interface ItemLabel {
   itemId: string;
@@ -16,13 +17,8 @@ export interface ItemLabel {
   qrDataUrl: string;
 }
 
-const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_TAG_ATTEMPTS = 5;
 
-function isUuid(value: string): boolean {
-  return UUID_PATTERN.test(value);
-}
 
 function isUniqueViolation(error: unknown): boolean {
   const candidates = [
@@ -66,16 +62,16 @@ async function nextSequenceInTransaction(
  */
 export async function ensureAssetTag(propertyId: string, itemId: string): Promise<string> {
   if (!propertyId || !isUuid(propertyId) || !itemId || !isUuid(itemId)) {
-    throw new NotFoundError("We couldn't find that item.");
+    throw new NotFoundError("We couldn't find that item at this property.");
   }
 
   const initialRows = await db
-    .select({ propertyId: items.propertyId, assetTag: items.assetTag, archivedAt: items.archivedAt })
+    .select({ assetTag: items.assetTag, archivedAt: items.archivedAt })
     .from(items)
-    .where(eq(items.id, itemId))
+    .where(and(eq(items.id, itemId), eq(items.propertyId, propertyId)))
     .limit(1);
   const initial = initialRows[0];
-  if (!initial || initial.archivedAt || initial.propertyId !== propertyId) {
+  if (!initial || initial.archivedAt) {
     throw new NotFoundError("We couldn't find that item at this property.");
   }
   if (initial.assetTag) return initial.assetTag;
@@ -93,7 +89,7 @@ export async function ensureAssetTag(propertyId: string, itemId: string): Promis
         const locked = await tx
           .select({ assetTag: items.assetTag, archivedAt: items.archivedAt })
           .from(items)
-          .where(eq(items.id, itemId))
+          .where(and(eq(items.id, itemId), eq(items.propertyId, propertyId)))
           .limit(1)
           .for("update");
         const current = locked[0];
@@ -107,7 +103,7 @@ export async function ensureAssetTag(propertyId: string, itemId: string): Promis
         await tx
           .update(items)
           .set({ assetTag, updatedAt: new Date() })
-          .where(eq(items.id, itemId));
+          .where(and(eq(items.id, itemId), eq(items.propertyId, propertyId)));
         return assetTag;
       });
     } catch (error) {
@@ -128,20 +124,10 @@ function itemDeepLink(appUrl: string, slug: string, itemId: string): string {
  * to the item page, and a QR code rendering of that link.
  */
 export async function getItemLabel(actor: Actor, itemId: string): Promise<ItemLabel> {
-  if (!itemId || !isUuid(itemId)) {
+  const item = await loadRecordForActor(actor, "item", itemId, "read");
+  if (item.archivedAt) {
     throw new NotFoundError("We couldn't find that item.");
   }
-  const itemRows = await db
-    .select({ id: items.id, propertyId: items.propertyId, archivedAt: items.archivedAt })
-    .from(items)
-    .where(eq(items.id, itemId))
-    .limit(1);
-  const item = itemRows[0];
-  if (!item || item.archivedAt) {
-    throw new NotFoundError("We couldn't find that item.");
-  }
-
-  await requirePropertyAccess(actor, item.propertyId, "viewer", "read");
 
   const propertyRows = await db
     .select({ slug: properties.slug })

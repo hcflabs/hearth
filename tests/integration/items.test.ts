@@ -35,6 +35,8 @@ import {
   bulkUpdateItems,
   createItem,
   getItem,
+  getItemOption,
+  listItemOptions,
   listItems,
   purgeItem,
   updateItem,
@@ -154,7 +156,61 @@ describe("item listing and access control", () => {
     await expect(getItem(editor.actor, hvac.id)).resolves.toMatchObject({ id: hvac.id });
 
     await expect(listItems(outsider.actor, propertyA.id, {})).rejects.toBeInstanceOf(
-      ForbiddenError,
+      NotFoundError,
+    );
+  });
+
+  it("scopes item picker reads to the authorized property", async () => {
+    const parent = await createItem(editor.actor, propertyA.id, {
+      name: "Picker parent",
+      condition: "good",
+      status: "owned",
+      quantity: 1,
+    });
+    const child = await createItem(editor.actor, propertyA.id, {
+      name: "Picker child",
+      condition: "good",
+      status: "owned",
+      quantity: 1,
+      parentItemId: parent.id,
+    });
+    const archived = await createItem(editor.actor, propertyA.id, {
+      name: "Picker archived",
+      condition: "good",
+      status: "owned",
+      quantity: 1,
+    });
+    await archiveItem(editor.actor, archived.id);
+    const foreign = await createItem(owner.actor, propertyB.id, {
+      name: "Picker foreign",
+      condition: "good",
+      status: "owned",
+      quantity: 1,
+    });
+
+    const options = await listItemOptions(viewer.actor, propertyA.id);
+    const ids = options.map((option) => option.id);
+    expect(ids).toEqual(expect.arrayContaining([parent.id, child.id]));
+    expect(ids).not.toContain(archived.id);
+    expect(ids).not.toContain(foreign.id);
+
+    const excluded = await listItemOptions(viewer.actor, propertyA.id, {
+      excludeItemId: parent.id,
+    });
+    expect(excluded.map((option) => option.id)).not.toContain(parent.id);
+
+    const children = await listItemOptions(viewer.actor, propertyA.id, {
+      parentItemId: parent.id,
+    });
+    expect(children.map((option) => option.id)).toEqual([child.id]);
+
+    expect(await getItemOption(viewer.actor, propertyA.id, parent.id)).toMatchObject({
+      id: parent.id,
+      name: "Picker parent",
+    });
+    expect(await getItemOption(viewer.actor, propertyA.id, foreign.id)).toBeNull();
+    await expect(listItemOptions(outsider.actor, propertyA.id)).rejects.toBeInstanceOf(
+      NotFoundError,
     );
   });
 

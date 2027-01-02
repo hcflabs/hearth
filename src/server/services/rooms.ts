@@ -1,3 +1,4 @@
+import { isUuid } from "@/server/validation/uuid";
 import { and, asc, eq, ilike, inArray, isNull, or, type SQL } from "drizzle-orm";
 import { db } from "@/server/db";
 import { properties } from "@/server/db/schema/properties";
@@ -12,11 +13,10 @@ import {
   type RoomType,
 } from "@/server/db/schema/rooms";
 import type { Actor } from "@/server/auth/types";
-import { hasAnyReadScope } from "@/server/auth/scopes";
+import { assertScopes } from "@/server/auth/scopes";
 import { config } from "@/server/config";
 import {
   ConflictError,
-  ForbiddenError,
   NotFoundError,
   ValidationError,
 } from "@/server/http/errors";
@@ -36,7 +36,7 @@ import {
   validateUpload,
 } from "@/server/storage/upload";
 import { writeAudit } from "./audit";
-import { requirePropertyAccess } from "./authorization";
+import { loadRecordForActor } from "./recordAccess";
 import { listAccessibleProperties } from "./properties";
 
 export type RoomRow = typeof rooms.$inferSelect;
@@ -164,8 +164,6 @@ export interface SelectableRoomsQuery {
   search?: string | null;
 }
 
-const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const HEX_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
 
 const ROOM_TYPES: readonly RoomType[] = [
@@ -191,13 +189,6 @@ const ROOM_CHANGE_STATUSES: readonly RoomChangeStatus[] = [
 ];
 const ROOM_MEDIA_CATEGORIES: readonly RoomMediaCategory[] = ["inspiration", "other"];
 
-function isUuid(value: string): boolean {
-  return UUID_PATTERN.test(value);
-}
-
-function assertUuidParam(value: string, message: string): void {
-  if (!isUuid(value)) throw new NotFoundError(message);
-}
 
 function parseRoomType(value: unknown): RoomType {
   if (typeof value === "string" && (ROOM_TYPES as readonly string[]).includes(value)) {
@@ -309,89 +300,17 @@ function escapeSearch(search: string): string {
   return search.replace(/[%_\\]/g, (char) => `\\${char}`);
 }
 
-async function requireActiveProperty(propertyId: string): Promise<void> {
-  if (!isUuid(propertyId)) {
-    throw new NotFoundError("We couldn't find that property.");
-  }
-  const rows = await db
-    .select({ id: properties.id, archivedAt: properties.archivedAt })
-    .from(properties)
-    .where(eq(properties.id, propertyId))
-    .limit(1);
-  const property = rows[0];
-  if (!property || property.archivedAt) {
-    throw new NotFoundError("We couldn't find that property.");
-  }
-}
-
-async function getRawRoom(roomId: string): Promise<RoomRow> {
-  assertUuidParam(roomId, "We couldn't find that room.");
-  const rows = await db.select().from(rooms).where(eq(rooms.id, roomId)).limit(1);
-  const room = rows[0];
-  if (!room || room.archivedAt) {
-    throw new NotFoundError("We couldn't find that room.");
-  }
-  return room;
-}
-
 async function getRoomForEntry(entry: DesignEntryRow): Promise<RoomRow> {
   const rows = await db
     .select()
     .from(rooms)
-    .where(eq(rooms.id, entry.roomId))
+    .where(and(eq(rooms.id, entry.roomId), eq(rooms.propertyId, entry.propertyId)))
     .limit(1);
   const room = rows[0];
   if (!room || room.archivedAt) {
     throw new NotFoundError("We couldn't find that design entry.");
   }
   return room;
-}
-
-async function getRawDesignEntry(entryId: string): Promise<DesignEntryRow> {
-  assertUuidParam(entryId, "We couldn't find that design entry.");
-  const rows = await db
-    .select()
-    .from(roomChanges)
-    .where(eq(roomChanges.id, entryId))
-    .limit(1);
-  const entry = rows[0];
-  if (!entry || entry.archivedAt) {
-    throw new NotFoundError("We couldn't find that design entry.");
-  }
-  return entry;
-}
-
-async function getActiveMediaRow(roomId: string, mediaId: string): Promise<RoomMediaRow> {
-  assertUuidParam(mediaId, "We couldn't find that photo.");
-  const rows = await db
-    .select()
-    .from(roomMediaAssets)
-    .where(
-      and(
-        eq(roomMediaAssets.id, mediaId),
-        eq(roomMediaAssets.roomId, roomId),
-        isNull(roomMediaAssets.archivedAt),
-      ),
-    )
-    .limit(1);
-  const media = rows[0];
-  if (!media) throw new NotFoundError("We couldn't find that photo.");
-  return media;
-}
-
-async function getRawProjectLink(
-  roomId: string,
-  linkId: string,
-): Promise<RoomProjectLinkRow> {
-  assertUuidParam(linkId, "We couldn't find that link.");
-  const rows = await db
-    .select()
-    .from(roomProjects)
-    .where(and(eq(roomProjects.id, linkId), eq(roomProjects.roomId, roomId)))
-    .limit(1);
-  const link = rows[0];
-  if (!link) throw new NotFoundError("We couldn't find that link on this room.");
-  return link;
 }
 
 async function assertProjectInProperty(
@@ -500,8 +419,9 @@ export async function listRooms(
   propertyId: string,
   query: ListRoomsQuery = {},
 ): Promise<RoomRow[]> {
-  await requirePropertyAccess(actor, propertyId, "viewer", "read");
-  await requireActiveProperty(propertyId);
+  await loadRecordForActor(actor, "property", propertyId, "read", {
+    requiredScopes: ["read:room"],
+  });
 
   const conditions: SQL[] = [eq(rooms.propertyId, propertyId)];
   if (!query.includeArchived) conditions.push(isNull(rooms.archivedAt));
@@ -525,8 +445,7 @@ export async function listRooms(
 }
 
 export async function getRoomDesign(actor: Actor, roomId: string): Promise<RoomDetail> {
-  const room = await getRawRoom(roomId);
-  await requirePropertyAccess(actor, room.propertyId, "viewer", "read");
+  const room = await loadRecordForActor(actor, "room", roomId, "read");
 
   const [designEntries, mediaRows, projectLinks] = await Promise.all([
     db
@@ -574,8 +493,9 @@ export async function createRoom(
   propertyId: string,
   input: CreateRoomInput,
 ): Promise<RoomRow> {
-  await requirePropertyAccess(actor, propertyId, "editor", "write");
-  await requireActiveProperty(propertyId);
+  await loadRecordForActor(actor, "property", propertyId, "write", {
+    requiredScopes: ["write:room"],
+  });
 
   const name = normalizeRequiredText(input.name, "name", "Give this room a name.", 120);
   const roomType =
@@ -624,8 +544,7 @@ export async function updateRoom(
   roomId: string,
   input: UpdateRoomInput,
 ): Promise<RoomRow> {
-  const existing = await getRawRoom(roomId);
-  await requirePropertyAccess(actor, existing.propertyId, "editor", "write");
+  const existing = await loadRecordForActor(actor, "room", roomId, "write");
 
   const updates: Partial<typeof rooms.$inferInsert> = {};
   const diff: Record<string, { from: unknown; to: unknown }> = {};
@@ -719,8 +638,7 @@ export async function updateRoom(
 }
 
 export async function archiveRoom(actor: Actor, roomId: string): Promise<RoomRow> {
-  const existing = await getRawRoom(roomId);
-  await requirePropertyAccess(actor, existing.propertyId, "editor", "write");
+  const existing = await loadRecordForActor(actor, "room", roomId, "write");
 
   const now = new Date();
   const updatedRows = await db
@@ -747,8 +665,9 @@ export async function listDesignEntries(
   roomId: string,
   query: ListDesignEntriesQuery = {},
 ): Promise<DesignEntryRow[]> {
-  const room = await getRawRoom(roomId);
-  await requirePropertyAccess(actor, room.propertyId, "viewer", "read");
+  const room = await loadRecordForActor(actor, "room", roomId, "read", {
+    requiredScopes: ["read:room_change"],
+  });
 
   const conditions: SQL[] = [
     eq(roomChanges.roomId, room.id),
@@ -765,9 +684,8 @@ export async function listDesignEntries(
 }
 
 export async function getDesignEntry(actor: Actor, entryId: string): Promise<DesignEntryRow> {
-  const entry = await getRawDesignEntry(entryId);
-  const room = await getRoomForEntry(entry);
-  await requirePropertyAccess(actor, room.propertyId, "viewer", "read");
+  const entry = await loadRecordForActor(actor, "design_entry", entryId, "read");
+  await getRoomForEntry(entry);
   return entry;
 }
 
@@ -776,8 +694,9 @@ export async function createDesignEntry(
   roomId: string,
   input: CreateDesignEntryInput,
 ): Promise<DesignEntryRow> {
-  const room = await getRawRoom(roomId);
-  await requirePropertyAccess(actor, room.propertyId, "editor", "write");
+  const room = await loadRecordForActor(actor, "room", roomId, "write", {
+    requiredScopes: ["write:room_change"],
+  });
 
   const title = normalizeRequiredText(
     input.title,
@@ -825,9 +744,8 @@ export async function updateDesignEntry(
   entryId: string,
   input: UpdateDesignEntryInput,
 ): Promise<DesignEntryRow> {
-  const existing = await getRawDesignEntry(entryId);
+  const existing = await loadRecordForActor(actor, "design_entry", entryId, "write");
   const room = await getRoomForEntry(existing);
-  await requirePropertyAccess(actor, room.propertyId, "editor", "write");
 
   const updates: Partial<typeof roomChanges.$inferInsert> = {};
   const diff: Record<string, { from: unknown; to: unknown }> = {};
@@ -895,9 +813,8 @@ export async function archiveDesignEntry(
   actor: Actor,
   entryId: string,
 ): Promise<DesignEntryRow> {
-  const existing = await getRawDesignEntry(entryId);
+  const existing = await loadRecordForActor(actor, "design_entry", entryId, "write");
   const room = await getRoomForEntry(existing);
-  await requirePropertyAccess(actor, room.propertyId, "editor", "write");
 
   const now = new Date();
   const updatedRows = await db
@@ -923,8 +840,9 @@ export async function listRoomProjectLinks(
   actor: Actor,
   roomId: string,
 ): Promise<RoomProjectLinkView[]> {
-  const room = await getRawRoom(roomId);
-  await requirePropertyAccess(actor, room.propertyId, "viewer", "read");
+  const room = await loadRecordForActor(actor, "room", roomId, "read", {
+    requiredScopes: ["read:room_project"],
+  });
   return loadRoomProjectLinks(room.id);
 }
 
@@ -933,8 +851,9 @@ export async function createRoomProjectLink(
   roomId: string,
   input: CreateRoomProjectLinkInput,
 ): Promise<RoomProjectLinkView> {
-  const room = await getRawRoom(roomId);
-  await requirePropertyAccess(actor, room.propertyId, "editor", "write");
+  const room = await loadRecordForActor(actor, "room", roomId, "write", {
+    requiredScopes: ["write:room_project"],
+  });
 
   const projectId = cleanOptional(input.projectId, "projectId", 100);
   const rawUrl = cleanOptional(input.url, "url", 2048);
@@ -1026,16 +945,19 @@ export async function deleteRoomProjectLink(
   roomId: string,
   linkId: string,
 ): Promise<void> {
-  const room = await getRawRoom(roomId);
-  await requirePropertyAccess(actor, room.propertyId, "editor", "write");
-  const link = await getRawProjectLink(roomId, linkId);
+  const link = await loadRecordForActor(actor, "room_project", linkId, "write", {
+    requiredScopes: ["write:room_project"],
+  });
+  if (link.roomId !== roomId) {
+    throw new NotFoundError("We couldn't find that link on this room.");
+  }
 
   await db
     .delete(roomProjects)
     .where(and(eq(roomProjects.id, linkId), eq(roomProjects.roomId, roomId)));
 
   await writeAudit(actor, {
-    propertyId: room.propertyId,
+    propertyId: link.propertyId,
     action: "room_project_link.delete",
     entityType: "room_project_link",
     entityId: linkId,
@@ -1053,8 +975,9 @@ export async function listRoomMedia(
   roomId: string,
   query: ListRoomMediaQuery = {},
 ): Promise<RoomMediaView[]> {
-  const room = await getRawRoom(roomId);
-  await requirePropertyAccess(actor, room.propertyId, "viewer", "read");
+  const room = await loadRecordForActor(actor, "room", roomId, "read", {
+    requiredScopes: ["read:room_media"],
+  });
 
   const conditions: SQL[] = [
     eq(roomMediaAssets.roomId, room.id),
@@ -1082,9 +1005,10 @@ export async function getRoomMedia(
   roomId: string,
   mediaId: string,
 ): Promise<RoomMediaView> {
-  const room = await getRawRoom(roomId);
-  await requirePropertyAccess(actor, room.propertyId, "viewer", "read");
-  const media = await getActiveMediaRow(room.id, mediaId);
+  const media = await loadRecordForActor(actor, "room_media", mediaId, "read");
+  if (media.roomId !== roomId) {
+    throw new NotFoundError("We couldn't find that photo.");
+  }
   return serializeRoomMedia(media);
 }
 
@@ -1093,8 +1017,9 @@ export async function uploadRoomMedia(
   roomId: string,
   input: UploadRoomMediaInput,
 ): Promise<RoomMediaView> {
-  const room = await getRawRoom(roomId);
-  await requirePropertyAccess(actor, room.propertyId, "editor", "write");
+  const room = await loadRecordForActor(actor, "room", roomId, "write", {
+    requiredScopes: ["write:room_media"],
+  });
 
   const file = input.file;
   if (
@@ -1195,9 +1120,10 @@ export async function updateRoomMedia(
   mediaId: string,
   input: UpdateRoomMediaInput,
 ): Promise<RoomMediaView> {
-  const room = await getRawRoom(roomId);
-  await requirePropertyAccess(actor, room.propertyId, "editor", "write");
-  const media = await getActiveMediaRow(room.id, mediaId);
+  const media = await loadRecordForActor(actor, "room_media", mediaId, "write");
+  if (media.roomId !== roomId) {
+    throw new NotFoundError("We couldn't find that photo.");
+  }
 
   if (input.caption === undefined) {
     throw new ValidationError("Nothing to update.", {
@@ -1217,7 +1143,7 @@ export async function updateRoomMedia(
   if (!updated) throw new NotFoundError("We couldn't find that photo.");
 
   await writeAudit(actor, {
-    propertyId: room.propertyId,
+    propertyId: media.propertyId,
     action: "room_media_asset.update",
     entityType: "room_media_asset",
     entityId: media.id,
@@ -1232,9 +1158,10 @@ export async function deleteRoomMedia(
   roomId: string,
   mediaId: string,
 ): Promise<void> {
-  const room = await getRawRoom(roomId);
-  await requirePropertyAccess(actor, room.propertyId, "editor", "write");
-  const media = await getActiveMediaRow(room.id, mediaId);
+  const media = await loadRecordForActor(actor, "room_media", mediaId, "write");
+  if (media.roomId !== roomId) {
+    throw new NotFoundError("We couldn't find that photo.");
+  }
 
   const now = new Date();
   await db
@@ -1248,11 +1175,11 @@ export async function deleteRoomMedia(
   }
 
   await writeAudit(actor, {
-    propertyId: room.propertyId,
+    propertyId: media.propertyId,
     action: "room_media_asset.delete",
     entityType: "room_media_asset",
     entityId: media.id,
-    diff: { roomId: room.id, category: media.category, filename: media.filename },
+    diff: { roomId: media.roomId, category: media.category, filename: media.filename },
   });
 }
 
@@ -1262,9 +1189,10 @@ async function openRoomMediaFile(
   mediaId: string,
   thumbnail: boolean,
 ): Promise<RoomMediaDownload> {
-  const room = await getRawRoom(roomId);
-  await requirePropertyAccess(actor, room.propertyId, "viewer", "read");
-  const media = await getActiveMediaRow(room.id, mediaId);
+  const media = await loadRecordForActor(actor, "room_media", mediaId, "read");
+  if (media.roomId !== roomId) {
+    throw new NotFoundError("We couldn't find that photo.");
+  }
   const storageKey = thumbnail ? media.thumbnailStorageKey : media.storageKey;
   if (!storageKey) {
     throw new NotFoundError("There's no preview for this photo.");
@@ -1308,9 +1236,7 @@ export async function listSelectableRooms(
   actor: Actor,
   query: SelectableRoomsQuery = {},
 ): Promise<SelectableRoomsResult> {
-  if (actor.token && !hasAnyReadScope(actor.token.scopes)) {
-    throw new ForbiddenError("This API key can't read this property.");
-  }
+  assertScopes(actor, ["read:room"]);
 
   const search = query.search?.trim() ?? "";
   const escaped = escapeSearch(search);
@@ -1327,24 +1253,9 @@ export async function listSelectableRooms(
 
   if (query.propertyId) {
     const propertyId = query.propertyId.trim();
-    if (!isUuid(propertyId)) {
-      throw new NotFoundError("We couldn't find that property.");
-    }
-    await requirePropertyAccess(actor, propertyId, "viewer", "read");
-    const propertyRows = await db
-      .select({
-        id: properties.id,
-        name: properties.name,
-        slug: properties.slug,
-        archivedAt: properties.archivedAt,
-      })
-      .from(properties)
-      .where(eq(properties.id, propertyId))
-      .limit(1);
-    const property = propertyRows[0];
-    if (!property || property.archivedAt) {
-      throw new NotFoundError("We couldn't find that property.");
-    }
+    const property = await loadRecordForActor(actor, "property", propertyId, "read", {
+      requiredScopes: ["read:room"],
+    });
 
     const conditions: SQL[] = [eq(rooms.propertyId, propertyId), isNull(rooms.archivedAt)];
     if (searchFilter) conditions.push(searchFilter);

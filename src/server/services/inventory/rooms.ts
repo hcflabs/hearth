@@ -1,12 +1,13 @@
+import { isUuid } from "@/server/validation/uuid";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { db } from "@/server/db";
 import { itemRoomLinks } from "@/server/db/schema/inventory";
 import { rooms, type RoomType } from "@/server/db/schema/rooms";
 import type { Actor } from "@/server/auth/types";
 import { ConflictError, NotFoundError, ValidationError } from "@/server/http/errors";
+import type { ApiTokenScope } from "@/server/auth/scopes";
 import { writeAudit } from "../audit";
-import { requirePropertyAccess } from "../authorization";
-import { getItem } from "./items";
+import { loadRecordForActor } from "../recordAccess";
 
 export type ItemRoomLinkRow = typeof itemRoomLinks.$inferSelect;
 
@@ -34,12 +35,7 @@ export interface LinkItemRoomInput {
   roomId: string;
 }
 
-const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function isUuid(value: string): boolean {
-  return UUID_PATTERN.test(value);
-}
 
 function isUniqueViolation(error: unknown): boolean {
   const candidate = error as { code?: string; cause?: { code?: string } } | null;
@@ -86,25 +82,17 @@ async function getActiveRoomInProperty(
       archivedAt: rooms.archivedAt,
     })
     .from(rooms)
-    .where(and(eq(rooms.id, roomId), isNull(rooms.archivedAt)))
+    .where(
+      and(
+        eq(rooms.id, roomId),
+        eq(rooms.propertyId, propertyId),
+        isNull(rooms.archivedAt),
+      ),
+    )
     .limit(1);
   const room = rows[0];
-  if (!room || room.propertyId !== propertyId) throw invalidRoom();
+  if (!room) throw invalidRoom();
   return room;
-}
-
-async function getLinkForItem(itemId: string, linkId: string): Promise<ItemRoomLinkRow> {
-  if (!linkId || !isUuid(linkId)) {
-    throw new NotFoundError("We couldn't find that linked room on this item.");
-  }
-  const rows = await db
-    .select()
-    .from(itemRoomLinks)
-    .where(and(eq(itemRoomLinks.id, linkId), eq(itemRoomLinks.itemId, itemId)))
-    .limit(1);
-  const link = rows[0];
-  if (!link) throw new NotFoundError("We couldn't find that linked room on this item.");
-  return link;
 }
 
 function toView(row: {
@@ -141,9 +129,11 @@ function toView(row: {
 export async function listItemRooms(
   actor: Actor,
   itemId: string,
+  options: { requiredScopes?: readonly ApiTokenScope[] } = {},
 ): Promise<ItemRoomLinkView[]> {
-  const item = await getItem(actor, itemId);
-  await requirePropertyAccess(actor, item.propertyId, "viewer", "read");
+  await loadRecordForActor(actor, "item", itemId, "read", {
+    requiredScopes: options.requiredScopes ?? ["read:item_room_link"],
+  });
 
   const rows = await db
     .select({
@@ -177,11 +167,12 @@ export async function linkItemRoom(
   itemId: string,
   input: LinkItemRoomInput,
 ): Promise<ItemRoomLinkView> {
-  const item = await getItem(actor, itemId);
+  const item = await loadRecordForActor(actor, "item", itemId, "write", {
+    requiredScopes: ["write:item_room_link"],
+  });
   if (item.archivedAt) {
     throw new NotFoundError("We couldn't find that item.");
   }
-  await requirePropertyAccess(actor, item.propertyId, "editor", "write");
 
   const room = await getActiveRoomInProperty(item.propertyId, input.roomId);
 
@@ -232,10 +223,12 @@ export async function unlinkItemRoom(
   itemId: string,
   linkId: string,
 ): Promise<void> {
-  const item = await getItem(actor, itemId);
-  await requirePropertyAccess(actor, item.propertyId, "editor", "write");
-
-  const link = await getLinkForItem(itemId, linkId);
+  const link = await loadRecordForActor(actor, "item_room_link", linkId, "write", {
+    requiredScopes: ["write:item_room_link"],
+  });
+  if (link.itemId !== itemId) {
+    throw new NotFoundError("We couldn't find that linked room on this item.");
+  }
   await db.delete(itemRoomLinks).where(eq(itemRoomLinks.id, link.id));
 
   await writeAudit(actor, {

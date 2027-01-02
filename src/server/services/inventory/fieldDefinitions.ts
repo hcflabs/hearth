@@ -8,7 +8,7 @@ import {
 import type { Actor } from "@/server/auth/types";
 import { ConflictError, NotFoundError, ValidationError } from "@/server/http/errors";
 import { writeAudit } from "../audit";
-import { requirePropertyAccess } from "../authorization";
+import { loadRecordForActor } from "../recordAccess";
 import {
   builtInFieldsForTemplate,
   findBuiltInFieldCollision,
@@ -249,20 +249,6 @@ function normalizeDefaultValue(
   );
 }
 
-async function getDefinition(definitionId: string): Promise<ItemFieldDefinition> {
-  if (!definitionId || typeof definitionId !== "string") {
-    throw new NotFoundError("We couldn't find that field.");
-  }
-  const rows = await db
-    .select()
-    .from(itemFieldDefinitions)
-    .where(eq(itemFieldDefinitions.id, definitionId))
-    .limit(1);
-  const definition = rows[0];
-  if (!definition) throw new NotFoundError("We couldn't find that field.");
-  return definition;
-}
-
 async function assertKeyAvailable(
   propertyId: string,
   key: string,
@@ -311,7 +297,9 @@ export async function listFieldDefinitions(
   actor: Actor,
   propertyId: string,
 ): Promise<ItemFieldDefinition[]> {
-  await requirePropertyAccess(actor, propertyId, "viewer", "read");
+  await loadRecordForActor(actor, "property", propertyId, "read", {
+    requiredScopes: ["read:field_definition"],
+  });
   return db
     .select()
     .from(itemFieldDefinitions)
@@ -324,7 +312,9 @@ export async function createFieldDefinition(
   propertyId: string,
   input: CreateFieldDefinitionInput,
 ): Promise<ItemFieldDefinition> {
-  await requirePropertyAccess(actor, propertyId, "editor", "write");
+  await loadRecordForActor(actor, "property", propertyId, "write", {
+    requiredScopes: ["write:field_definition"],
+  });
   const key = normalizeKey(input.key);
   const label = normalizeLabel(input.label);
   const type = parseFieldType(input.type);
@@ -372,8 +362,7 @@ export async function updateFieldDefinition(
   definitionId: string,
   input: UpdateFieldDefinitionInput,
 ): Promise<ItemFieldDefinition> {
-  const existing = await getDefinition(definitionId);
-  await requirePropertyAccess(actor, existing.propertyId, "editor", "write");
+  const existing = await loadRecordForActor(actor, "field_definition", definitionId, "write");
 
   const updates: Partial<typeof itemFieldDefinitions.$inferInsert> = {};
   const diff: Record<string, { from: unknown; to: unknown }> = {};
@@ -479,8 +468,7 @@ export async function updateFieldDefinition(
 }
 
 export async function archiveFieldDefinition(actor: Actor, definitionId: string): Promise<void> {
-  const existing = await getDefinition(definitionId);
-  await requirePropertyAccess(actor, existing.propertyId, "editor", "write");
+  const existing = await loadRecordForActor(actor, "field_definition", definitionId, "write");
 
   await db.delete(itemFieldDefinitions).where(eq(itemFieldDefinitions.id, definitionId));
 
@@ -688,7 +676,9 @@ export async function getEffectiveFieldSet(
   propertyId: string,
   templateKey: string,
 ): Promise<EffectiveFieldSet> {
-  await requirePropertyAccess(actor, propertyId, "viewer", "read");
+  await loadRecordForActor(actor, "property", propertyId, "read", {
+    requiredScopes: ["read:field_definition"],
+  });
 
   const normalizedTemplate =
     typeof templateKey === "string" && templateKey.trim()

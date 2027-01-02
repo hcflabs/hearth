@@ -1,15 +1,17 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { inArray } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { db, pool } from "@/server/db";
 import { auditEvents } from "@/server/db/schema/audit";
 import { user } from "@/server/db/schema/auth";
-import { properties, propertyMembers } from "@/server/db/schema/properties";
+import { items } from "@/server/db/schema/inventory";
+import { apiTokens, properties, propertyMembers } from "@/server/db/schema/properties";
 import type { Actor } from "@/server/auth/types";
 import { auth } from "@/server/auth";
 import { createCredentialUser } from "@/server/auth/users";
 import { ConflictError, ValidationError } from "@/server/http/errors";
 import { createProperty, addMember } from "@/server/services/properties";
+import { createTokenKey } from "@/server/services/tokens";
 import {
   getTemplate,
   instantiateItemFromTemplate,
@@ -61,13 +63,96 @@ beforeAll(async () => {
 afterAll(async () => {
   if (createdPropertyIds.length > 0) {
     await db.delete(auditEvents).where(inArray(auditEvents.propertyId, createdPropertyIds));
+    await db.delete(apiTokens).where(inArray(apiTokens.propertyId, createdPropertyIds));
     await db.delete(propertyMembers).where(inArray(propertyMembers.propertyId, createdPropertyIds));
     await db.delete(properties).where(inArray(properties.id, createdPropertyIds));
   }
   if (createdUserIds.length > 0) {
+    await db.delete(auditEvents).where(inArray(auditEvents.actorId, createdUserIds));
+    await db.delete(apiTokens).where(inArray(apiTokens.userId, createdUserIds));
     await db.delete(user).where(inArray(user.id, createdUserIds));
   }
   await pool.end();
+});
+
+describe("template API token scopes", () => {
+  it("requires item and maintenance-plan write scopes for templates with default alerts", async () => {
+    const itemOnly = (
+      await createTokenKey(admin, { name: "tpl-item-only", scopes: ["write:item"] })
+    ).token;
+    const planOnly = (
+      await createTokenKey(admin, {
+        name: "tpl-plan-only",
+        scopes: ["write:maintenance_plan"],
+      })
+    ).token;
+    const itemAndPlan = (
+      await createTokenKey(admin, {
+        name: "tpl-item-and-plan",
+        scopes: ["write:item", "write:maintenance_plan"],
+      })
+    ).token;
+
+    const post = (token: string, templateId: string, name: string, metadata: unknown) =>
+      instantiateRoute(
+        new Request(`http://localhost:3000/api/v1/properties/${propertyId}/items/from-template`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ templateId, name, metadata }),
+        }),
+        { params: Promise.resolve({ propertyId }) },
+      );
+
+    const countItems = async () =>
+      (await db.select({ id: items.id }).from(items).where(eq(items.propertyId, propertyId)))
+        .length;
+
+    const carMetadata = {
+      make: "Toyota",
+      model: "Corolla",
+      year: 2021,
+      fuel_type: "gasoline",
+    };
+    const before = await countItems();
+    const missingPlan = await post(itemOnly, "car", "Item-only car", carMetadata);
+    expect(missingPlan.status).toBe(403);
+    const missingPlanBody = (await missingPlan.json()) as {
+      error: { code: string; required_scopes?: string[]; missing_scopes?: string[] };
+    };
+    expect(missingPlanBody.error.code).toBe("insufficient_scope");
+    expect(missingPlanBody.error.required_scopes).toEqual(
+      expect.arrayContaining(["write:item", "write:maintenance_plan"]),
+    );
+    expect(missingPlanBody.error.missing_scopes).toEqual(["write:maintenance_plan"]);
+    expect(await countItems()).toBe(before);
+
+    const missingItem = await post(planOnly, "car", "Plan-only car", carMetadata);
+    expect(missingItem.status).toBe(403);
+    const missingItemBody = (await missingItem.json()) as {
+      error: { code: string; missing_scopes?: string[] };
+    };
+    expect(missingItemBody.error.code).toBe("insufficient_scope");
+    expect(missingItemBody.error.missing_scopes).toEqual(["write:item"]);
+
+    const created = await post(itemAndPlan, "car", "Scoped car", carMetadata);
+    expect(created.status).toBe(201);
+    const createdBody = (await created.json()) as { item: { id: string } };
+    const alerts = await listItemMaintenanceAlerts(admin, createdBody.item.id);
+    expect(alerts).toHaveLength(3);
+
+    const computer = await post(itemOnly, "computer", "Scoped laptop", {
+      cpu: "M3",
+      ram_gb: 16,
+      storage_gb: 512,
+      os: "macOS",
+    });
+    expect(computer.status).toBe(201);
+    const computerBody = (await computer.json()) as { item: { id: string } };
+    expect(await listItemMaintenanceAlerts(admin, computerBody.item.id)).toEqual([]);
+  });
 });
 
 describe("template catalog", () => {

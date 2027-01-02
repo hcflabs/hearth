@@ -41,7 +41,6 @@ import { TaskActions, TaskList, isTaskOverdue } from "./task-list";
 export interface TaskAssigneeOption {
   id: string;
   name: string;
-  email: string;
 }
 
 interface TaskBoardProps {

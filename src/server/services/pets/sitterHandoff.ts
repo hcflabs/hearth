@@ -52,7 +52,7 @@ async function buildForPet(
   petId: string,
   mode: "read" | "write",
 ): Promise<SitterHandoff> {
-  requirePetAccess(actor, mode);
+  requirePetAccess(actor, mode, "pet_handling");
   const pet = await getPetRow(petId);
   if (pet.archivedAt) {
     throw new NotFoundError("We couldn't find that pet.");
@@ -149,7 +149,7 @@ export async function emailSitterHandoff(
   petId: string,
   input: EmailSitterHandoffInput,
 ): Promise<{ ok: true; to: string }> {
-  const checked = requirePetAccess(actor, "write");
+  const checked = requirePetAccess(actor, "write", "pet_handling");
   const handoff = await buildForPet(checked, petId, "write");
   const html = renderSitterHandoffHtml(handoff);
   const handoffText = renderSitterHandoffText(handoff);

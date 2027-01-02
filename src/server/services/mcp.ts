@@ -23,7 +23,7 @@ import {
   type ProjectView,
   type Task,
 } from "./projects";
-import { getProperty } from "./properties";
+import { loadRecordForActor } from "./recordAccess";
 
 export interface ItemDetail {
   item: Item;
@@ -52,7 +52,7 @@ export type AttachmentPublic = Omit<Attachment, "storageKey" | "thumbnailStorage
 export async function getItemDetail(actor: Actor, itemId: string): Promise<ItemDetail> {
   const item = await getItem(actor, itemId);
   const [links, loans, maintenancePlans, recentMaintenanceLogs] = await Promise.all([
-    listLinks(actor, itemId),
+    listLinks(actor, itemId, { requiredScopes: ["read:item"] }),
     listLoans(actor, itemId),
     listPlans(actor, item.propertyId, "all", itemId),
     listRecentLogs(actor, item.propertyId, { itemId, limit: 20 }),
@@ -78,7 +78,9 @@ export async function getPropertyTaxonomy(
   actor: Actor,
   propertyId: string,
 ): Promise<PropertyTaxonomy> {
-  await getProperty(actor, propertyId);
+  await loadRecordForActor(actor, "property", propertyId, "read", {
+    requiredScopes: ["read:location", "read:category", "read:field_definition"],
+  });
   const [locations, categories, fieldDefinitions] = await Promise.all([
     listLocations(actor, propertyId),
     listCategories(actor, propertyId),

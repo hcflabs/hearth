@@ -1337,7 +1337,7 @@ describe("booklet selection and export end-to-end flow", () => {
       outsiderToken,
       { params: { propertyId: sourceProperty.id } },
     );
-    expect(outsiderSource.status).toBe(403);
+    expect(outsiderSource.status).toBe(404);
 
     const outsiderExport = await callRoute(
       exportBookletJsonRoute as unknown as RouteHandler,
@@ -1346,7 +1346,7 @@ describe("booklet selection and export end-to-end flow", () => {
       outsiderToken,
       { params: { propertyId: sourceProperty.id, bookletId: draftId } },
     );
-    expect(outsiderExport.status).toBe(403);
+    expect(outsiderExport.status).toBe(404);
 
     const outsiderPdf = await callRoute(
       exportBookletPdfRoute as unknown as RouteHandler,
@@ -1355,7 +1355,7 @@ describe("booklet selection and export end-to-end flow", () => {
       outsiderToken,
       { params: { propertyId: sourceProperty.id, bookletId: draftId } },
     );
-    expect(outsiderPdf.status).toBe(403);
+    expect(outsiderPdf.status).toBe(404);
 
     const anonymousExport = await callRoute(
       exportBookletJsonRoute as unknown as RouteHandler,

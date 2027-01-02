@@ -72,7 +72,7 @@ export async function listWeights(
   limit: number;
   currentWeight: WeightEntryDto | null;
 }> {
-  requirePetAccess(actor, "read");
+  requirePetAccess(actor, "read", "pet_weight");
   await getPetRow(petId);
 
   const conditions: SQL[] = [eq(petWeightEntries.petId, petId)];
@@ -115,7 +115,7 @@ export async function createWeight(
   petId: string,
   input: CreateWeightInput,
 ): Promise<WeightEntryDto> {
-  const checked = requirePetAccess(actor, "write");
+  const checked = requirePetAccess(actor, "write", "pet_weight");
   const pet = await getPetRow(petId);
   ensurePetWritable(pet);
 
@@ -149,7 +149,7 @@ export async function getWeight(
   petId: string,
   weightId: string,
 ): Promise<WeightEntryDto> {
-  requirePetAccess(actor, "read");
+  requirePetAccess(actor, "read", "pet_weight");
   await getPetRow(petId);
   const row = await getWeightRow(petId, weightId);
   return serializeWeight(row);
@@ -161,7 +161,7 @@ export async function updateWeight(
   weightId: string,
   input: UpdateWeightInput,
 ): Promise<WeightEntryDto> {
-  const checked = requirePetAccess(actor, "write");
+  const checked = requirePetAccess(actor, "write", "pet_weight");
   const pet = await getPetRow(petId);
   ensurePetWritable(pet);
   const row = await getWeightRow(petId, weightId);
@@ -206,7 +206,7 @@ export async function deleteWeight(
   weightId: string,
   purge = false,
 ): Promise<void> {
-  const checked = requirePetAccess(actor, "write");
+  const checked = requirePetAccess(actor, "write", "pet_weight");
   const pet = await getPetRow(petId);
   const row = await getWeightRow(petId, weightId);
 

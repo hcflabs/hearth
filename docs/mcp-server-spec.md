@@ -82,7 +82,7 @@ could learn from the source. "Primitive" is the v1 MCP decision.
    one of the small new functions listed in section 7. No SQL or business logic
    is duplicated in the MCP layer.
 3. **Property-scoped by default.** Every property query goes through the
-   existing `requirePropertyAccess`/`getEffectiveRole` authorization path.
+   existing record-access/`getEffectiveRole` authorization path.
 4. **One parameterized tool per query shape.** Filters, paging, date windows,
    and grouping are schema parameters rather than one tool per filter.
 5. **Small surface.** 18 tools (14 read + 4 write) and 1 resource template. No
@@ -849,7 +849,7 @@ duplicate query logic.
 | `getProjectDetail(actor, projectId)` | `src/server/services/mcp.ts` | Compose `getProject`, `listTasks`, `listExpenses`. |
 | `getPropertyTaxonomy(actor, propertyId)` | `src/server/services/mcp.ts` | Enforce property read access, then compose `listLocations`, `listCategories`, `listFieldDefinitions`. |
 | `toPublicAttachment(attachment)` | `src/server/services/mcp.ts` | Drop `storageKey` and `thumbnailStorageKey` from attachment rows. |
-| `listPropertyAuditEvents(actor, propertyId, query)` | `src/server/services/audit.ts` | Property-scoped audit read with `requirePropertyAccess(actor, propertyId, "viewer", "read")`; same filters/paging/shape as `listAuditEvents`, no admin requirement. |
+| `listPropertyAuditEvents(actor, propertyId, query)` | `src/server/services/audit.ts` | Property-scoped audit read with `loadRecordForActor(actor, "property", propertyId, "read")`; same filters/paging/shape as `listAuditEvents`, no admin requirement. |
 
 Adapter-level filtering/limits (not new domain functions) are allowed for:
 `limit` slicing on plans/readings, `status`/`item_id` filtering on property
@@ -891,7 +891,7 @@ loans, and input-name mapping (`snake_case` → existing camelCase parameters).
 - **Actor resolution:** `verifyApiToken` returns `Actor { userId, isAdmin,
   token: { scopes, propertyId } }` or `null`. Invalid/revoked/expired tokens
   fail startup.
-- **Enforcement:** every service call invokes `requirePropertyAccess` /
+- **Enforcement:** every service call invokes the record access loader /
   `getEffectiveRole`. Rules preserved from `src/server/services/authorization.ts`:
   - app admins have implicit read/write on every property;
   - owners/editors/viewers can read; every write needs editor;

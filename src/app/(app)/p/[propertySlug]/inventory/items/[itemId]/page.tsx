@@ -1,7 +1,6 @@
 import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
 import { connection } from "@/server/connection";
-import { and, asc, desc, eq, inArray, isNull, ne } from "drizzle-orm";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ItemDetail, type ItemDetailAuditEvent, type ItemDetailData } from "@/components/inventory/item-detail";
 import type {
@@ -9,17 +8,14 @@ import type {
   MaintenancePlanRow,
 } from "@/components/maintenance/maintenance-section";
 import { getSessionActor } from "@/server/auth/actor";
-import { db } from "@/server/db";
-import { auditEvents } from "@/server/db/schema/audit";
-import { user } from "@/server/db/schema/auth";
-import { items } from "@/server/db/schema/inventory";
 import { ForbiddenError, NotFoundError } from "@/server/http/errors";
+import { listRecordAuditHistory } from "@/server/services/audit";
 import { getPropertyBySlug } from "@/server/services/properties";
 import { getEffectiveRole } from "@/server/services/authorization";
 import { listLocations } from "@/server/services/inventory/locations";
 import { listCategories } from "@/server/services/inventory/categories";
 import { listFieldDefinitions } from "@/server/services/inventory/fieldDefinitions";
-import { getItem } from "@/server/services/inventory/items";
+import { getItem, getItemOption, listItemOptions } from "@/server/services/inventory/items";
 import { listItemRooms } from "@/server/services/inventory/rooms";
 import { listAttachments } from "@/server/services/inventory/attachments";
 import { listPlans, listRecentLogs } from "@/server/services/inventory/maintenance";
@@ -100,84 +96,36 @@ async function Content({ params }: PageProps) {
       listLocations(actor, property.id),
       listCategories(actor, property.id),
       listFieldDefinitions(actor, property.id),
-      db
-        .select({ id: items.id, name: items.name })
-        .from(items)
-        .where(
-          and(
-            eq(items.propertyId, property.id),
-            isNull(items.archivedAt),
-            ne(items.id, item.id),
-          ),
-        )
-        .orderBy(asc(items.name))
-        .limit(200),
+      listItemOptions(actor, property.id, { excludeItemId: item.id }),
       listAttachments(actor, {
         propertyId: property.id,
         entityType: "item",
         entityId: item.id,
       }),
-      db
-        .select({
-          id: auditEvents.id,
-          action: auditEvents.action,
-          actorId: auditEvents.actorId,
-          createdAt: auditEvents.createdAt,
-        })
-        .from(auditEvents)
-        .where(
-          and(
-            eq(auditEvents.propertyId, property.id),
-            eq(auditEvents.entityType, "item"),
-            eq(auditEvents.entityId, item.id),
-          ),
-        )
-        .orderBy(desc(auditEvents.createdAt))
-        .limit(50),
+      listRecordAuditHistory(
+        actor,
+        property.id,
+        [{ entityType: "item", entityId: item.id }],
+        { limit: 50 },
+      ),
       listPlans(actor, property.id, "all", item.id),
       listRecentLogs(actor, property.id, { itemId: item.id, limit: 25 }),
       listLoans(actor, item.id),
       listLinks(actor, item.id),
-      db
-        .select({ id: items.id, name: items.name, assetTag: items.assetTag })
-        .from(items)
-        .where(
-          and(
-            eq(items.propertyId, property.id),
-            eq(items.parentItemId, item.id),
-            isNull(items.archivedAt),
-          ),
-        )
-        .orderBy(asc(items.name))
-        .limit(200),
+      listItemOptions(actor, property.id, { parentItemId: item.id }),
       listItemRooms(actor, item.id),
     ]);
 
-  let parentItemName: string | null = null;
-  let parentItemAssetTag: string | null = null;
-  if (item.parentItemId) {
-    const parentRows = await db
-      .select({ name: items.name, assetTag: items.assetTag })
-      .from(items)
-      .where(eq(items.id, item.parentItemId))
-      .limit(1);
-    parentItemName = parentRows[0]?.name ?? null;
-    parentItemAssetTag = parentRows[0]?.assetTag ?? null;
-  }
+  const parentItem = item.parentItemId
+    ? await getItemOption(actor, property.id, item.parentItemId)
+    : null;
+  const parentItemName = parentItem?.name ?? null;
+  const parentItemAssetTag = parentItem?.assetTag ?? null;
 
-  const actorIds = [...new Set(events.map((event) => event.actorId))];
-  const actorRows =
-    actorIds.length > 0
-      ? await db
-          .select({ id: user.id, name: user.name })
-          .from(user)
-          .where(inArray(user.id, actorIds))
-      : [];
-  const actorNames = new Map(actorRows.map((row) => [row.id, row.name]));
   const history: ItemDetailAuditEvent[] = events.map((event) => ({
     id: event.id,
     action: event.action,
-    actorName: actorNames.get(event.actorId) ?? null,
+    actorName: event.actorName,
     createdAt: event.createdAt.toISOString(),
   }));
 
@@ -331,7 +279,7 @@ async function Content({ params }: PageProps) {
           options: definition.options,
           required: definition.required,
         }))}
-      parentOptions={parentItems}
+      parentOptions={parentItems.map((option) => ({ id: option.id, name: option.name }))}
       rooms={rooms}
       history={history}
       canWrite={canWrite}

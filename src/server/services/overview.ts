@@ -8,12 +8,11 @@ import {
   maintenancePlans,
 } from "@/server/db/schema/inventory";
 import { projects, tasks } from "@/server/db/schema/projects";
-import { properties } from "@/server/db/schema/properties";
 import type { Actor } from "@/server/auth/types";
-import { hasAnyReadScope } from "@/server/auth/scopes";
+import { assertScopes } from "@/server/auth/scopes";
 import { config } from "@/server/config";
-import { ForbiddenError, NotFoundError } from "@/server/http/errors";
-import { requirePropertyAccess, type EffectivePropertyRole } from "./authorization";
+import type { EffectivePropertyRole } from "./authorization";
+import { loadRecordForActor } from "./recordAccess";
 import { addDaysDateOnly, todayDateOnly } from "./inventory/maintenance";
 import { listPropertySummaries } from "./properties";
 import type { AlertKind, AlertSeverity } from "@/lib/overview";
@@ -108,8 +107,6 @@ export interface PortfolioOverview {
   totalsByCurrency: Record<string, PortfolioTotals>;
 }
 
-const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const SEVERITY_RANK: Record<AlertSeverity, number> = { overdue: 0, warning: 1 };
 
@@ -284,10 +281,9 @@ async function collectAlerts(propertyId: string): Promise<Alert[]> {
 }
 
 export async function getAlerts(actor: Actor, propertyId: string): Promise<Alert[]> {
-  if (!propertyId || !UUID_PATTERN.test(propertyId)) {
-    throw new NotFoundError("We couldn't find that property.");
-  }
-  await requirePropertyAccess(actor, propertyId, "viewer", "read");
+  await loadRecordForActor(actor, "property", propertyId, "read", {
+    requiredScopes: ["read:item", "read:maintenance_plan", "read:loan"],
+  });
   return collectAlerts(propertyId);
 }
 
@@ -388,20 +384,18 @@ async function recentAuditFor(propertyId: string): Promise<OverviewAuditEvent[]>
  * its ten most recent audit events. Every query is property-scoped.
  */
 export async function getOverview(actor: Actor, propertyId: string): Promise<Overview> {
-  if (!propertyId || !UUID_PATTERN.test(propertyId)) {
-    throw new NotFoundError("We couldn't find that property.");
-  }
-  await requirePropertyAccess(actor, propertyId, "viewer", "read");
-
-  const propertyRows = await db
-    .select({ id: properties.id, currency: properties.currency, archivedAt: properties.archivedAt })
-    .from(properties)
-    .where(eq(properties.id, propertyId))
-    .limit(1);
-  const property = propertyRows[0];
-  if (!property || property.archivedAt) {
-    throw new NotFoundError("We couldn't find that property.");
-  }
+  const property = await loadRecordForActor(actor, "property", propertyId, "read", {
+    requiredScopes: [
+      "read:property",
+      "read:property_member",
+      "read:item",
+      "read:maintenance_plan",
+      "read:loan",
+      "read:project",
+      "read:task",
+      "read:audit",
+    ],
+  });
 
   const today = todayDateOnly();
   const [inventory, activeProjects, overdueTasks, openLoans, alerts, recentAudit] =
@@ -448,20 +442,9 @@ export async function getPropertyValue(
   actor: Actor,
   propertyId: string,
 ): Promise<PropertyValueSummary> {
-  if (!propertyId || !UUID_PATTERN.test(propertyId)) {
-    throw new NotFoundError("We couldn't find that property.");
-  }
-  await requirePropertyAccess(actor, propertyId, "viewer", "read");
-
-  const propertyRows = await db
-    .select({ id: properties.id, currency: properties.currency, archivedAt: properties.archivedAt })
-    .from(properties)
-    .where(eq(properties.id, propertyId))
-    .limit(1);
-  const property = propertyRows[0];
-  if (!property || property.archivedAt) {
-    throw new NotFoundError("We couldn't find that property.");
-  }
+  const property = await loadRecordForActor(actor, "property", propertyId, "read", {
+    requiredScopes: ["read:property", "read:item"],
+  });
 
   const inventory = await inventoryTotals(propertyId);
   return {
@@ -478,9 +461,16 @@ export async function getPropertyValue(
  * summed across different currencies.
  */
 export async function getPortfolioOverview(actor: Actor): Promise<PortfolioOverview> {
-  if (actor.token && !hasAnyReadScope(actor.token.scopes)) {
-    throw new ForbiddenError("This API key can't read this property.");
-  }
+  assertScopes(actor, [
+    "read:property",
+    "read:property_member",
+    "read:item",
+    "read:maintenance_plan",
+    "read:loan",
+    "read:project",
+    "read:task",
+    "read:audit",
+  ]);
 
   const propertySummaries = await listPropertySummaries(actor);
   const allowed = actor.token?.propertyId

@@ -14,7 +14,8 @@ import { metricReadings, metrics } from "@/server/db/schema/metrics";
 import { projectExpenses, projects, tasks } from "@/server/db/schema/projects";
 import type { Actor } from "@/server/auth/types";
 import { NotFoundError, ValidationError } from "@/server/http/errors";
-import { requirePropertyAccess } from "../authorization";
+import { loadRecordForActor } from "../recordAccess";
+import type { ApiTokenScope } from "@/server/auth/scopes";
 import { writeAudit } from "../audit";
 
 export const EXPORT_MODULES = [
@@ -473,6 +474,37 @@ async function exportDatasetRows(
   return { headers: fields, rows: values, rowsCount: rows.length };
 }
 
+function exportScopeForModule(module: ExportModule): ApiTokenScope {
+  switch (module) {
+    case "items":
+      return "read:item";
+    case "maintenance_plans":
+      return "read:maintenance_plan";
+    case "maintenance_logs":
+      return "read:maintenance_log";
+    case "item_loans":
+      return "read:loan";
+    case "item_links":
+      return "read:item_link";
+    case "item_field_definitions":
+      return "read:field_definition";
+    case "projects":
+      return "read:project";
+    case "tasks":
+      return "read:task";
+    case "expenses":
+      return "read:expense";
+    case "metrics":
+      return "read:metric";
+    case "readings":
+      return "read:metric_reading";
+    case "dataset_rows":
+      return "read:dataset_row";
+    case "audit":
+      return "read:audit";
+  }
+}
+
 /**
  * Exports one module's rows for a property as CSV. Property access is required
  * and dataset rows require the `datasetId` option. Secrets are never included.
@@ -486,7 +518,9 @@ export async function exportModuleCsv(
   if (!isExportModule(module)) {
     throw new ValidationError("That module can't be exported.");
   }
-  await requirePropertyAccess(actor, propertyId, "viewer", "read");
+  await loadRecordForActor(actor, "property", propertyId, "read", {
+    requiredScopes: [exportScopeForModule(module)],
+  });
   const context: ExportContext =
     typeof options === "string" ? { datasetId: options } : (options ?? {});
 

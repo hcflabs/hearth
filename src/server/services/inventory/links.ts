@@ -1,10 +1,12 @@
+import { isUuid } from "@/server/validation/uuid";
 import { and, desc, eq, or } from "drizzle-orm";
 import { db } from "@/server/db";
 import { itemLinks, items, type ItemRelation } from "@/server/db/schema/inventory";
 import type { Actor } from "@/server/auth/types";
 import { ConflictError, NotFoundError, ValidationError } from "@/server/http/errors";
+import type { ApiTokenScope } from "@/server/auth/scopes";
 import { writeAudit } from "../audit";
-import { requirePropertyAccess } from "../authorization";
+import { loadRecordForActor } from "../recordAccess";
 import { updateItem } from "./items";
 
 export type ItemLink = typeof itemLinks.$inferSelect;
@@ -28,8 +30,6 @@ export interface ItemLinkView {
   otherItemAssetTag: string | null;
 }
 
-const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const ITEM_RELATIONS: readonly ItemRelation[] = [
   "accessory_of",
@@ -38,9 +38,6 @@ export const ITEM_RELATIONS: readonly ItemRelation[] = [
   "related",
 ];
 
-function isUuid(value: string): boolean {
-  return UUID_PATTERN.test(value);
-}
 
 function parseRelation(value: unknown): ItemRelation {
   if (typeof value === "string" && (ITEM_RELATIONS as readonly string[]).includes(value)) {
@@ -70,10 +67,11 @@ interface ItemIdentity {
   archivedAt: Date | null;
 }
 
-async function getItemRecord(itemId: string): Promise<ItemIdentity> {
-  if (!itemId || !isUuid(itemId)) {
-    throw new NotFoundError("We couldn't find that item.");
-  }
+async function getItemRecord(
+  itemId: string,
+  propertyId: string,
+): Promise<ItemIdentity | null> {
+  if (!itemId || !isUuid(itemId)) return null;
   const rows = await db
     .select({
       id: items.id,
@@ -83,23 +81,11 @@ async function getItemRecord(itemId: string): Promise<ItemIdentity> {
       archivedAt: items.archivedAt,
     })
     .from(items)
-    .where(eq(items.id, itemId))
+    .where(and(eq(items.id, itemId), eq(items.propertyId, propertyId)))
     .limit(1);
   const item = rows[0];
-  if (!item || item.archivedAt) {
-    throw new NotFoundError("We couldn't find that item.");
-  }
+  if (!item || item.archivedAt) return null;
   return item;
-}
-
-async function getRawLink(linkId: string): Promise<ItemLink> {
-  if (!linkId || !isUuid(linkId)) {
-    throw new NotFoundError("We couldn't find that link.");
-  }
-  const rows = await db.select().from(itemLinks).where(eq(itemLinks.id, linkId)).limit(1);
-  const link = rows[0];
-  if (!link) throw new NotFoundError("We couldn't find that link.");
-  return link;
 }
 
 function isUniqueViolation(error: unknown): boolean {
@@ -116,8 +102,10 @@ export async function linkItems(
   itemId: string,
   input: LinkItemsInput,
 ): Promise<ItemLink> {
-  const item = await getItemRecord(itemId);
-  await requirePropertyAccess(actor, item.propertyId, "editor", "write");
+  const item = await loadRecordForActor(actor, "item", itemId, "write", {
+    requiredScopes: ["write:item_link"],
+  });
+  if (item.archivedAt) throw new NotFoundError("We couldn't find that item.");
 
   const relation = parseRelation(input.relation);
   const notes = cleanOptional(input.notes, 5000);
@@ -133,10 +121,10 @@ export async function linkItems(
     });
   }
 
-  const related = await getItemRecord(relatedItemId);
-  if (related.propertyId !== item.propertyId) {
-    throw new ValidationError("Linked items must belong to the same property.", {
-      relatedItemId: ["Choose an item from this property."],
+  const related = await getItemRecord(relatedItemId, item.propertyId);
+  if (!related) {
+    throw new ValidationError("Choose a related item from this property.", {
+      relatedItemId: ["That item isn't part of this property."],
     });
   }
 
@@ -189,8 +177,7 @@ export async function linkItems(
 }
 
 export async function unlinkItem(actor: Actor, linkId: string): Promise<void> {
-  const link = await getRawLink(linkId);
-  await requirePropertyAccess(actor, link.propertyId, "editor", "write");
+  const link = await loadRecordForActor(actor, "item_link", linkId, "write");
 
   await db.delete(itemLinks).where(eq(itemLinks.id, linkId));
 
@@ -203,9 +190,15 @@ export async function unlinkItem(actor: Actor, linkId: string): Promise<void> {
   });
 }
 
-export async function listLinks(actor: Actor, itemId: string): Promise<ItemLinkView[]> {
-  const item = await getItemRecord(itemId);
-  await requirePropertyAccess(actor, item.propertyId, "viewer", "read");
+export async function listLinks(
+  actor: Actor,
+  itemId: string,
+  options: { requiredScopes?: readonly ApiTokenScope[] } = {},
+): Promise<ItemLinkView[]> {
+  const item = await loadRecordForActor(actor, "item", itemId, "read", {
+    requiredScopes: options.requiredScopes ?? ["read:item_link"],
+  });
+  if (item.archivedAt) throw new NotFoundError("We couldn't find that item.");
 
   const rows = await db
     .select()

@@ -247,7 +247,7 @@ describe("maintenance authorization and scoping", () => {
         intervalValue: 1,
         intervalUnit: "months",
       }),
-    ).rejects.toThrow(ForbiddenError);
+    ).rejects.toThrow(NotFoundError);
 
     const plan = await createPlan(editor.actor, propertyA.id, {
       itemId: itemAId,
@@ -281,7 +281,7 @@ describe("maintenance authorization and scoping", () => {
       intervalValue: 2,
       intervalUnit: "months",
     });
-    await expect(getAlerts(outsider.actor, propertyA.id)).rejects.toThrow(ForbiddenError);
+    await expect(getAlerts(outsider.actor, propertyA.id)).rejects.toThrow(NotFoundError);
     expect((await listPlans(editor.actor, propertyA.id)).some((p) => p.id === planB.id)).toBe(
       false,
     );

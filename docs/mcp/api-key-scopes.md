@@ -26,6 +26,10 @@ Hearth API keys used by the MCP server and by `/api/v1/*`.
   `assertMcpScopes(actor, requiredScopes)` after input validation and before
   `TOOL_HANDLERS[name]` / `readResourcePayload`. A denied call performs no
   datamodel read or write.
+- HTTP `/api/v1/*` routes also enforce the same per-type scopes before any
+  lookup, including records, lists and aggregates, overview, pets, attachments
+  (scope type `attachment`), exports, and imports. Session cookie callers are
+  not scope limited.
 - Denial is reported as `code: "insufficient_scope"` with the required and
   missing scope lists. On MCP tools it is a normal `isError: true` tool result
   with the JSON body below; on HTTP it is `403` with the same body.
@@ -39,7 +43,7 @@ Hearth API keys used by the MCP server and by `/api/v1/*`.
 ## 2. Why this granularity
 
 The datamodel is property-centric: nearly every domain row has a non-null
-`property_id` and is reached through `requirePropertyAccess` /
+`property_id` and is reached through the record access loader /
 `getEffectiveRole`. Record narrowing is already expressed by:
 
 1. the user's property membership and role (`owner` / `editor` / `viewer` or
@@ -320,15 +324,18 @@ deployed.
   is an explicit opt-in checkbox/selector per type (with "all types" =
   `write:all`). The key list summarizes scopes (e.g. "Read all", "Read all +
   write items").
-- `evaluateAccess` (`src/server/services/authorization.ts`) and
-  `requirePetAccess` (`src/server/services/pets/authorization.ts`) call the
-  shared scope helper instead of `scopes.includes("read"/"write")`:
-  - coarse read passes if the key has any read scope or any write scope
-    (write implies read);
-  - coarse write passes if the key has any write scope.
-  This keeps existing `/api/v1/*` and pet routes behavior-compatible with both
-  legacy and canonical values. Per-type enforcement on HTTP routes is not
-  added by this design; MCP is the typed enforcement boundary.
+- This reverses the earlier v1 decision to keep HTTP routes on coarse scope
+  checks (which only asked whether a key had *any* read or write scope). HTTP
+  `/api/v1/*` now enforces the same per-type scope vocabulary and semantics as
+  MCP, using `assertScopes` from `src/server/auth/scopes.ts` before lookups:
+  records, lists/aggregates, overview, pets, attachments (`attachment` scope),
+  exports, and imports all require their concrete `read:<type>` /
+  `write:<type>` scopes. Coarse `hasAnyReadScope` / `hasAnyWriteScope` checks
+  are removed.
+- Legacy `read` / `write` values still canonicalize to `read:all` /
+  `write:all`, so existing keys retain their access. Session cookie calls are
+  unaffected. `requirePetAccess` now takes the pet scope type (default `pet`)
+  and calls the same shared per-type assertion.
 
 ## 7. Enforcement point in the request path
 
@@ -349,7 +356,7 @@ service call**:
    existing `try` block so the error is caught and returned via `mapError` →
    `errorResult`; the assert runs before the handler is invoked.
 5. Only after step 4 passes: `await handler(actor, validation.value)` →
-   existing services → `requirePropertyAccess` / role checks as defense in
+   existing services → record access / role checks as defense in
    depth.
 6. Scrub and return.
 
@@ -467,6 +474,38 @@ Representative future declarations (not yet implemented):
 
 The enforcement point and error shape are identical for read and write tools.
 
+### 7.5 HTTP enforcement (`/api/v1/*`)
+
+Every HTTP route enforces per-type scopes with the same vocabulary and
+semantics as MCP:
+
+- By-id record paths load and authorize in one step through the deep access
+  module `src/server/services/recordAccess.ts` (given actor, record type + id,
+  and read/write intent). Record types cover properties, locations, categories,
+  items, field definitions, item links, item-room links, maintenance plans and
+  logs, loans, projects, tasks, expenses, metrics and readings, datasets and
+  rows, rooms, design entries, room projects, room media, booklets, attachments,
+  and invitations.
+- Property-scoped lists/creates assert the operation's concrete type scope
+  before loading the property; composite reads such as overview, global
+  aggregation, insurance reports, exports, and imports use the all-of required
+  scope lists.
+- Attachments use scope type `attachment` even when attached to an item or
+  other record. Pet routes use account-wide tokens plus the pet type scopes
+  (`pet`, `pet_weight`, `pet_health`, `pet_vaccination`, `pet_insurance`,
+  `pet_emergency_vet`, `pet_handling`, `pet_file`); vaccination reminders
+  require `read:pet_vaccination`.
+- Template item creation requires `write:item` and, when the template carries
+  default maintenance rules, `write:maintenance_plan` for the plan rows it
+  creates.
+- Missing scope is decided before any datamodel lookup and returns `403` with
+  `code: "insufficient_scope"`, `required_scopes`, and `missing_scopes`.
+- Unknown id, no membership, and a property-bound key for another property
+  return the same `404` and message; a member whose role is too low gets `403`.
+  Records in an archived property are not found unless a caller explicitly
+  opts in (for example admin audit).
+- Session cookie actors are not scope limited.
+
 ## 8. Error semantics
 
 ### 8.1 Error type and code
@@ -559,9 +598,10 @@ that call with `insufficient_scope`.
   `write` anywhere stored scopes are consumed, so existing unit tests that
   construct `Actor.token.scopes = ["read"]` or `["write"]` continue to work
   and a rolling deploy is safe before the migration runs.
-- `/api/v1/*` and pet authorization accept canonical strings through the shared
-  helper, preserving legacy behavior for coarse reads/writes. A legacy `write`
-  key migrated to `write:all` keeps the same access on every route.
+- `/api/v1/*` and pet authorization use the same per-type checks as MCP. Legacy
+  `read` / `write` values canonicalize to `read:all` / `write:all`, so a legacy
+  `write` key migrated to `write:all` keeps the same access on every route.
+  Per-type keys are narrowed on HTTP routes as well as on MCP tools.
 - Existing keys are not re-issued; raw token values never change. Only the
   stored scope array representation changes on first use/migration.
 - Newly issued keys default to `["read:all"]`; the UI's previous default was
@@ -649,9 +689,15 @@ Content-Type: application/json
   body, default scopes, migration, and the pruned tool surface; user docs cover
   key creation, per-type scopes, defaults, the error shape, and the legacy-key
   migration note.
+- **HTTP enforcement (stage A):** completed — shared record-access module,
+  per-type scopes enforced before lookup on `/api/v1/*` including pets, lists,
+  aggregates, overview, attachments, exports, and imports; shared household
+  access matrix covers record types across roles, archived properties,
+  foreign-bound keys, wrong-type keys, and right-type keys.
 
 Definition of done for the model: every table above is covered by a scope
-type; the only authoritative enforcement point for tool/resource calls is
-`src/server/mcp/server.ts` before handler dispatch; denial is always
-`insufficient_scope` with 403-equivalent semantics and no data access; defaults
-are unambiguously `["read:all"]`; legacy keys behave identically to before.
+type; MCP tool/resource calls are enforced at `src/server/mcp/server.ts` before
+handler dispatch and HTTP calls are enforced through the shared scope/record
+access helpers before lookups; denial is always `insufficient_scope` with
+403-equivalent semantics and no data access; defaults are unambiguously
+`["read:all"]`; legacy keys behave identically to before.

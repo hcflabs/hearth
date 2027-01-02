@@ -502,7 +502,7 @@ describe("inventory selection of catalog rooms", () => {
       `/api/v1/rooms/selectable?propertyId=${propertyB.id}`,
       ownerWriteToken,
     );
-    expect(wrongHouse.status).toBe(403);
+    expect(wrongHouse.status).toBe(404);
   });
 
   it("unlinks the selected room and rejects links from another item", async () => {

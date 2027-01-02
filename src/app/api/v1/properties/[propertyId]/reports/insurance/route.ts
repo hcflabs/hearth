@@ -2,7 +2,6 @@ import { getActor } from "@/server/auth/actor";
 import { jsonOk, requireActor } from "@/server/http/response";
 import { apiHandler } from "@/server/http/api";
 import { writeAudit } from "@/server/services/audit";
-import { requirePropertyAccess } from "@/server/services/authorization";
 import { getInsuranceReport } from "@/server/services/inventory/reports";
 import { buildInsuranceReportCsv } from "@/lib/reports";
 import { parseBody } from "@/server/validation/properties";
@@ -35,7 +34,6 @@ export const GET = apiHandler(async (request: Request, context: RouteContext) =>
   });
 
   if (query.format === "csv") {
-    await requirePropertyAccess(actor, propertyId, "viewer", "read");
     const csv = buildInsuranceReportCsv(report);
     await writeAudit(actor, {
       propertyId,

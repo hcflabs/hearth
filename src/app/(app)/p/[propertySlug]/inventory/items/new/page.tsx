@@ -2,19 +2,17 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { connection } from "@/server/connection";
-import { and, asc, eq, isNull } from "drizzle-orm";
 import { PageHeader } from "@/components/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { buttonVariants } from "@/components/ui/button";
 import { ItemForm } from "@/components/inventory/item-form";
 import { getSessionActor } from "@/server/auth/actor";
-import { db } from "@/server/db";
-import { items } from "@/server/db/schema/inventory";
 import { getPropertyBySlug } from "@/server/services/properties";
 import { getEffectiveRole } from "@/server/services/authorization";
 import { listLocations } from "@/server/services/inventory/locations";
 import { listCategories } from "@/server/services/inventory/categories";
 import { listFieldDefinitions } from "@/server/services/inventory/fieldDefinitions";
+import { listItemOptions } from "@/server/services/inventory/items";
 
 export const metadata = {
   title: `New item · ${process.env.NEXT_PUBLIC_APP_NAME || "Hearth"}`,
@@ -53,12 +51,7 @@ async function Content({ params }: PageProps) {
     listLocations(actor, property.id),
     listCategories(actor, property.id),
     listFieldDefinitions(actor, property.id),
-    db
-      .select({ id: items.id, name: items.name })
-      .from(items)
-      .where(and(eq(items.propertyId, property.id), isNull(items.archivedAt)))
-      .orderBy(asc(items.name))
-      .limit(200),
+    listItemOptions(actor, property.id),
   ]);
 
   return (
@@ -104,7 +97,7 @@ async function Content({ params }: PageProps) {
                 options: definition.options,
                 required: definition.required,
               }))}
-            parentOptions={parentItems}
+            parentOptions={parentItems.map((item) => ({ id: item.id, name: item.name }))}
           />
         </div>
       )}

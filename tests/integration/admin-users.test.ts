@@ -329,7 +329,7 @@ describe("admin user API routes", () => {
     );
     expect(unauthenticated.status).toBe(401);
 
-    const adminKey = await createTokenKey(admin.actor, { name: "admin route", scopes: ["read"] });
+    const adminKey = await createTokenKey(admin.actor, { name: "admin route", scopes: ["write:user"] });
     const adminBearer = { authorization: `Bearer ${adminKey.token}` };
 
     const listed = await listUsersRoute(

@@ -308,7 +308,7 @@ describe("booklet JSON export", () => {
     expect(JSON.stringify(body)).not.toContain("Gate code 9999");
 
     await expect(exportBookletJson(outsider.actor, sourceProperty.id, draftId)).rejects.toThrow(
-      ForbiddenError,
+      NotFoundError,
     );
   });
 });
@@ -394,7 +394,7 @@ describe("booklet PDF export", () => {
     expect(normalizePdfWhitespace(inspectPdf(body).text)).toContain("Orchard Lane handover");
 
     await expect(exportBookletPdf(outsider.actor, sourceProperty.id, draftId)).rejects.toThrow(
-      ForbiddenError,
+      NotFoundError,
     );
     await expect(exportBookletPdf(viewer.actor, sourceProperty.id, "not-a-booklet")).rejects.toThrow(
       NotFoundError,

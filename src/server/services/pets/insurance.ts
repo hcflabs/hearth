@@ -94,7 +94,7 @@ export async function listInsurancePolicies(
   page: number;
   limit: number;
 }> {
-  requirePetAccess(actor, "read");
+  requirePetAccess(actor, "read", "pet_insurance");
   await getPetRow(petId);
 
   const conditions: SQL[] = [eq(petInsurancePolicies.petId, petId)];
@@ -130,7 +130,7 @@ export async function getInsurancePolicy(
   petId: string,
   policyId: string,
 ): Promise<InsurancePolicyDto> {
-  requirePetAccess(actor, "read");
+  requirePetAccess(actor, "read", "pet_insurance");
   await getPetRow(petId);
   const row = await getPolicyRow(petId, policyId);
   return serializeInsurancePolicy(row);
@@ -141,7 +141,7 @@ export async function createInsurancePolicy(
   petId: string,
   input: CreateInsuranceInput,
 ): Promise<InsurancePolicyDto> {
-  const checked = requirePetAccess(actor, "write");
+  const checked = requirePetAccess(actor, "write", "pet_insurance");
   const pet = await getPetRow(petId);
   ensurePetWritable(pet);
 
@@ -196,7 +196,7 @@ export async function updateInsurancePolicy(
   policyId: string,
   input: UpdateInsuranceInput,
 ): Promise<InsurancePolicyDto> {
-  const checked = requirePetAccess(actor, "write");
+  const checked = requirePetAccess(actor, "write", "pet_insurance");
   const pet = await getPetRow(petId);
   ensurePetWritable(pet);
   const row = await getPolicyRow(petId, policyId);
@@ -269,7 +269,7 @@ export async function deleteInsurancePolicy(
   policyId: string,
   purge = false,
 ): Promise<void> {
-  const checked = requirePetAccess(actor, "write");
+  const checked = requirePetAccess(actor, "write", "pet_insurance");
   const pet = await getPetRow(petId);
   const row = await getPolicyRow(petId, policyId);
 

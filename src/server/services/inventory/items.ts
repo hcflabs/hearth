@@ -1,3 +1,4 @@
+import { isUuid } from "@/server/validation/uuid";
 import {
   and,
   asc,
@@ -37,7 +38,8 @@ import {
   ValidationError,
 } from "@/server/http/errors";
 import { writeAudit } from "../audit";
-import { requirePropertyAccess } from "../authorization";
+import { loadRecordForActor } from "../recordAccess";
+import { assertScopes } from "@/server/auth/scopes";
 import { resolveReadableProperties } from "../properties";
 import { validateCustomFields } from "./fieldDefinitions";
 
@@ -151,8 +153,6 @@ export interface BulkUpdateInput {
 }
 
 const MAX_LIMIT = 200;
-const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const NULLABLE_TEXT_FIELDS = [
   "description",
@@ -271,27 +271,19 @@ function normalizeTags(value: unknown): string[] {
   return cleaned;
 }
 
-function isUuid(value: string): boolean {
-  return UUID_PATTERN.test(value);
-}
-
-async function getRawItem(itemId: string): Promise<Item> {
-  if (!itemId || !isUuid(itemId)) {
-    throw new NotFoundError("We couldn't find that item.");
-  }
-  const rows = await db.select().from(items).where(eq(items.id, itemId)).limit(1);
-  const item = rows[0];
-  if (!item) throw new NotFoundError("We couldn't find that item.");
-  return item;
-}
 
 async function assertLocationInProperty(propertyId: string, locationId: string): Promise<void> {
+  if (!isUuid(locationId)) {
+    throw new ValidationError("Choose a location from this property.", {
+      locationId: ["That location isn't part of this property."],
+    });
+  }
   const rows = await db
-    .select({ propertyId: locations.propertyId })
+    .select({ id: locations.id })
     .from(locations)
-    .where(eq(locations.id, locationId))
+    .where(and(eq(locations.id, locationId), eq(locations.propertyId, propertyId)))
     .limit(1);
-  if (!rows[0] || rows[0].propertyId !== propertyId) {
+  if (!rows[0]) {
     throw new ValidationError("Choose a location from this property.", {
       locationId: ["That location isn't part of this property."],
     });
@@ -299,12 +291,17 @@ async function assertLocationInProperty(propertyId: string, locationId: string):
 }
 
 async function assertCategoryInProperty(propertyId: string, categoryId: string): Promise<void> {
+  if (!isUuid(categoryId)) {
+    throw new ValidationError("Choose a category from this property.", {
+      categoryId: ["That category isn't part of this property."],
+    });
+  }
   const rows = await db
-    .select({ propertyId: itemCategories.propertyId })
+    .select({ id: itemCategories.id })
     .from(itemCategories)
-    .where(eq(itemCategories.id, categoryId))
+    .where(and(eq(itemCategories.id, categoryId), eq(itemCategories.propertyId, propertyId)))
     .limit(1);
-  if (!rows[0] || rows[0].propertyId !== propertyId) {
+  if (!rows[0]) {
     throw new ValidationError("Choose a category from this property.", {
       categoryId: ["That category isn't part of this property."],
     });
@@ -316,22 +313,18 @@ async function assertParentItem(
   parentItemId: string,
   itemId: string | null,
 ): Promise<void> {
+  const invalidParent = () =>
+    new ValidationError("Choose a container item from this property.", {
+      parentItemId: ["That container item isn't part of this property."],
+    });
+  if (!isUuid(parentItemId)) throw invalidParent();
   const rows = await db
-    .select({ propertyId: items.propertyId, parentItemId: items.parentItemId })
+    .select({ parentItemId: items.parentItemId })
     .from(items)
-    .where(eq(items.id, parentItemId))
+    .where(and(eq(items.id, parentItemId), eq(items.propertyId, propertyId)))
     .limit(1);
   const parent = rows[0];
-  if (!parent) {
-    throw new ValidationError("That container item doesn't exist.", {
-      parentItemId: ["Choose an existing item."],
-    });
-  }
-  if (parent.propertyId !== propertyId) {
-    throw new ValidationError("A container item must belong to the same property.", {
-      parentItemId: ["Choose an item from this property."],
-    });
-  }
+  if (!parent) throw invalidParent();
   if (!itemId) return;
 
   const seen = new Set<string>();
@@ -347,7 +340,7 @@ async function assertParentItem(
     const next = await db
       .select({ parentItemId: items.parentItemId })
       .from(items)
-      .where(eq(items.id, cursor))
+      .where(and(eq(items.id, cursor), eq(items.propertyId, propertyId)))
       .limit(1);
     cursor = next[0]?.parentItemId ?? null;
   }
@@ -605,7 +598,7 @@ export async function listItemsForProperties(
     conditions.push(lte(items.currentValueCents, query.maxValueCents));
   }
   if (query.roomId) {
-    if (!UUID_PATTERN.test(query.roomId)) {
+    if (!isUuid(query.roomId)) {
       conditions.push(sql`false`);
     } else {
       conditions.push(sql`EXISTS (
@@ -718,7 +711,9 @@ export async function listItems(
   propertyId: string,
   query: ItemListQuery = {},
 ): Promise<ItemListResult> {
-  await requirePropertyAccess(actor, propertyId, "viewer", "read");
+  await loadRecordForActor(actor, "property", propertyId, "read", {
+    requiredScopes: ["read:item"],
+  });
   return listItemsForProperties([propertyId], query);
 }
 
@@ -731,6 +726,7 @@ export async function listItemsForActor(
   actor: Actor,
   query: ItemListQuery = {},
 ): Promise<ItemListResult> {
+  assertScopes(actor, ["read:item"]);
   const accessible = await resolveReadableProperties(actor);
   let propertyIds = accessible.map((property) => property.id);
   if (query.propertyId) {
@@ -741,16 +737,72 @@ export async function listItemsForActor(
 }
 
 export async function getItem(actor: Actor, itemId: string): Promise<Item> {
-  const item = await getRawItem(itemId);
-  try {
-    await requirePropertyAccess(actor, item.propertyId, "viewer", "read");
-  } catch (error) {
-    if (error instanceof ForbiddenError) {
-      throw new NotFoundError("We couldn't find that item.");
-    }
-    throw error;
+  return loadRecordForActor(actor, "item", itemId, "read");
+}
+
+export interface ItemOption {
+  id: string;
+  name: string;
+  assetTag: string | null;
+}
+
+export interface ListItemOptionsQuery {
+  excludeItemId?: string;
+  parentItemId?: string;
+  limit?: number;
+}
+
+/**
+ * Lightweight active-item choices scoped to one authorized property. Shared by
+ * item detail/new, maintenance, and related-item pickers.
+ */
+export async function listItemOptions(
+  actor: Actor,
+  propertyId: string,
+  query: ListItemOptionsQuery = {},
+): Promise<ItemOption[]> {
+  await loadRecordForActor(actor, "property", propertyId, "read", {
+    requiredScopes: ["read:item"],
+  });
+  const conditions: SQL[] = [eq(items.propertyId, propertyId), isNull(items.archivedAt)];
+  if (query.excludeItemId && isUuid(query.excludeItemId)) {
+    conditions.push(ne(items.id, query.excludeItemId));
   }
-  return item;
+  if (query.parentItemId) {
+    if (!isUuid(query.parentItemId)) return [];
+    conditions.push(eq(items.parentItemId, query.parentItemId));
+  }
+  const limit = Math.min(Math.max(query.limit ?? 200, 1), 500);
+  const rows = await db
+    .select({ id: items.id, name: items.name, assetTag: items.assetTag })
+    .from(items)
+    .where(and(...conditions))
+    .orderBy(asc(items.name))
+    .limit(limit);
+  return rows.map((row) => ({
+    id: row.id,
+    name: row.name,
+    assetTag: row.assetTag ?? null,
+  }));
+}
+
+/** Authorized property-scoped item lookup for parent/related item labels. */
+export async function getItemOption(
+  actor: Actor,
+  propertyId: string,
+  itemId: string,
+): Promise<ItemOption | null> {
+  await loadRecordForActor(actor, "property", propertyId, "read", {
+    requiredScopes: ["read:item"],
+  });
+  if (!isUuid(itemId)) return null;
+  const rows = await db
+    .select({ id: items.id, name: items.name, assetTag: items.assetTag })
+    .from(items)
+    .where(and(eq(items.id, itemId), eq(items.propertyId, propertyId)))
+    .limit(1);
+  const row = rows[0];
+  return row ? { id: row.id, name: row.name, assetTag: row.assetTag ?? null } : null;
 }
 
 function buildInsertValues(
@@ -811,7 +863,9 @@ export async function createItem(
   propertyId: string,
   input: CreateItemInput,
 ): Promise<Item> {
-  await requirePropertyAccess(actor, propertyId, "editor", "write");
+  await loadRecordForActor(actor, "property", propertyId, "write", {
+    requiredScopes: ["write:item"],
+  });
 
   const externalId = cleanOptional(input.externalId);
   if (externalId) {
@@ -891,8 +945,7 @@ export async function updateItem(
   itemId: string,
   input: UpdateItemInput,
 ): Promise<Item> {
-  const existing = await getRawItem(itemId);
-  await requirePropertyAccess(actor, existing.propertyId, "editor", "write");
+  const existing = await loadRecordForActor(actor, "item", itemId, "write");
 
   const updates: Partial<typeof items.$inferInsert> = {};
   const diff: Record<string, { from: unknown; to: unknown }> = {};
@@ -1103,8 +1156,7 @@ export async function updateItem(
 }
 
 export async function archiveItem(actor: Actor, itemId: string): Promise<void> {
-  const existing = await getRawItem(itemId);
-  await requirePropertyAccess(actor, existing.propertyId, "editor", "write");
+  const existing = await loadRecordForActor(actor, "item", itemId, "write");
 
   const now = new Date();
   await db.transaction(async (tx) => {
@@ -1129,10 +1181,11 @@ export async function archiveItem(actor: Actor, itemId: string): Promise<void> {
 
 /** Permanently deletes an item and its dependent rows. App admins only. */
 export async function purgeItem(actor: Actor, itemId: string): Promise<void> {
+  assertScopes(actor, ["write:item"]);
   if (!actor.isAdmin) {
     throw new ForbiddenError("Only app admins can permanently delete an item.");
   }
-  const existing = await getRawItem(itemId);
+  const existing = await loadRecordForActor(actor, "item", itemId, "write");
 
   await db.transaction(async (tx) => {
     await tx
@@ -1168,7 +1221,9 @@ export async function bulkUpdateItems(
   propertyId: string,
   input: BulkUpdateInput,
 ): Promise<void> {
-  await requirePropertyAccess(actor, propertyId, "editor", "write");
+  await loadRecordForActor(actor, "property", propertyId, "write", {
+    requiredScopes: ["write:item"],
+  });
 
   const ids = [...new Set(input.ids)];
   if (ids.length === 0) {

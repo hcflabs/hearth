@@ -8,7 +8,7 @@ import { datasetRows, datasets } from "@/server/db/schema/datasets";
 import { items } from "@/server/db/schema/inventory";
 import { properties, propertyMembers } from "@/server/db/schema/properties";
 import type { Actor } from "@/server/auth/types";
-import { ForbiddenError, ValidationError } from "@/server/http/errors";
+import { ForbiddenError, NotFoundError, ValidationError } from "@/server/http/errors";
 import { addMember, createProperty, type Property } from "@/server/services/properties";
 import {
   createDataset,
@@ -235,7 +235,7 @@ describe("CSV import/export", () => {
       dryRunImport(viewer.actor, propertyA.id, { module: "items", csv }),
     ).rejects.toBeInstanceOf(ForbiddenError);
     await expect(exportModuleCsv(outsider.actor, propertyA.id, "items")).rejects.toBeInstanceOf(
-      ForbiddenError,
+      NotFoundError,
     );
   });
 

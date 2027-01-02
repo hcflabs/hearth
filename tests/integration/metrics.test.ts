@@ -309,12 +309,12 @@ describe("metric authorization and isolation", () => {
       recordedOn: new Date("2026-06-01"),
     });
 
-    await expect(getMetric(outsider.actor, metric.id)).rejects.toThrow(ForbiddenError);
+    await expect(getMetric(outsider.actor, metric.id)).rejects.toThrow(NotFoundError);
     await expect(getMetricSeries(outsider.actor, metric.id, {
       from: new Date("2026-06-01"),
       to: new Date("2026-06-30"),
       bucket: "month",
-    })).rejects.toThrow(ForbiddenError);
+    })).rejects.toThrow(NotFoundError);
     await expect(
       updateMetric(viewer.actor, metric.id, { name: "Nope" }),
     ).rejects.toThrow(ForbiddenError);
@@ -347,7 +347,7 @@ describe("metric authorization and isolation", () => {
         to: new Date("2026-06-30"),
         bucket: "month",
       }),
-    ).rejects.toThrow(ForbiddenError);
+    ).rejects.toThrow(NotFoundError);
 
     const propertyATokenActor: Actor = {
       userId: editor.id,
@@ -355,7 +355,7 @@ describe("metric authorization and isolation", () => {
       token: { scopes: ["read"], propertyId: propertyA.id },
     };
     await expect(getMetric(propertyATokenActor, otherMetric.id)).rejects.toThrow(
-      ForbiddenError,
+      NotFoundError,
     );
     await expect(getMetric(propertyATokenActor, metric.id)).resolves.toMatchObject({
       id: metric.id,

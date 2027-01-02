@@ -196,7 +196,7 @@ describe("location tree validation", () => {
       createLocation(viewer.actor, propertyA.id, { name: "Loft", kind: "room" }),
     ).rejects.toBeInstanceOf(ForbiddenError);
     await expect(listLocations(outsider.actor, propertyA.id)).rejects.toBeInstanceOf(
-      ForbiddenError,
+      NotFoundError,
     );
 
     const updated = await updateLocation(editor.actor, childId, {
@@ -213,7 +213,7 @@ describe("location tree validation", () => {
     const otherCategories = await listCategories(owner.actor, propertyB.id);
     await expect(
       updateCategory(editor.actor, otherCategories[0]!.id, { name: "Cross property" }),
-    ).rejects.toBeInstanceOf(ForbiddenError);
+    ).rejects.toBeInstanceOf(NotFoundError);
   });
 
   it("rejects updates and archives for missing locations", async () => {
@@ -373,7 +373,7 @@ describe("custom field definitions", () => {
     ).rejects.toBeInstanceOf(ForbiddenError);
 
     await expect(listFieldDefinitions(outsider.actor, propertyA.id)).rejects.toBeInstanceOf(
-      ForbiddenError,
+      NotFoundError,
     );
 
     await expect(

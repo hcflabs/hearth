@@ -1,4 +1,5 @@
 import type { Actor } from "@/server/auth/types";
+import { assertScopes, type ApiTokenScope } from "@/server/auth/scopes";
 import type {
   MaintenanceIntervalUnit,
   MaintenanceTriggerType,
@@ -772,7 +773,13 @@ export async function instantiateItemFromTemplate(
   propertyId: string,
   input: InstantiateItemFromTemplateInput,
 ): Promise<Item> {
+  assertScopes(actor, ["write:item"]);
   const template = getTemplate(input.templateId);
+  const requiredScopes: ApiTokenScope[] =
+    template.maintenanceRules.length > 0
+      ? ["write:item", "write:maintenance_plan"]
+      : ["write:item"];
+  assertScopes(actor, requiredScopes);
   if (
     input.type !== undefined &&
     input.type !== null &&

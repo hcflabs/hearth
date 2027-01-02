@@ -363,7 +363,7 @@ describe("booklet source and draft service", () => {
 
     const draft = await makeValidDraft();
     await expect(getBookletDraft(outsider.actor, propertyA.id, draft.id)).rejects.toThrow(
-      ForbiddenError,
+      NotFoundError,
     );
     await expect(updateBookletDraft(viewer.actor, propertyA.id, draft.id, { title: "Nope" })).rejects.toThrow(
       ForbiddenError,

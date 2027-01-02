@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Actor } from "@/server/auth/types";
-import { ForbiddenError, UnauthenticatedError } from "@/server/http/errors";
+import { ForbiddenError, InsufficientScopeError, UnauthenticatedError } from "@/server/http/errors";
 import { requirePetAccess, requirePetAdmin } from "@/server/services/pets/authorization";
 
 const actor: Actor = { userId: "user-1", isAdmin: false };
@@ -39,7 +39,7 @@ describe("requirePetAccess", () => {
       token: { scopes: ["write"], propertyId: null },
     };
     expect(requirePetAccess(readActor, "read")).toBe(readActor);
-    expect(() => requirePetAccess(readActor, "write")).toThrow(ForbiddenError);
+    expect(() => requirePetAccess(readActor, "write")).toThrow(InsufficientScopeError);
     expect(requirePetAccess(writeActor, "read")).toBe(writeActor);
     expect(requirePetAccess(writeActor, "write")).toBe(writeActor);
   });
@@ -58,6 +58,6 @@ describe("requirePetAccess", () => {
       isAdmin: true,
       token: { scopes: ["read"], propertyId: null },
     };
-    expect(() => requirePetAccess(adminReadToken, "write")).toThrow(ForbiddenError);
+    expect(() => requirePetAccess(adminReadToken, "write")).toThrow(InsufficientScopeError);
   });
 });

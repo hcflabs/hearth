@@ -1,3 +1,4 @@
+import { assertScopes } from "@/server/auth/scopes";
 import { and, desc, eq, ilike, or, sql } from "drizzle-orm";
 import { db } from "@/server/db";
 import { account, session, user } from "@/server/db/schema/auth";
@@ -127,6 +128,7 @@ export async function adminListUsers(
   actor: Actor,
   query: AdminListUsersQuery = {},
 ): Promise<AdminUserView[]> {
+  assertScopes(actor, ["read:user"]);
   requireAdmin(actor);
 
   const search = typeof query.search === "string" ? query.search.trim() : "";
@@ -168,6 +170,7 @@ export async function adminCreateUser(
   actor: Actor,
   input: AdminCreateUserInput,
 ): Promise<AdminUserView> {
+  assertScopes(actor, ["write:user"]);
   requireAdmin(actor);
 
   const name = normalizeName(input.name);
@@ -195,6 +198,7 @@ export async function adminSetRole(
   userId: string,
   roleInput: CredentialRole | string,
 ): Promise<AdminUserView> {
+  assertScopes(actor, ["write:user"]);
   requireAdmin(actor);
   const role = parseCredentialRole(roleInput, "user");
 
@@ -234,6 +238,7 @@ export async function adminBanUser(
   userId: string,
   reason?: string,
 ): Promise<AdminUserView> {
+  assertScopes(actor, ["write:user"]);
   requireAdmin(actor);
   if (actor.userId === userId) {
     throw new ConflictError("You can't ban yourself.");
@@ -275,6 +280,7 @@ export async function adminBanUser(
 
 /** Lifts a ban so the person can sign in again. */
 export async function adminUnbanUser(actor: Actor, userId: string): Promise<AdminUserView> {
+  assertScopes(actor, ["write:user"]);
   requireAdmin(actor);
   const existing = await findUserRow(userId);
 
@@ -301,6 +307,7 @@ export async function adminUnbanUser(actor: Actor, userId: string): Promise<Admi
 
 /** Signs a user out everywhere by deleting their session rows. */
 export async function adminRevokeSessions(actor: Actor, userId: string): Promise<number> {
+  assertScopes(actor, ["write:user"]);
   requireAdmin(actor);
   const existing = await findUserRow(userId);
 
@@ -326,6 +333,7 @@ export async function adminResetPassword(
   userId: string,
   passwordInput: string,
 ): Promise<void> {
+  assertScopes(actor, ["write:user"]);
   requireAdmin(actor);
   const password = assertPassword(passwordInput);
   const existing = await findUserRow(userId);

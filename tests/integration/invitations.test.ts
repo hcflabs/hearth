@@ -11,7 +11,7 @@ import {
   ForbiddenError,
   ValidationError,
 } from "@/server/http/errors";
-import { requirePropertyAccess } from "@/server/services/authorization";
+import { loadRecordForActor } from "@/server/services/recordAccess";
 import {
   acceptInvitation,
   createInvitation,
@@ -498,8 +498,8 @@ describe("invitation API routes", () => {
 
     // Accepted invitation can be confirmed by the new member's access.
     await expect(
-      requirePropertyAccess(actor!, propertyA.id, "editor", "write"),
-    ).resolves.toBe("editor");
+      loadRecordForActor(actor!, "property", propertyA.id, "write"),
+    ).resolves.toMatchObject({ id: propertyA.id });
 
     const secondInviteEmail = inviteEmail("route-revoke");
     const second = await createInvitationRoute(

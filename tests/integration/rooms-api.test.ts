@@ -376,7 +376,7 @@ describe("room catalog API CRUD and validation", () => {
       undefined,
       { propertyId: propertyA.id },
     );
-    expect(outsiderList.status).toBe(403);
+    expect(outsiderList.status).toBe(404);
 
     const viewerUpdate = await callJson(
       updateRoomRoute,
@@ -632,7 +632,7 @@ describe("room catalog media and project links", () => {
       ),
       { params: Promise.resolve({ roomId: roomAId, mediaId: photo.id }) },
     );
-    expect(outsiderContent.status).toBe(403);
+    expect(outsiderContent.status).toBe(404);
 
     const mediaMeta = await callJson(
       getMediaRoute,
@@ -871,7 +871,7 @@ describe("inventory-selectable room lookup", () => {
       "/api/v1/rooms/selectable?propertyId=" + propertyB.id,
       ownerWriteToken,
     );
-    expect(unauthorizedFilter.status).toBe(403);
+    expect(unauthorizedFilter.status).toBe(404);
 
     const search = await callJson(
       selectableRoomsRoute,

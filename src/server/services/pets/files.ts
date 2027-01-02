@@ -80,7 +80,7 @@ export async function listFiles(
   petId: string,
   input: ListFilesInput,
 ): Promise<{ files: PetFileDto[]; total: number; page: number; limit: number }> {
-  requirePetAccess(actor, "read");
+  requirePetAccess(actor, "read", "pet_file");
   await getPetRow(petId);
 
   const conditions: SQL[] = [eq(petFiles.petId, petId)];
@@ -122,7 +122,7 @@ export async function getFile(
   petId: string,
   fileId: string,
 ): Promise<PetFileDto> {
-  requirePetAccess(actor, "read");
+  requirePetAccess(actor, "read", "pet_file");
   await getPetRow(petId);
   const row = await getFileRow(petId, fileId);
   return serializePetFile(row);
@@ -133,7 +133,7 @@ export async function uploadPetFile(
   petId: string,
   input: UploadFileInput,
 ): Promise<PetFileDto> {
-  const checked = requirePetAccess(actor, "write");
+  const checked = requirePetAccess(actor, "write", "pet_file");
   const pet = await getPetRow(petId);
   ensurePetWritable(pet);
 
@@ -297,7 +297,7 @@ export async function readPetFileContent(
   petId: string,
   fileId: string,
 ): Promise<ReadFileResult> {
-  requirePetAccess(actor, "read");
+  requirePetAccess(actor, "read", "pet_file");
   await getPetRow(petId);
   const file = await getFileRow(petId, fileId);
   const exists = await storedFileExists(file.storageKey).catch(() => false);
@@ -313,7 +313,7 @@ export async function readPetFileThumbnail(
   petId: string,
   fileId: string,
 ): Promise<ReadFileResult> {
-  requirePetAccess(actor, "read");
+  requirePetAccess(actor, "read", "pet_file");
   await getPetRow(petId);
   const file = await getFileRow(petId, fileId);
   if (!file.thumbnailStorageKey) {
@@ -333,7 +333,7 @@ export async function updatePetFile(
   fileId: string,
   input: UpdateFileInput,
 ): Promise<PetFileDto> {
-  const checked = requirePetAccess(actor, "write");
+  const checked = requirePetAccess(actor, "write", "pet_file");
   const pet = await getPetRow(petId);
   ensurePetWritable(pet);
   const row = await getFileRow(petId, fileId);
@@ -412,7 +412,7 @@ export async function deletePetFile(
   petId: string,
   fileId: string,
 ): Promise<void> {
-  const checked = requirePetAccess(actor, "write");
+  const checked = requirePetAccess(actor, "write", "pet_file");
   const pet = await getPetRow(petId);
   ensurePetWritable(pet);
   const row = await getFileRow(petId, fileId);
