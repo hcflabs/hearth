@@ -58,7 +58,7 @@ const envSchema = z.object({
   MAIL_FROM: optionalEmail,
   // --- Static demo build ----------------------------------------------------
   // DEMO_MODE renders the app from bundled demo data (no database, auth
-  // server, or uploads). Used by `npm run build:static`.
+  // server, or uploads). Used by `pnpm run build:static`.
   DEMO_MODE: booleanString.default(false),
   // Base path for GitHub Pages project sites (e.g. `/hearth`). Read at build
   // time by next.config.ts; exposed to the client as NEXT_PUBLIC_BASE_PATH.

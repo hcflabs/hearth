@@ -22,7 +22,7 @@
 //   * non-conventional commits elsewhere -> no release (listed under Other Changes)
 //
 // The script never touches the network and only imports Node built-ins so the
-// workflow needs no npm install step. Run with --dry-run to compute without
+// workflow needs no package install step. Run with --dry-run to compute without
 // writing.
 
 import { execFileSync } from "node:child_process";

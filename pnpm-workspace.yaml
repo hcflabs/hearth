@@ -1,0 +1,24 @@
+# Hearth is a single-package repo (no workspace globs). This file holds pnpm
+# settings and dependency permission decisions that pnpm reads from the
+# workspace root.
+#
+# pnpm blocks dependency install scripts by default. esbuild's postinstall
+# validates/links its platform binary and is required for tsx, vitest, and
+# drizzle-kit to run. No other dependency needs build-script approval
+# (sharp and the Tailwind/SWC native packages ship prebuilt optional deps).
+allowBuilds:
+  esbuild: true
+
+# pnpm 12's minimumReleaseAge supply-chain policy rejects packages published
+# very recently. These versions are already vetted (they were in the npm
+# lockfile this migration imported); exclude them so fresh checkouts install.
+minimumReleaseAgeExclude:
+  - pdfkit@0.22.0
+  - shadcn@4.24.2
+  - '@shadcn/registry@0.3.2'
+
+# @tanstack/react-table offers optional agent skills; Hearth does not use
+# dependency-provided skills, so deny them.
+permissions:
+  '@tanstack/react-table':
+    skills: false

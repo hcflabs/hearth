@@ -14,7 +14,7 @@
 //     `helm show chart`, templates it with `helm template`, and verifies the
 //     version matches.
 //
-// Only Node built-ins are imported so the workflow needs no npm install.
+// Only Node built-ins are imported so the workflow needs no package install.
 // The Helm binary can be overridden with HELM_BIN for tests.
 
 import { spawn } from "node:child_process";

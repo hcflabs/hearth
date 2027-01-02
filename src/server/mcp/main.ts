@@ -2,7 +2,7 @@
  * Hearth MCP server stdio entrypoint.
  *
  * Run from the repository root:
- *   HEARTH_API_TOKEN=hsk_... npm run --silent mcp
+ *   HEARTH_API_TOKEN=hsk_... pnpm run --silent mcp
  *
  * stdout carries only newline-delimited JSON-RPC; diagnostics go to stderr.
  */

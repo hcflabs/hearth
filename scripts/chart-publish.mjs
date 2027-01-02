@@ -14,7 +14,7 @@
 //   * When --tag is given the git release tag must exist, must match
 //     chart-<name>-v<version>, and must point at HEAD.
 //
-// Only Node built-ins are imported so the workflow needs no npm install.
+// Only Node built-ins are imported so the workflow needs no package install.
 // The Helm binary can be overridden with HELM_BIN for tests.
 
 import { spawnSync } from "node:child_process";
