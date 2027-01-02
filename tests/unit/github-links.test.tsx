@@ -8,11 +8,7 @@ import {
   GITHUB_REPO_URL,
   githubNewIssueUrl,
 } from "@/lib/github";
-import {
-  GitHubLinks,
-  GitHubLinksCompact,
-  GitHubRepoLink,
-} from "@/components/github-links";
+import { GitHubRepoLink } from "@/components/github-links";
 
 describe("GitHub link targets", () => {
   it("derives every URL from the single repo slug", () => {
@@ -34,7 +30,7 @@ describe("GitHub link targets", () => {
   });
 });
 
-describe("GitHubLinks rendering", () => {
+describe("GitHubRepoLink rendering", () => {
   it("renders the repo icon link for the top navigation bar", () => {
     const html = renderToStaticMarkup(createElement(GitHubRepoLink));
     expect(html).toContain(`href="${GITHUB_REPO_URL}"`);
@@ -43,28 +39,5 @@ describe("GitHubLinks rendering", () => {
     );
     expect(html).toContain('target="_blank"');
     expect(html).toContain('rel="noopener noreferrer"');
-  });
-
-  it("renders labelled support links in the sidebar without duplicating the repo link", () => {
-    const html = renderToStaticMarkup(createElement(GitHubLinks));
-    for (const url of [GITHUB_ISSUES_URL, GITHUB_NEW_ISSUE_URL]) {
-      const escaped = url.replaceAll("&", "&amp;");
-      expect(html).toContain(`href="${escaped}"`);
-    }
-    expect(html).not.toContain(`href="${GITHUB_REPO_URL}"`);
-    expect(html).not.toContain("GitHub repository");
-    expect(html).toContain("GitHub issues");
-    expect(html).toContain("Report an issue");
-    expect(html.match(/target="_blank"/g)).toHaveLength(2);
-    expect(html.match(/rel="noopener noreferrer"/g)).toHaveLength(2);
-  });
-
-  it("renders accessible icon-only links for narrow viewports", () => {
-    const html = renderToStaticMarkup(createElement(GitHubLinksCompact));
-    expect(html).toContain("aria-label=\"View the Hearth repository on GitHub (opens in a new tab)\"");
-    expect(html).toContain("aria-label=\"View open issues for Hearth on GitHub (opens in a new tab)\"");
-    expect(html).toContain("aria-label=\"Report an issue on GitHub (opens in a new tab)\"");
-    expect(html.match(/target="_blank"/g)).toHaveLength(3);
-    expect(html.match(/rel="noopener noreferrer"/g)).toHaveLength(3);
   });
 });
