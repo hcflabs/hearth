@@ -1,14 +1,14 @@
-# Pet tracker — canonical data model, sensitivity registry, storage plan, and REST API contract
+# Pet tracker — canonical data model, sensitivity registry, and REST API reference
 
-Status: **normative design** (implementation may begin from this document alone).
+Status: **implemented reference** — describes the shipped pets module. Field names,
+nullability, sensitivity tags, table names, routes, and response shapes are
+normative; do not rename or re-interpret them without updating this document first.
 Date: 2026-12-31
-Kanban card: `t_effe27ab`
 Related design: `docs/superpowers/specs/2026-12-30-hearth-design.md`
-Downstream cards: `t_323d91c9` (persistence + API), `t_41394a96` (Pets UI), `t_42a84e0f` (redacted sitter export), `t_193ae0c8` (E2E + security review).
 
 This document is the single source of truth for the pets tracker. Field names, nullability,
 sensitivity tags, table names, routes, and response shapes defined here are normative; do not
-rename or re-interpret them in downstream work. If something is missing, add it here first.
+rename or re-interpret them in other work. If something is missing, add it here first.
 
 ## 1. Scope and product constraints
 
@@ -465,28 +465,9 @@ map it to `"email_not_configured"` in `ERROR_CODES` in `src/server/http/api.ts`,
 `new AppError(503, "EMAIL_NOT_CONFIGURED", ...)`; `apiHandler` then emits the standard envelope
 with `x-request-id`.
 
-## 5. Storage, migration, and configuration plan
+## 5. Configuration, storage, and sensitivity conventions
 
-### 5.1 Files to add
-
-| Path | Purpose |
-|---|---|
-| `src/server/db/schema/pets.ts` | Drizzle tables, indexes, union types (`PetSex`, `WeightUnit`, `HealthProcedureType`, `PetFileKind`) |
-| `src/server/db/schema/index.ts` | Re-export `./pets` |
-| `src/server/validation/pets.ts` | Zod schemas: create/update pet, weight, health record, vaccination, insurance, emergency vet, handling instructions, file/list query params |
-| `src/server/services/pets/` | Service modules: `pets.ts`, `weights.ts`, `healthRecords.ts`, `vaccinations.ts`, `insurance.ts`, `emergencyVets.ts`, `handlingInstructions.ts`, `files.ts`, `authorization.ts`, `sitterHandoff.ts`; all logic here, none in route handlers or pages |
-| `src/server/mail.ts` | Minimal SMTP sender using `nodemailer` (`createTransport(config.SMTP_URL)` + `sendMail`); used only by the handoff email action |
-| `src/lib/pets/sensitivity.ts` | Shared, dependency-free `PET_FIELD_MANIFEST`, `PET_FIELD_SENSITIVITY` map, and allowlist helpers (server + client safe) |
-| `src/lib/pets/sitterHandoff.ts` | Pure `buildSitterHandoff(...)` used by preview, HTML, text, print, and email so all outputs are byte-for-byte identical for the same input |
-| `src/lib/pets/age.ts` | Pure age calculation (UTC date-only; `date-fns` `intervalToDuration`) |
-| `src/lib/pets/weight.ts` | Pure weight normalization (`normalizedGrams`) and unit constants |
-| `src/lib/pets/vaccinations.ts` | Pure `computeVaccinationStatus` / `daysUntilDue` / reminder-window helpers |
-| `src/app/api/v1/pets/**` | Route handlers listed in section 6 |
-| `drizzle/0001_pet_tracker.sql` + `drizzle/meta/*` | Generated migration; **never hand-edit applied migrations** |
-| `tests/unit/pet-sensitivity.test.ts` | Asserts every schema field has exactly one tag and handoff contains only sitter-safe fields |
-| `tests/integration/pets-*.test.ts` | CRUD, auth, validation, file access, reminders, purge |
-
-### 5.2 Sensitivity registry in code
+### 5.1 Sensitivity registry in code
 
 `src/lib/pets/sensitivity.ts` must define an explicit manifest (the single source for both
 validation and tests) and derive the map:
@@ -546,27 +527,17 @@ Registry rules:
   handoff builder may only read manifest entries tagged `sitter-safe` (plus `handoff.generatedAt`);
   `public` and `sensitive` keys must not appear in its output.
 
-### 5.3 Migration
+### 5.2 Migration
 
-1. Add `src/server/db/schema/pets.ts` and export it from `src/server/db/schema/index.ts`.
-2. Run `npm run db:generate` with Drizzle configured against the existing schema. It produces
-   `drizzle/0001_pet_tracker.sql` (name may vary) and updates `drizzle/meta/_journal.json` and the
-   snapshot. Commit all generated files together.
-3. Create tables in dependency order: `pets` → `pet_weight_entries`, `pet_health_records`,
-   `pet_vaccinations`, `pet_insurance_policies`, `pet_emergency_vets`,
-   `pet_handling_instructions` → `pet_files` (depends on `pets` and `pet_health_records`).
-4. Verify `npm run db:migrate` against an empty database and against the current `hearth_test`
-   database. No backfill is needed because all eight tables are new.
-5. Rollback (only by a new migration): drop in reverse order — `pet_files`,
-   `pet_handling_instructions`, `pet_emergency_vets`, `pet_insurance_policies`,
-   `pet_vaccinations`, `pet_health_records`, `pet_weight_entries`, `pets` — then remove any
-   `UPLOAD_DIR/pets/` blobs separately. Never edit the applied migration.
+The pets tables are created by `drizzle/0001_pet_tracker.sql` (with later pet
+modules in `drizzle/0004_*`), and global sitting instructions by
+`drizzle/0009_sitting_instructions.sql`. As with every migration, never edit an
+applied migration; rollbacks live under `drizzle/rollbacks/`. The existing
+`attachments` table is unchanged; pet files intentionally live in `pet_files` so
+they can exist without a `property_id`. Do not add nullable `property_id` to
+`attachments` or widen its `EntityType` for this feature.
 
-The existing `attachments` table is unchanged; pet files intentionally live in `pet_files` so they
-can exist without a `property_id`. Do not add nullable `property_id` to `attachments` or widen its
-`EntityType` for this feature.
-
-### 5.4 Storage
+### 5.3 Storage
 
 - Reuse `src/server/storage/files.ts` (`putStoredFile`, `openStoredFileStream`, `removeStoredFile`)
   and `src/server/storage/images.ts` (`stripExif`).
@@ -594,39 +565,25 @@ can exist without a `property_id`. Do not add nullable `property_id` to `attachm
 - Backups continue to cover the Postgres volume plus `UPLOAD_DIR`; no new backup mechanism is
   introduced. `pet_files` metadata is exported with the database, blobs with the upload volume.
 
-### 5.5 Configuration
+### 5.4 Configuration
 
-Add one environment key:
+The module uses one dedicated environment key:
 
 - `VACCINATION_ALERT_DAYS` — non-negative integer, default `30`. Window for `due_soon` vaccination
-  reminders and the default `withinDays` value. Expose in `/admin/system` via
-  `src/server/services/system.ts` as `alertWindows.vaccinationAlertDays` (add the nested field to
-  `SystemStatus.alertWindows`).
+  reminders and the default `withinDays` value. Exposed in `/admin/system` via
+  `src/server/services/system.ts` as `alertWindows.vaccinationAlertDays`.
 
-The key must be added to every env surface (`tests/unit/env-example.test.ts` enforces only
-`.env.example`; the other surfaces are maintained manually and checked by chart tests/types):
-
-- `src/server/config.ts` (`envSchema`)
-- `.env.example` (`VACCINATION_ALERT_DAYS=30`)
-- `docker-compose.yml` (`VACCINATION_ALERT_DAYS: ${VACCINATION_ALERT_DAYS:-30}`)
-- `charts/hearth/values.yaml` (`config:` block, `"30"`)
-- `charts/hearth/values-prod.yaml` (`config:` block, `"30"`)
-- `charts/hearth/README.md` values table row
-- `charts/hearth/tests/__snapshot__/render_test.yaml.snap` (regenerate/update snapshots so chart
-  render tests include `VACCINATION_ALERT_DAYS: "30"`; run the chart test command if `helm` +
-  `unittest` plugin are available, otherwise update all snapshot occurrences to match values)
-- `docs/self-hosting.md` environment table and `docs/mcp-server.md` alert-window table; add the
-  key to `docs/mcp-server-spec.md` if its config list is updated
-- `tests/unit/mcp-handlers.test.ts` fixture (`SystemStatus.alertWindows.vaccinationAlertDays: 30`)
-  so typechecking the mock stays complete
+It is declared in `src/server/config.ts`, `.env.example`, `docker-compose.yml`, the Helm chart
+(`values.yaml`, `values-prod.yaml`, README values table, render snapshots), and the self-hosting
+and MCP server docs.
 
 No other config keys are needed. `SMTP_URL`/`MAIL_FROM` are existing keys used by the email action.
 
-### 5.6 Demo / static build note
+### 5.5 Demo / static build
 
-`DEMO_MODE` and the static build do not require Postgres. Downstream Pets UI work may add a demo
-fixture module under `src/server/demo/` with the same API shape; it must not weaken the production
-authorization or sensitivity rules. This design card adds no demo rows.
+`DEMO_MODE` and the static build do not require Postgres. Pet demo fixtures, when
+present under `src/server/demo/`, mirror the same API shape and must not weaken
+the production authorization or sensitivity rules.
 
 ## 6. REST API contract
 
@@ -860,7 +817,7 @@ behaviorWarnings, sitterContactRules, ownerContactName, ownerContactPhone, owner
 backupContactName, backupContactPhone, createdBy, updatedBy, createdAt, updatedAt, archivedAt`.
 No sensitive fields exist in this entity.
 
-Sitter handoff endpoints (owned by card `t_42a84e0f`, contract fixed here):
+Sitter handoff endpoints:
 
 | Method | Path | Auth | Request | Response |
 |---|---|---|---|---|
@@ -1077,55 +1034,9 @@ Rules:
 - **Demo/static build:** if demo fixtures are added, they must mirror these exact API shapes and
   must not include extra handoff keys.
 
-## 8. Downstream acceptance checks (mandatory tests)
+## 8. Implementation decisions
 
-Backend (`t_323d91c9`):
-
-- `npm run db:generate` output committed; `npm run db:migrate` applies cleanly from an empty
-  `hearth_test` database.
-- Every endpoint in section 6 rejects unauthenticated callers with 401; account-wide `read`
-  tokens only GET; account-wide `write` tokens can mutate; property-scoped tokens get 403 on pet
-  routes.
-- CRUD + validation tests for all entities; invalid enum/date/limit/email returns 400 with issue
-  keys; duplicate microchip returns 409; missing resource returns 404.
-- `GET /api/v1/pets` response has no keys not in `PetSummary`; `GET /api/v1/pets/{id}` includes
-  `microchipNumber`, `currentWeight`, etc. only for authorized calls.
-- `POST/PATCH /weights` changes derived `currentWeight`; `normalizedGrams` conversions match the
-  constants in section 3.3; range/order filters work.
-- Vaccination validation (at least one date; due >= administered; administered not future);
-  `status`/`daysUntilDue` and `/pets/reminders` respect `VACCINATION_ALERT_DAYS` and `withinDays`.
-- Primary-photo and primary-insurance/emergency-vet invariants hold after create/update/archive.
-- Upload tests: MIME allowlist, size cap, EXIF stripping, thumbnail presence for images,
-  `pet_files` ownership by pet/health record, storage key not in JSON, `isPrimary` validation.
-- Purge is admin-only, deletes child rows, and removes stored blobs; audit rows are written with
-  `propertyId: null` and no sensitive values in `diff`.
-- `requirePetAccess` unit tests cover session, account-wide token, property-scoped token, scopes,
-  and admin purge.
-
-Export/security (`t_42a84e0f`, re-audited in `t_193ae0c8`):
-
-- `tests/unit/pet-sensitivity.test.ts` asserts every registry field has exactly one tag and that
-  `SITTER_SAFE_FIELDS` is exactly the set used by `buildSitterHandoff`.
-- A test creates a pet with every sensitive field populated (microchip, weight, health record
-  with file, vaccination, insurance, etc.) and asserts none of those values or keys appear in
-  `GET .../sitter-handoff`, `.../export?format=html`, `.../export?format=txt`, the print HTML, or
-  the email payload. Only section 6.7 allowlisted keys/values are present.
-- Preview, download, print, and email are generated from the same `buildSitterHandoff` result and
-  produce identical redacted content.
-- Archived pets return 404 on handoff; archived handling instructions/emergency vets are excluded.
-- File `/content` and `/thumbnail` require auth and enforce `(petId, fileId)` ownership.
-
-Frontend (`t_41394a96`):
-
-- Top-level `/pets` appears in primary navigation, never under `/p/[propertySlug]`.
-- List displays name, species, breed, computed age, thumbnail; detail tabs cover every entity,
-  weight chart uses `normalizedGrams`, vaccination `overdue`/`due_soon` badges use server status.
-- Forms match the Zod limits and map exact response field names; no UI-only reclassification of
-  sensitivity.
-
-## 9. Decisions recorded for implementers
-
-These are deliberate choices so implementation needs no further guesswork:
+These are deliberate choices that the shipped module follows:
 
 1. `currentWeight` is derived from the latest weight entry; there is no stored duplicate column.
 2. `age` is derived from `birthDate`; `birthDateIsEstimated` marks approximate dates.
