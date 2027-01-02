@@ -18,3 +18,13 @@ it("lets the sidebar navigation scroll independently when it overflows", () => {
     /<nav aria-label="Main" className="[^"]*overflow-y-auto/,
   );
 });
+
+it("places the repo icon link in the top bar, not the sidebar", () => {
+  const sidebarEnd = shell.indexOf("</aside>");
+  const headerStart = shell.indexOf("<header");
+  const repoLink = shell.indexOf("<GitHubRepoLink");
+  expect(repoLink).toBeGreaterThan(headerStart);
+  expect(repoLink).toBeGreaterThan(sidebarEnd);
+  const sidebar = shell.slice(shell.indexOf("function SidebarPanel"), headerStart);
+  expect(sidebar).not.toContain("<GitHubRepoLink");
+});

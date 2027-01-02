@@ -43,7 +43,7 @@ import {
 } from "@/components/ui/breadcrumb";
 import type { PlaceOption } from "@/lib/place-filter";
 import { CommandPalette } from "@/components/command-palette";
-import { GitHubLinks } from "@/components/github-links";
+import { GitHubLinks, GitHubRepoLink } from "@/components/github-links";
 import { NAV_ICONS } from "@/components/nav-icons";
 import {
   extractPropertySlug,
@@ -535,6 +535,8 @@ export function AppShell({ actor, properties, children }: AppShellProps) {
                 </DropdownMenuGroup>
               </DropdownMenuContent>
             </DropdownMenu>
+
+            <GitHubRepoLink />
 
             <Button
               variant="ghost"
